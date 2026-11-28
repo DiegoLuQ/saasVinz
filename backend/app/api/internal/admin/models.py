@@ -157,6 +157,11 @@ class Tenant(Base):
     # Plantilla visual de la página pública de seguimiento (classic | warm | modern).
     # NULL = hereda sys_saas_config.default_tracking_template.
     tracking_template = Column(String(50), nullable=True)
+    # WhatsApp automático (EvoAPI, services/evoapi.py). Lo configura solo el SuperAdmin.
+    # account_code = cuenta en EvoAPI (NULL = sin cuenta: avisos por wa.me manual).
+    # config = {mode, status, fallback_to_shared, channel_name, tenant_phone, channel}.
+    evoapi_account_code = Column(String(64), nullable=True)
+    evoapi_config = Column(JSON, nullable=True)
 
     # --- Polar.sh Integration ---
     polar_customer_id = Column(String, nullable=True)
@@ -345,7 +350,28 @@ class SaaSConfig(Base):
     # --- Diagnóstico 360° (services/diagnostics.py): niveles y reglas del plan sugerido; NULL = por defecto ---
     diagnostic_config = Column(JSON, nullable=True)
 
+    # --- WhatsApp EvoAPI: cursor de GET /v1/events y último estado del canal compartido ---
+    evoapi_state = Column(JSON, nullable=True)
+    # Conexión con EvoAPI (URL + claves cifradas), editada en Admin → Configuración → WhatsApp automático
+    evoapi_connection = Column(JSON, nullable=True)
+
     updated_at = Column(DateTime(timezone=True), default=tz.get_now, onupdate=tz.get_now)
+
+
+class EvoapiEvent(Base):
+    """Webhook recibido de EvoAPI (services/evoapi_webhooks.py). event_id = deduplicación.
+    Global y sin RLS a propósito: hay eventos de plataforma sin crematorio."""
+    __tablename__ = "sys_evoapi_events"
+    event_id = Column(String(80), primary_key=True)
+    event_type = Column(String(40), nullable=False)
+    account_code = Column(String(64), nullable=True)
+    tenant_id = Column(Integer, ForeignKey("sys_tenants.id", ondelete="SET NULL"), nullable=True)
+    payload = Column(JSON, nullable=False)
+    source = Column(String(10), nullable=False, default="webhook")  # webhook | recovery
+    occurred_at = Column(DateTime(timezone=True), nullable=True)
+    received_at = Column(DateTime(timezone=True), default=tz.get_now, nullable=False)
+    processed_at = Column(DateTime(timezone=True), nullable=True)
+    error = Column(String(300), nullable=True)
 
 
 class PriceSeason(Base):

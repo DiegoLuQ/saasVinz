@@ -15,7 +15,8 @@ import TourContentSettings from './TourContentSettings';
 import FormTemplatesSettings from './FormTemplatesSettings';
 import TrackingTemplateSettings from './TrackingTemplateSettings';
 import ModuleTelemetrySettings from './ModuleTelemetrySettings';
-import { MonitorPlay, Activity, ClipboardList } from 'lucide-react';
+import WhatsappEvoSettings from './WhatsappEvoSettings';
+import { MonitorPlay, Activity, ClipboardList, MessageCircle } from 'lucide-react';
 import TestEmailButton from './TestEmailButton';
 import HeroAssetSelector from '@/components/admin/landing/HeroAssetSelector';
 import MediaSelector from '@/components/admin/media/MediaSelector';
@@ -322,33 +323,59 @@ export default function LandingConfigPage() {
 
             <div className="flex gap-6">
                 {/* Sidebar Navigation */}
-                <div className="w-64 space-y-2 sticky top-32 h-fit">
+                <nav className="vz-scroll w-64 shrink-0 space-y-5 sticky top-32 h-fit max-h-[calc(100vh-9rem)] overflow-y-auto py-3 pr-2">
                     {[
-                        { id: 'general', label: 'General & SEO', icon: Search },
-                        { id: 'hero', label: 'Hero Section', icon: Layout },
-                        { id: 'carousel', label: 'Galería Fotos (Carrusel)', icon: ImageIcon },
-                        { id: 'plans', label: 'Planes & Precios', icon: CreditCard },
-                        { id: 'whatsapp', label: 'WhatsApp / Contacto', icon: Phone },
-                        { id: 'institucional', label: 'Datos del SaaS', icon: Building2 },
-                        { id: 'backups', label: 'Respaldos', icon: Database },
-                        { id: 'ai', label: 'Plataformas IA', icon: Bot },
-                        { id: 'pagos', label: 'Datos de pago', icon: Landmark },
-                        { id: 'panel', label: 'Banner del panel', icon: ImageIcon },
-                        { id: 'tour', label: 'Tour del software', icon: MonitorPlay },
-                        { id: 'formularios', label: 'Plantillas de formulario', icon: ClipboardList },
-                        { id: 'seguimiento', label: 'Diseño de Seguimiento', icon: Palette },
-                        { id: 'telemetria', label: 'Telemetría de Módulos', icon: Activity },
-                    ].map(tab => (
-                        <button
-                            key={tab.id}
-                            onClick={() => setActiveTab(tab.id)}
-                            className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-bold transition-all text-left ${activeTab === tab.id ? 'bg-primary text-white' : 'bg-white/5 text-white/50 hover:bg-white/10'
-                                }`}
-                        >
-                            <tab.icon size={18} /> {tab.label}
-                        </button>
+                        {
+                            title: 'Sitio web (vinzer.cl)', items: [
+                                { id: 'general', label: 'General & SEO', icon: Search },
+                                { id: 'hero', label: 'Hero Section', icon: Layout },
+                                { id: 'carousel', label: 'Galería Fotos (Carrusel)', icon: ImageIcon },
+                                { id: 'plans', label: 'Planes & Precios', icon: CreditCard },
+                                { id: 'whatsapp', label: 'WhatsApp / Contacto', icon: Phone },
+                                { id: 'tour', label: 'Tour del software', icon: MonitorPlay },
+                            ],
+                        },
+                        {
+                            title: 'Panel y familias', items: [
+                                { id: 'panel', label: 'Banner del panel', icon: ImageIcon },
+                                { id: 'formularios', label: 'Plantillas de formulario', icon: ClipboardList },
+                                { id: 'seguimiento', label: 'Diseño de Seguimiento', icon: Palette },
+                            ],
+                        },
+                        {
+                            title: 'Integraciones', items: [
+                                { id: 'whatsapp_evo', label: 'WhatsApp automático', icon: MessageCircle },
+                                { id: 'ai', label: 'Plataformas IA', icon: Bot },
+                            ],
+                        },
+                        {
+                            title: 'Empresa y cobros', items: [
+                                { id: 'institucional', label: 'Datos del SaaS', icon: Building2 },
+                                { id: 'pagos', label: 'Datos de pago', icon: Landmark },
+                            ],
+                        },
+                        {
+                            title: 'Sistema', items: [
+                                { id: 'backups', label: 'Respaldos', icon: Database },
+                                { id: 'telemetria', label: 'Telemetría de Módulos', icon: Activity },
+                            ],
+                        },
+                    ].map(group => (
+                        <div key={group.title} className="space-y-1.5">
+                            <p className="px-2 text-[10px] font-bold uppercase tracking-[0.15em] text-white/30">{group.title}</p>
+                            {group.items.map(tab => (
+                                <button
+                                    key={tab.id}
+                                    onClick={() => setActiveTab(tab.id)}
+                                    className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-bold transition-all text-left ${activeTab === tab.id ? 'bg-primary text-white' : 'bg-white/5 text-white/50 hover:bg-white/10'
+                                        }`}
+                                >
+                                    <tab.icon size={17} /> {tab.label}
+                                </button>
+                            ))}
+                        </div>
                     ))}
-                </div>
+                </nav>
 
                 {/* Content Area */}
                 <div className="flex-1 space-y-8 max-w-4xl">
@@ -384,6 +411,10 @@ export default function LandingConfigPage() {
 
                     {activeTab === 'telemetria' && (
                         <ModuleTelemetrySettings />
+                    )}
+
+                    {activeTab === 'whatsapp_evo' && (
+                        <WhatsappEvoSettings />
                     )}
 
                     {/* General & SEO */}

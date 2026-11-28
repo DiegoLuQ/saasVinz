@@ -134,6 +134,17 @@ class Settings(BaseSettings):
     # deriva de FRONTEND_URL anteponiendo "track.".
     TRACKING_BASE_URL: str = ""
 
+    # WhatsApp automático vía EvoAPI Gateway (services/evoapi.py). Vacío = desactivado
+    # (todos los avisos siguen por wa.me manual). Las claves nunca llegan al navegador.
+    EVOAPI_BASE_URL: str = ""
+    EVOAPI_API_KEY: str = ""          # envíos, preview, consultas (Bearer)
+    EVOAPI_ADMIN_KEY: str = ""        # crear/editar cuentas, switch, borrados (X-Evo-Admin-Key)
+    EVOAPI_WEBHOOK_SECRET: str = ""   # firma HMAC de los webhooks entrantes
+    EVOAPI_WEBHOOK_SECRET_FALLBACK: str = ""  # secreto anterior durante una rotación
+    # Fuera de producción solo se envía a estos números (coma, formato 569XXXXXXXX).
+    # Protección propia de Vinzer, además de la whitelist de EvoAPI. En producción se ignora.
+    EVOAPI_TEST_ALLOWED_TO: str = ""
+
     # Monitoreo de errores (Sentry). Vacío = desactivado. Ver app/core/sentry.py.
     SENTRY_DSN: str = ""
     SENTRY_TRACES_SAMPLE_RATE: float = 0.0

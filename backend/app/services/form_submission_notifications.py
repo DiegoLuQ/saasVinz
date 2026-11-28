@@ -30,6 +30,7 @@ async def send_submission_notifications(
     owner_dict: dict,
     pet_dict: dict,
     enriched_services: list[dict],
+    whatsapp_card: dict | None = None,
 ) -> None:
     """
     Envía las notificaciones por correo tras recibir una solicitud pública:
@@ -177,6 +178,7 @@ async def send_submission_notifications(
                         reply_to=tenant_email or None,
                         rows=family_rows,
                         products=souvenirs,
+                        whatsapp_card=whatsapp_card,  # mismo enlace/mensaje que la pantalla final
                     )
                     logger.info("[EMAIL] Confirmación enviada a la familia: %s (%s)", customer_email, submission_code)
                 except Exception as e:

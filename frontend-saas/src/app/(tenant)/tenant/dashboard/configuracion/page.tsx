@@ -95,7 +95,7 @@ export default function SettingsPage() {
     const currentTab = tabAllowed(activeTab) ? activeTab : 'general';
 
     // Agrupadas por tema: menú lateral en pantallas grandes, chips en móvil.
-    const allTabGroups = [
+    const allTabGroups: { label: string; tabs: { id: string; name: string; hint: string; icon: typeof Building2; href?: string }[] }[] = [
         {
             label: 'Empresa',
             tabs: [
@@ -112,6 +112,8 @@ export default function SettingsPage() {
                 { id: 'enlaces', name: 'Enlaces oficiales', hint: 'Formulario y catálogos oficiales', icon: Link2 },
                 { id: 'resenas', name: 'Reseñas en Google', hint: 'Invitación tras la entrega', icon: Star },
                 { id: 'diseno-seguimiento', name: 'Diseño de Seguimiento', hint: 'Plantilla para familias', icon: Palette },
+                // Página aparte (solo lectura): estado del WhatsApp automático que configura Vinzer
+                { id: 'whatsapp', name: 'WhatsApp Evo', hint: 'Avisos automáticos', icon: MessageCircle, href: '/dashboard/configuracion/whatsapp' },
             ],
         },
         {
@@ -188,7 +190,7 @@ export default function SettingsPage() {
                         {tabs.map((tab) => (
                             <button
                                 key={tab.id}
-                                onClick={() => setActiveTab(tab.id)}
+                                onClick={() => (tab.href ? router.push(tab.href) : setActiveTab(tab.id))}
                                 aria-current={currentTab === tab.id ? 'page' : undefined}
                                 className={`flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-xl border text-xs font-bold transition-colors ${currentTab === tab.id
                                     ? 'bg-primary text-white border-primary shadow-sm shadow-primary/20'
@@ -211,7 +213,7 @@ export default function SettingsPage() {
                                         return (
                                             <button
                                                 key={tab.id}
-                                                onClick={() => setActiveTab(tab.id)}
+                                                onClick={() => (tab.href ? router.push(tab.href) : setActiveTab(tab.id))}
                                                 aria-current={active ? 'page' : undefined}
                                                 className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-left transition-colors ${active
                                                     ? 'bg-primary text-white shadow-md shadow-primary/20'

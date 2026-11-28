@@ -214,6 +214,7 @@ def render_vinzer_email(
     highlight: dict | None = None,
     preheader: str | None = None,
     review_card: dict | None = None,
+    whatsapp_card: dict | None = None,
 ) -> str:
     """HTML del correo. Los textos son planos (se escapan).
 
@@ -232,7 +233,25 @@ def render_vinzer_email(
             if logo_src else "")
     photo = (f'<p style="margin: 0 0 18px 0; text-align: center;"><img src="{esc(image_url, quote=True)}" alt="" width="220" '
              f'style="max-width: 220px; width: 100%; height: auto; border-radius: 14px; border: 0;"></p>' if image_url else "")
-    paras = "".join(f'<p style="margin: 0 0 14px 0;">{esc(p)}</p>' for p in paragraphs if p)
+    paras_list = [f'<p style="margin: 0 0 14px 0;">{esc(p)}</p>' for p in paragraphs if p]
+    if whatsapp_card and whatsapp_card.get("url"):
+        # «Deja que Moon acompañe a X» (services/whatsapp_activation.email_card): justo tras el
+        # saludo, porque es la única acción que se le pide a la familia. Verde #128C7E (AA con blanco).
+        w_url = esc(whatsapp_card["url"], quote=True)
+        wa_html = (
+            '<div style="margin: 4px 0 20px 0; padding: 20px 18px; border-radius: 16px; background: #f0fdf4; '
+            'border: 2px solid #86efac; text-align: center;">'
+            f'<p style="margin: 0 0 6px 0; font-size: 18px; line-height: 1.3; font-weight: 800; color: #0A192F;">{esc(whatsapp_card.get("title") or "")}</p>'
+            f'<p style="margin: 0 0 14px 0; font-size: 14px; line-height: 1.5; color: #475569;">{esc(whatsapp_card.get("text") or "")}</p>'
+            '<table role="presentation" cellpadding="0" cellspacing="0" style="margin: 0 auto;"><tr>'
+            '<td style="border-radius: 12px; background: #128C7E;">'
+            f'<a href="{w_url}" style="display: inline-block; padding: 13px 26px; font-weight: 700; font-size: 15px; color: #ffffff; text-decoration: none;">'
+            f'{esc(whatsapp_card.get("button_label") or "Activar avisos por WhatsApp")}</a></td></tr></table>'
+            f'<p style="margin: 10px 0 0 0; font-size: 12px; color: #64748b;">{esc(whatsapp_card.get("note") or "")}</p>'
+            '</div>'
+        )
+        paras_list.insert(1 if paras_list else 0, wa_html)
+    paras = "".join(paras_list)
     if highlight:
         # Dato clave del correo (p. ej. la etapa del servicio) visible al abrirlo, antes de la foto
         meta = (f'<p style="margin: 6px 0 0 0; font-size: 13px; color: #475569;">{esc(highlight["meta"])}</p>'
@@ -412,13 +431,14 @@ async def send_action_email(
     highlight: dict | None = None,
     preheader: str | None = None,
     review_card: dict | None = None,
+    whatsapp_card: dict | None = None,
 ) -> None:
     """Correo transaccional: título, párrafos (texto plano) y un botón opcional.
     Con `brand` sale con la marca de un crematorio («Crematorio X vía Vinzer»);
     `reply_to` = a quién llegan las respuestas. La cuenta que envía es no-reply,
     así que sin `reply_to` las respuestas van al correo de Vinzer (Datos del SaaS)."""
     html_body = render_vinzer_email(title, paragraphs, button_label, button_url, footer, kicker, brand, rows, image_url, products,
-                                    highlight, preheader, review_card)
+                                    highlight, preheader, review_card, whatsapp_card)
     if not reply_to:
         reply_to = _brand().get("correo") or None
     await fm.send_message(MessageSchema(

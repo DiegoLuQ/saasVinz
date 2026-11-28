@@ -112,7 +112,9 @@ export function useOpsOrderActions(showToast: ToastFn, onOrderUpdated: (order: O
         advance: (orderId: number, starting: boolean) =>
             run('advance', () => patch(orderId, 'advance'), starting ? 'Proceso iniciado' : 'Fase completada'),
         revert: (orderId: number) => run('revert', () => patch(orderId, 'revert'), 'Fase anterior restaurada'),
-        finalize: (orderId: number) => run('finalize', () => patch(orderId, 'finalize'), 'Orden concluida y marcada como entregada'),
+        // notify=false: el modal de avisos (AdvanceNoticeModal mode="finish") decide correo y WhatsApp
+        finalize: (orderId: number, notify = true) =>
+            run('finalize', () => patch(orderId, notify ? 'finalize' : 'finalize?notify=false'), 'Orden concluida y marcada como entregada'),
         updateStepTime: (orderId: number, stepId: number, newDate: string) =>
             run(
                 'time',

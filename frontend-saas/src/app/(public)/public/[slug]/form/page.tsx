@@ -1,6 +1,6 @@
 "use client";
 
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
 import { vinzerPromoUrl, buildTrackingUrl } from '@/lib/publicUrls';
 import { API_BASE_URL } from '@/lib/api';
@@ -28,6 +28,7 @@ import {
     Gift,
 } from 'lucide-react';
 import Image from 'next/image';
+import AngelWhatsappCard from '@/components/public/AngelWhatsappCard';
 import Link from 'next/link';
 import html2canvas from 'html2canvas';
 
@@ -134,6 +135,7 @@ export default function TenantFormPage() {
         isSubmitting,
         isSuccess,
         submissionCode,
+        angelWhatsapp,
         partnerId,
         partnerName,
         isExpired,
@@ -355,117 +357,47 @@ export default function TenantFormPage() {
                 <motion.div
                     initial={{ opacity: 0, scale: 0.9 }}
                     animate={{ opacity: 1, scale: 1 }}
-                    className="max-w-lg w-full bg-white/80 dark:bg-slate-900/80 backdrop-blur-2xl rounded-[3rem] shadow-2xl p-6 sm:p-10 text-center border border-white/60 dark:border-slate-800/80 relative z-10"
+                    className="max-w-lg lg:max-w-5xl w-full bg-white/80 dark:bg-slate-900/80 backdrop-blur-2xl rounded-[3rem] shadow-2xl p-6 sm:p-10 lg:p-12 text-center border border-white/60 dark:border-slate-800/80 relative z-10"
                 >
                     <div className="w-16 h-16 sm:w-20 sm:h-20 bg-emerald-500/10 rounded-[2rem] flex items-center justify-center mx-auto mb-4 sm:mb-6 border border-emerald-500/20 dark:border-emerald-500/40">
                         <CheckCircle2 className="w-8 h-8 sm:w-10 sm:h-10 text-emerald-500" />
                     </div>
-                    <h2 className="text-2xl sm:text-3xl font-black text-slate-800 dark:text-slate-100 italic uppercase tracking-tight mb-3">
-                        ¡Gracias de todo corazón!
+                    <h2 className="text-2xl sm:text-3xl font-black text-slate-800 dark:text-slate-100 tracking-tight mb-3">
+                        Gracias por confiarnos a {petData.name || 'tu compañero'}
                     </h2>
                     <p className="text-slate-500 dark:text-slate-400 mb-6 leading-relaxed text-sm font-medium">
-                        Hemos recibido tu información y la guardaremos con todo el respeto que tu compañero merece.
-                        El equipo de <span className="text-emerald-500 dark:text-emerald-400 font-black">{tenant.name}</span> se pondrá en contacto contigo a la brevedad.
+                        Desde ahora, el equipo de <span className="text-emerald-500 dark:text-emerald-400 font-black">{tenant.name}</span> lo cuida
+                        con todo el respeto y el cariño que merece. Te contactaremos muy pronto para coordinar cada detalle
+                        {angelWhatsapp ? <>, y {angelWhatsapp.assistant_name} te irá contando cada paso.</> : '.'}
                     </p>
 
-                    {/* 1. Tarjeta Conmemorativa del Homenaje (Solo si se subió al menos 1 foto) */}
-                    {images && images.length > 0 && (
-                        <motion.div
-                            initial={{ opacity: 0, scale: 0.95 }}
-                            animate={{ opacity: 1, scale: 1 }}
-                            transition={{ delay: 0.1 }}
-                            className="mb-8 rounded-3xl p-5 bg-gradient-to-br from-amber-500/10 via-slate-50 to-sky-50 dark:from-amber-500/15 dark:via-slate-800/40 dark:to-slate-800/20 border border-amber-300/40 dark:border-amber-500/30 shadow-xl flex flex-col items-center text-center"
-                        >
-                            <div className="flex items-center gap-2 mb-3">
-                                <Sparkles size={15} className="text-amber-500" />
-                                <span className="text-[11px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300">
-                                    Homenaje Conmemorativo
-                                </span>
-                            </div>
-
-                            {(() => {
-                                const baseHeight = 550;
-                                const fmt = successFarewellConfig.format || '1:1';
-                                let dims = { width: baseHeight, height: baseHeight };
-                                if (fmt === '9:16') dims = { width: baseHeight * (9 / 16), height: baseHeight };
-                                else if (fmt === '3:4') dims = { width: baseHeight * (3 / 4), height: baseHeight };
-                                else if (fmt === '4:3') dims = { width: baseHeight * (3 / 4), height: baseHeight };
-
-                                const scale = 0.55;
-                                return (
-                                    <>
-                                        {/* Off-screen Pristine HD target for HTML2Canvas capture */}
-                                        <div 
-                                            style={{ 
-                                                position: 'fixed', 
-                                                left: '-9999px', 
-                                                top: '-9999px', 
-                                                width: `${dims.width}px`, 
-                                                height: `${dims.height}px`,
-                                                pointerEvents: 'none',
-                                                zIndex: -999,
-                                            }}
-                                        >
-                                            <FarewellPreview ref={cardExportRef} config={successFarewellConfig} />
-                                        </div>
-
-                                        {/* Scaled Visual Display */}
-                                        <div 
-                                            style={{ 
-                                                width: `${dims.width * scale}px`, 
-                                                height: `${dims.height * scale}px`,
-                                            }}
-                                            className="rounded-2xl overflow-hidden shadow-2xl border border-amber-500/30 relative flex-shrink-0 my-1 bg-black/40"
-                                        >
-                                            <div 
-                                                style={{
-                                                    transform: `scale(${scale})`,
-                                                    transformOrigin: 'top left',
-                                                    width: `${dims.width}px`,
-                                                    height: `${dims.height}px`,
-                                                }}
-                                                className="absolute inset-0"
-                                            >
-                                                <FarewellPreview config={successFarewellConfig} />
-                                            </div>
-                                        </div>
-                                    </>
-                                );
-                            })()}
-
-                            <p className="text-[11px] text-slate-500 dark:text-slate-400 italic mt-2.5">
-                                Inmortalizando la memoria de {petData.name || 'tu angelito'}.
-                            </p>
-
-                            {/* Botón para Descargar la Tarjeta en HD */}
-                            <button
-                                type="button"
-                                onClick={handleDownloadCard}
-                                disabled={isDownloadingCard}
-                                className="mt-4 w-full inline-flex items-center justify-center gap-2 py-3 px-4 bg-gradient-to-r from-amber-500 via-amber-600 to-amber-500 hover:from-amber-600 hover:to-amber-700 text-white font-bold text-xs uppercase tracking-wider rounded-2xl transition-all shadow-lg shadow-amber-500/20 hover:scale-[1.02] active:scale-[0.98] disabled:opacity-60 cursor-pointer"
-                            >
-                                {isDownloadingCard ? (
-                                    <>
-                                        <Loader2 size={15} className="animate-spin" />
-                                        <span>Generando imagen en HD...</span>
-                                    </>
-                                ) : (
-                                    <>
-                                        <Download size={15} />
-                                        <span>Guardar / Descargar Tarjeta (HD)</span>
-                                    </>
-                                )}
-                            </button>
-                        </motion.div>
+                    {/* Desktop: Moon y el recuerdo de la mascota lado a lado, misma altura; lo práctico debajo */}
+                    <div className={`lg:grid lg:gap-8 lg:items-stretch ${images && images.length > 0 ? 'lg:grid-cols-2' : 'lg:max-w-xl lg:mx-auto'}`}>
+                    <div className="lg:h-full">
+                    {/* 2. Única acción principal: la familia inicia la conversación con el angelito (WhatsApp automático); el enlace de seguimiento va dentro como respaldo */}
+                    {angelWhatsapp && (
+                        <AngelWhatsappCard
+                            angel={angelWhatsapp}
+                            petName={petData.name}
+                            tenantName={tenant.name}
+                            items={[
+                                ...chosen.filter((s) => s.category === 'plan').map((s) => s.name),
+                                ...chosen.filter((s) => s.category !== 'plan').map((s) => s.name),
+                                ...(tierName ? [`Tamaño: ${tierName}`] : []),
+                            ]}
+                            total={estimatedTotal}
+                            trackUrl={submissionCode ? trackUrl : null}
+                            onOpen={() => trackFormEvent('whatsapp_click')}
+                        />
                     )}
 
-                    {/* 2. Enlace de Seguimiento en Vivo */}
-                    {submissionCode && (
+                    {/* 2. Sin WhatsApp automático: el enlace de seguimiento es lo principal (con Moon va dentro de su tarjeta) */}
+                    {submissionCode && !angelWhatsapp && (
                         <motion.div
                             initial={{ opacity: 0, y: 10 }}
                             animate={{ opacity: 1, y: 0 }}
                             transition={{ delay: 0.15 }}
-                            className="mb-6 rounded-3xl p-6 bg-gradient-to-br from-indigo-50/80 to-purple-50/80 dark:from-slate-800/40 dark:to-slate-800/20 border border-indigo-200/40 dark:border-indigo-500/20 shadow-inner"
+                            className="mb-6 lg:mb-0 lg:h-full rounded-3xl p-6 bg-gradient-to-br from-indigo-50/80 to-purple-50/80 dark:from-slate-800/40 dark:to-slate-800/20 border border-indigo-200/40 dark:border-indigo-500/20 shadow-inner"
                         >
                             <p className="text-[10px] uppercase font-black tracking-[0.2em] text-indigo-500 dark:text-indigo-400 mb-3">
                                 Enlace de Seguimiento en Vivo
@@ -499,7 +431,7 @@ export default function TenantFormPage() {
                             </div>
                             
                             <p className="mt-3 text-[11px] text-slate-500 dark:text-slate-400 font-medium">
-                                Guarda este enlace para ver el seguimiento en vivo del servicio.
+                                Aquí podrás ver cada paso del camino de {petData.name || 'tu compañero'}, cuando quieras.
                             </p>
 
                             <a
@@ -514,6 +446,148 @@ export default function TenantFormPage() {
                                 </svg>
                                 Compartir por WhatsApp
                             </a>
+                        </motion.div>
+                    )}
+
+                    </div>
+                    <div className="lg:h-full">
+                    {/* 4. Cierre emocional: un recuerdo de la mascota (solo si se subió al menos 1 foto) */}
+                    {images && images.length > 0 && (
+                        <motion.div
+                            initial={{ opacity: 0, scale: 0.95 }}
+                            animate={{ opacity: 1, scale: 1 }}
+                            transition={{ delay: 0.1 }}
+                            className="mb-8 lg:mb-0 lg:h-full lg:justify-center rounded-3xl p-3 sm:p-4 bg-gradient-to-br from-amber-500/10 via-slate-50 to-sky-50 dark:from-amber-500/15 dark:via-slate-800/40 dark:to-slate-800/20 border border-amber-300/40 dark:border-amber-500/30 shadow-xl flex flex-col items-center text-center"
+                        >
+                            {(() => {
+                                const baseHeight = 550;
+                                const fmt = successFarewellConfig.format || '1:1';
+                                let dims = { width: baseHeight, height: baseHeight };
+                                if (fmt === '9:16') dims = { width: baseHeight * (9 / 16), height: baseHeight };
+                                else if (fmt === '3:4') dims = { width: baseHeight * (3 / 4), height: baseHeight };
+                                else if (fmt === '4:3') dims = { width: baseHeight * (3 / 4), height: baseHeight };
+
+                                return (
+                                    <>
+                                        {/* Off-screen Pristine HD target for HTML2Canvas capture */}
+                                        <div 
+                                            style={{ 
+                                                position: 'fixed', 
+                                                left: '-9999px', 
+                                                top: '-9999px', 
+                                                width: `${dims.width}px`, 
+                                                height: `${dims.height}px`,
+                                                pointerEvents: 'none',
+                                                zIndex: -999,
+                                            }}
+                                        >
+                                            <FarewellPreview ref={cardExportRef} config={successFarewellConfig} />
+                                        </div>
+
+                                        {/* Tarjeta en grande: se ajusta al ancho disponible (y a un alto máximo) */}
+                                        <FitFarewellCard config={successFarewellConfig} width={dims.width} height={dims.height} />
+                                    </>
+                                );
+                            })()}
+
+                            {/* Botón para Descargar la Tarjeta en HD */}
+                            <button
+                                type="button"
+                                onClick={handleDownloadCard}
+                                disabled={isDownloadingCard}
+                                className="mt-4 w-full inline-flex items-center justify-center gap-2 py-3 px-4 bg-gradient-to-r from-amber-500 via-amber-600 to-amber-500 hover:from-amber-600 hover:to-amber-700 text-white font-bold text-xs uppercase tracking-wider rounded-2xl transition-all shadow-lg shadow-amber-500/20 hover:scale-[1.02] active:scale-[0.98] disabled:opacity-60 cursor-pointer"
+                            >
+                                {isDownloadingCard ? (
+                                    <>
+                                        <Loader2 size={15} className="animate-spin" />
+                                        <span>Generando imagen en HD...</span>
+                                    </>
+                                ) : (
+                                    <>
+                                        <Download size={15} />
+                                        <span>Guardar su tarjeta</span>
+                                    </>
+                                )}
+                            </button>
+                        </motion.div>
+                    )}
+
+                    </div>
+                    </div>
+
+                    {/* Lo práctico (código, próximos pasos, plazo) y lo opcional, más abajo */}
+                    <div className="lg:max-w-2xl lg:mx-auto lg:mt-8">
+                    {/* 3. Tu código de solicitud */}
+                    {submissionCode && (
+                        <motion.div
+                            initial={{ opacity: 0, y: 10 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            transition={{ delay: 0.2 }}
+                            className="mb-8 rounded-3xl p-6 bg-gradient-to-br from-emerald-50 to-sky-50 dark:from-slate-800/60 dark:to-slate-800/30 border border-emerald-200/60 dark:border-emerald-500/20 shadow-inner"
+                        >
+                            <p className="text-[10px] uppercase font-black tracking-[0.25em] text-slate-500 dark:text-slate-400 mb-3">
+                                Tu código de solicitud
+                            </p>
+                            <p className="font-mono text-2xl sm:text-3xl font-black tracking-[0.25em] text-slate-800 dark:text-emerald-300 select-all break-all">
+                                {submissionCode}
+                            </p>
+                            <p className="mt-3 text-[11px] text-slate-500 dark:text-slate-400 font-medium">
+                                Guárdalo. Te servirá para identificar tu solicitud al hablar con {tenant.name}.
+                            </p>
+                        </motion.div>
+                    )}
+
+                    {/* 3b. Qué va a pasar ahora (calma la incertidumbre) */}
+                    <motion.div
+                        initial={{ opacity: 0, y: 10 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ delay: 0.24 }}
+                        className="mb-8 rounded-3xl p-6 bg-gradient-to-br from-slate-50 to-sky-50/60 dark:from-slate-800/40 dark:to-slate-800/20 border border-slate-200/60 dark:border-slate-700/40 text-left"
+                    >
+                        <p className="text-[10px] uppercase font-black tracking-[0.2em] text-sky-600 dark:text-sky-400 mb-4">
+                            Próximos Pasos
+                        </p>
+                        <div className="space-y-3">
+                            {[
+                                { icon: CheckCircle2, text: 'Formulario recibido', color: 'text-emerald-500', done: true },
+                                { icon: Clock, text: `${tenant.name} revisará tu solicitud (≤24h)`, color: 'text-amber-500', done: false },
+                                { icon: PhoneIcon, text: `Te contactaremos por ${ownerData.contactPreference === 'whatsapp' ? 'WhatsApp' : ownerData.contactPreference === 'phone' ? 'llamada telefónica' : 'WhatsApp o llamada'}`, color: 'text-sky-500', done: false },
+                                { icon: Sparkles, text: angelWhatsapp ? `${angelWhatsapp.assistant_name} te avisará por WhatsApp cada paso de ${petData.name || 'tu compañero'}` : `Podrás seguir cada paso de ${petData.name || 'tu compañero'} en vivo`, color: 'text-indigo-500', done: false },
+                            ].map((step, i) => (
+                                <div key={i} className="flex items-start gap-3">
+                                    <div className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 mt-0.5 ${
+                                        step.done
+                                            ? 'bg-emerald-100 dark:bg-emerald-950/40'
+                                            : 'bg-slate-100 dark:bg-slate-800/60'
+                                    }`}>
+                                        <step.icon size={13} className={step.color} />
+                                    </div>
+                                    <span className={`text-[12px] font-medium leading-snug ${
+                                        step.done
+                                            ? 'text-emerald-700 dark:text-emerald-400 font-bold'
+                                            : 'text-slate-500 dark:text-slate-400'
+                                    }`}>
+                                        {step.text}
+                                    </span>
+                                </div>
+                            ))}
+                        </div>
+                    </motion.div>
+
+                    {/* Plazo / Aviso de entrega si está configurado */}
+                    {formConfig.delivery_notice && (
+                        <motion.div
+                            initial={{ opacity: 0, y: 10 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            transition={{ delay: 0.22 }}
+                            className="mb-8 rounded-3xl p-5 bg-gradient-to-br from-amber-50 to-orange-50 dark:from-amber-950/20 dark:to-slate-800/40 border border-amber-200/80 dark:border-amber-900/40 text-center"
+                        >
+                            <p className="text-[10px] uppercase font-black tracking-[0.2em] text-amber-800 dark:text-amber-300 mb-1">
+                                Plazo de Entrega de Cenizas
+                            </p>
+                            <p className="text-xs text-amber-900/90 dark:text-amber-200/90 font-medium leading-relaxed">
+                                {formConfig.delivery_notice}
+                            </p>
                         </motion.div>
                     )}
 
@@ -536,43 +610,6 @@ export default function TenantFormPage() {
                                     <Play size={14} className="fill-current" /> {formConfig.welcome_modal?.video_button_text?.trim() || 'Ver video'}
                                 </button>
                             )}
-                        </motion.div>
-                    )}
-
-                    {/* 3. Tu código de solicitud */}
-                    {submissionCode && (
-                        <motion.div
-                            initial={{ opacity: 0, y: 10 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            transition={{ delay: 0.2 }}
-                            className="mb-8 rounded-3xl p-6 bg-gradient-to-br from-emerald-50 to-sky-50 dark:from-slate-800/60 dark:to-slate-800/30 border border-emerald-200/60 dark:border-emerald-500/20 shadow-inner"
-                        >
-                            <p className="text-[10px] uppercase font-black tracking-[0.25em] text-slate-500 dark:text-slate-400 mb-3">
-                                Tu código de solicitud
-                            </p>
-                            <p className="font-mono text-2xl sm:text-3xl font-black tracking-[0.25em] text-slate-800 dark:text-emerald-300 select-all break-all">
-                                {submissionCode}
-                            </p>
-                            <p className="mt-3 text-[11px] text-slate-500 dark:text-slate-400 font-medium">
-                                Guárdalo. Te servirá para identificar tu solicitud al hablar con {tenant.name}.
-                            </p>
-                        </motion.div>
-                    )}
-
-                    {/* Plazo / Aviso de entrega si está configurado */}
-                    {formConfig.delivery_notice && (
-                        <motion.div
-                            initial={{ opacity: 0, y: 10 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            transition={{ delay: 0.22 }}
-                            className="mb-8 rounded-3xl p-5 bg-gradient-to-br from-amber-50 to-orange-50 dark:from-amber-950/20 dark:to-slate-800/40 border border-amber-200/80 dark:border-amber-900/40 text-center"
-                        >
-                            <p className="text-[10px] uppercase font-black tracking-[0.2em] text-amber-800 dark:text-amber-300 mb-1">
-                                Plazo de Entrega de Cenizas
-                            </p>
-                            <p className="text-xs text-amber-900/90 dark:text-amber-200/90 font-medium leading-relaxed">
-                                {formConfig.delivery_notice}
-                            </p>
                         </motion.div>
                     )}
 
@@ -602,62 +639,31 @@ export default function TenantFormPage() {
                         </motion.div>
                     )}
 
-                    {/* 4. Timeline de Próximos Pasos */}
-                    <motion.div
-                        initial={{ opacity: 0, y: 10 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ delay: 0.3 }}
-                        className="mb-8 rounded-3xl p-6 bg-gradient-to-br from-slate-50 to-sky-50/60 dark:from-slate-800/40 dark:to-slate-800/20 border border-slate-200/60 dark:border-slate-700/40 text-left"
-                    >
-                        <p className="text-[10px] uppercase font-black tracking-[0.2em] text-sky-600 dark:text-sky-400 mb-4">
-                            Próximos Pasos
-                        </p>
-                        <div className="space-y-3">
-                            {[
-                                { icon: CheckCircle2, text: 'Formulario recibido', color: 'text-emerald-500', done: true },
-                                { icon: Clock, text: `${tenant.name} revisará tu solicitud (≤24h)`, color: 'text-amber-500', done: false },
-                                { icon: PhoneIcon, text: `Te contactaremos por ${ownerData.contactPreference === 'whatsapp' ? 'WhatsApp' : ownerData.contactPreference === 'phone' ? 'llamada telefónica' : 'WhatsApp o llamada'}`, color: 'text-sky-500', done: false },
-                                { icon: Sparkles, text: 'Inicio del servicio y seguimiento en vivo', color: 'text-indigo-500', done: false },
-                            ].map((step, i) => (
-                                <div key={i} className="flex items-start gap-3">
-                                    <div className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 mt-0.5 ${
-                                        step.done
-                                            ? 'bg-emerald-100 dark:bg-emerald-950/40'
-                                            : 'bg-slate-100 dark:bg-slate-800/60'
-                                    }`}>
-                                        <step.icon size={13} className={step.color} />
-                                    </div>
-                                    <span className={`text-[12px] font-medium leading-snug ${
-                                        step.done
-                                            ? 'text-emerald-700 dark:text-emerald-400 font-bold'
-                                            : 'text-slate-500 dark:text-slate-400'
-                                    }`}>
-                                        {step.text}
-                                    </span>
-                                </div>
-                            ))}
-                        </div>
-                    </motion.div>
+                    </div>
 
+                    <div className="lg:max-w-md lg:mx-auto">
                     {tenantWaUrl && (
                         <a
                             href={tenantWaUrl}
                             onClick={() => trackFormEvent('whatsapp_click')}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="mb-3 w-full inline-flex items-center justify-center gap-2.5 py-4 px-5 bg-[#25D366] hover:bg-[#20bd5a] text-white font-black text-xs uppercase tracking-[0.15em] rounded-2xl transition-all hover:scale-[1.02] active:scale-[0.98] shadow-lg shadow-[#25D366]/20 cursor-pointer"
+                            className={angelWhatsapp
+                                ? 'mb-3 w-full inline-flex items-center justify-center gap-2 py-3 px-5 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/60 font-bold text-xs rounded-2xl transition-all cursor-pointer'
+                                : 'mb-3 w-full inline-flex items-center justify-center gap-2.5 py-4 px-5 bg-[#25D366] hover:bg-[#20bd5a] text-white font-black text-xs uppercase tracking-[0.15em] rounded-2xl transition-all hover:scale-[1.02] active:scale-[0.98] shadow-lg shadow-[#25D366]/20 cursor-pointer'}
                         >
                             <MessageCircle size={16} />
-                            Enviar mis datos a {tenant.name}
+                            {angelWhatsapp ? `¿Prefieres hablar con una persona? Escribe a ${tenant.name}` : `Enviar mis datos a ${tenant.name}`}
                         </a>
                     )}
 
                     <button
                         onClick={() => window.location.reload()}
-                        className="w-full bg-emerald-500 text-white dark:text-slate-950 font-black py-4 rounded-2xl text-xs uppercase tracking-[0.2em] shadow-xl shadow-emerald-500/20 dark:shadow-none hover:scale-[1.02] active:scale-[0.98] transition-all"
+                        className="w-full py-3 text-xs font-bold text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors cursor-pointer"
                     >
                         Volver al inicio
                     </button>
+                    </div>
                 </motion.div>
             </div>
         );
@@ -1030,6 +1036,34 @@ export default function TenantFormPage() {
                     </motion.div>
                 )}
             </AnimatePresence>
+        </div>
+    );
+}
+
+
+/** Tarjeta de homenaje de la pantalla final, lo más grande posible: ocupa el ancho de su
+ *  contenedor (celular o columna de desktop) sin pasar de `maxHeight` px de alto. */
+function FitFarewellCard({ config, width, height, maxHeight = 560 }: {
+    config: React.ComponentProps<typeof FarewellPreview>['config']; width: number; height: number; maxHeight?: number;
+}) {
+    const ref = useRef<HTMLDivElement>(null);
+    const [avail, setAvail] = useState(0);
+    useEffect(() => {
+        const el = ref.current;
+        if (!el) return;
+        const ro = new ResizeObserver(([entry]) => setAvail(entry.contentRect.width));
+        ro.observe(el);
+        return () => ro.disconnect();
+    }, []);
+    const scale = avail ? Math.min(avail / width, maxHeight / height) : 0.55;
+    return (
+        <div ref={ref} className="w-full flex justify-center">
+            <div style={{ width: width * scale, height: height * scale }}
+                className="rounded-2xl overflow-hidden shadow-2xl border border-amber-500/30 relative flex-shrink-0 bg-black/40">
+                <div style={{ transform: `scale(${scale})`, transformOrigin: 'top left', width, height }} className="absolute inset-0">
+                    <FarewellPreview config={config} />
+                </div>
+            </div>
         </div>
     );
 }

@@ -5,6 +5,7 @@ from app import models
 from app.api.internal.partners.models import PartnerLinkV2 as PartnerLink
 from app.api.internal.catalog.models import CatalogShareToken
 import json
+import logging
 import os
 import shutil
 from pathlib import Path
@@ -18,6 +19,8 @@ from app.services.recaptcha import verify_recaptcha
 from app.services.public_form_config import apply_form_config_to_submission, normalize_form_config
 from app.core.tenant_context import apply_tenant_rls, apply_bypass_rls
 from app.utils.upload_validation import read_and_validate_image, enforce_max_files, MAX_PUBLIC_FORM_PHOTOS
+
+logger = logging.getLogger(__name__)
 from app.utils.sanitize import sanitize_email, validate_email_strict, format_title_case_name
 from app.api.internal.integrations.models import TenantApiKey
 from app.api.internal.integrations.services import tenant_can_use_form_embed
@@ -597,6 +600,22 @@ async def submit_public_form(
     except Exception as e:
         print(f"Error creating notification: {e}")
 
+    # WhatsApp «angelito»: botón para que la familia inicie la conversación (PRO/ULTRA con cuenta)
+    whatsapp = None
+    wa_card = None  # mismo enlace en el correo de confirmación
+    try:
+        from app.services import whatsapp_activation
+        apply_bypass_rls(db)
+        sub = db.query(models.FormSubmission).filter(models.FormSubmission.id == submission_id).first()
+        tnt = db.query(models.Tenant).filter(models.Tenant.id == tenant_id).first()
+        if sub and tnt:
+            whatsapp = whatsapp_activation.offer(db, tnt, sub)
+            if whatsapp:
+                wa_card = whatsapp_activation.email_card(db, tnt, submission=sub)
+    except Exception as e:
+        logger.warning("No se pudo preparar el WhatsApp del angelito (registro %s): %s", submission_id, e)
+        db.rollback()
+
     # 6. Notificaciones automáticas por correo (Familia y Tenant) en segundo plano
     try:
         import asyncio
@@ -609,6 +628,7 @@ async def submit_public_form(
                 owner_dict=owner_dict,
                 pet_dict=pet_dict,
                 enriched_services=enriched_services,
+                whatsapp_card=wa_card,
             )
         )
     except Exception as e:
@@ -618,7 +638,8 @@ async def submit_public_form(
         "status": "success",
         "message": "Solicitud recibida correctamente. Pendiente de aprobación.",
         "submission_id": submission_id,
-        "code": submission_code
+        "code": submission_code,
+        "whatsapp": whatsapp,
     }
 
 

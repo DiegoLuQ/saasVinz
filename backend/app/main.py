@@ -151,6 +151,20 @@ async def _start_google_review_scheduler():
     from app.services.google_review import google_review_scheduler_loop
     asyncio.create_task(google_review_scheduler_loop())
 
+# WhatsApp EvoAPI: recupera cada 10 min los eventos que no llegaron por webhook (services/evoapi_webhooks.py).
+@app.on_event("startup")
+async def _start_evoapi_recovery():
+    import asyncio
+    from app.services.evoapi_webhooks import recovery_loop
+    asyncio.create_task(recovery_loop())
+
+# WhatsApp EvoAPI: cada 5 min revisa si el gateway responde y avisa al SuperAdmin si se cae (services/evoapi_health.py).
+@app.on_event("startup")
+async def _start_evoapi_health_watch():
+    import asyncio
+    from app.services.evoapi_health import health_watch_loop
+    asyncio.create_task(health_watch_loop())
+
 # Startup tasks removed. DDL migrations are handled by deployment scripts.
 
 # CORS Configuration - DEBE IR AL FINAL para que se ejecute PRIMERO en el request
@@ -332,6 +346,8 @@ app.include_router(price_lists_router)
 # Integrations Module (Widget embebible / API keys públicas) — gestionado por SuperAdmin
 from app.api.internal.creator.widgets.router import router as creator_widgets_router
 app.include_router(creator_widgets_router, prefix="/api/internal/creator/widgets", tags=["Creator - Widgets"])
+from app.api.internal.creator.whatsapp.router import router as creator_whatsapp_router
+app.include_router(creator_whatsapp_router, prefix="/api/internal/creator/whatsapp", tags=["Creator - WhatsApp EvoAPI"])
 
 # Carga masiva de catálogo (servicios + productos) desde Excel — SuperAdmin
 from app.api.internal.creator.catalog_import.router import router as creator_catalog_import_router
@@ -389,6 +405,8 @@ from app.api.public.diagnostic.router import router as public_diagnostic_router
 app.include_router(public_diagnostic_router, prefix="/api/public/diagnostic", tags=["Público - Diagnóstico 360"])
 from app.api.public.memorial_signup.router import router as public_memorial_signup_router
 app.include_router(public_memorial_signup_router, prefix="/api/public", tags=["Público - Crear memorial"])
+from app.api.public.webhooks.router import router as public_webhooks_router
+app.include_router(public_webhooks_router, prefix="/api/public/webhooks", tags=["Público - Webhooks"])
 
 @app.get("/")
 def read_root():

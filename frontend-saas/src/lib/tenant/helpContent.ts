@@ -201,6 +201,12 @@ export const FAQS: Faq[] = [
     },
     {
         category: 'Seguimiento y operación',
+        q: '¿Los avisos por WhatsApp pueden salir solos?',
+        a: 'En los planes PRO y ULTRA, una vez que Vinzer activa el WhatsApp automático, al avanzar una orden el aviso sale solo, sin abrir WhatsApp. PRO envía desde el número oficial de Vinzer con un texto fijo; ULTRA, desde el WhatsApp de tu crematorio con el texto que escribas. Entre 21:30 y 08:30 el aviso queda programado para las 08:30, salvo que marques «Enviar ahora». Si la familia responde BAJA, deja de recibirlos. En los demás planes el WhatsApp se abre con el mensaje listo para enviarlo tú.',
+        href: '/dashboard/configuracion/whatsapp', linkText: 'WhatsApp Evo',
+    },
+    {
+        category: 'Seguimiento y operación',
         q: '¿Cómo avanzo una orden por sus etapas?',
         a: 'En el Panel de Trabajo inicias la orden (pasa a la primera etapa y queda «En proceso»), la avanzas etapa por etapa y la finalizas en la última, con lo que queda «Entregado». Adjuntar foto, notas o firma en cada etapa es opcional.',
         href: '/dashboard/operaciones/lista', linkText: 'Panel de Trabajo',

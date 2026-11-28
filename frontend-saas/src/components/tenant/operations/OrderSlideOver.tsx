@@ -143,6 +143,7 @@ export default function OrderSlideOver({ isOpen, onClose, cremation, onUpdateSta
     const [acting, setActing] = useState(false);
     // Confirmación de avance + aviso a la familia (AdvanceNoticeModal)
     const [askNotice, setAskNotice] = useState(false);
+    const [askFinish, setAskFinish] = useState(false); // «Marcar como entregado»: mismo modal en modo cierre
     const [loadingReceipt, setLoadingReceipt] = useState(false);
     const [downloadingCertId, setDownloadingCertId] = useState<number | null>(null);
     const [showRevert, setShowRevert] = useState(false);
@@ -307,11 +308,9 @@ export default function OrderSlideOver({ isOpen, onClose, cremation, onUpdateSta
         setActing(true);
         try {
             if (key === 'entregar') {
-                // Igual que «Concluir» del Panel de Trabajo: valida la última fase y avisa a la familia
-                await apiRequest(`/api/internal/operations/ops/orders/${cremation.id}/finalize`, { method: 'PATCH' });
-                showToast('Orden finalizada y entregada', 'success');
-                queryClient.invalidateQueries({ queryKey: ['cremations-simple'] });
-                queryClient.invalidateQueries({ queryKey: ['cremations'] });
+                // Igual que «Concluir» del Panel de Trabajo: el modal decide el aviso de cierre (correo / WhatsApp)
+                setAskFinish(true);
+                return;
             } else {
                 // Avanzar pide confirmación primero (modal); el avance se guarda al confirmar
                 setAskNotice(true);
@@ -1003,6 +1002,26 @@ export default function OrderSlideOver({ isOpen, onClose, cremation, onUpdateSta
                         }
                     }}
                     onClose={() => setAskNotice(false)}
+                />
+            )}
+            {askFinish && (
+                <AdvanceNoticeModal
+                    orderId={cremation.id}
+                    mode="finish"
+                    onAdvance={async () => {
+                        try {
+                            await apiRequest(`/api/internal/operations/ops/orders/${cremation.id}/finalize?notify=false`, { method: 'PATCH' });
+                            showToast('Orden finalizada y entregada', 'success');
+                            queryClient.invalidateQueries({ queryKey: ['cremations-simple'] });
+                            queryClient.invalidateQueries({ queryKey: ['cremations'] });
+                            await refresh();
+                            return true;
+                        } catch (err: unknown) {
+                            showToast(err instanceof Error ? err.message : 'No se pudo finalizar la orden', 'error');
+                            return false;
+                        }
+                    }}
+                    onClose={() => setAskFinish(false)}
                 />
             )}
         </SlideOver>

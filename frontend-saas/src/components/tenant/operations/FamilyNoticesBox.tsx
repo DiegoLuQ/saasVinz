@@ -2,11 +2,35 @@
 
 import React, { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Loader2, Mail, MessageCircle, Check, CalendarClock, AlertTriangle } from 'lucide-react';
+import { Loader2, Mail, MessageCircle, Check, CheckCheck, CalendarClock, AlertTriangle, Clock, Repeat } from 'lucide-react';
 import { apiRequest } from '@/lib/tenant/api';
 import { formatChileDate, formatChileTime } from '@/lib/dates';
+import { WA_API_REASON, type WhatsappApiInfo } from './AdvanceNoticeModal';
 
-interface Notice { id: number; kind: 'step' | 'finish' | 'review'; channel: 'email' | 'whatsapp'; sent_to?: string | null; step_name?: string | null; created_at: string; status?: 'sent' | 'failed'; error?: string | null }
+type DeliveryStatus = 'queued' | 'deferred' | 'sent' | 'delivered' | 'read' | 'failed' | 'superseded';
+interface Notice {
+    id: number; kind: 'step' | 'finish' | 'review'; channel: 'email' | 'whatsapp' | 'whatsapp_api'; sent_to?: string | null;
+    step_name?: string | null; created_at: string; status?: 'sent' | 'failed'; error?: string | null;
+    /** WhatsApp automático (EvoAPI): estado que informan los webhooks */
+    delivery_status?: DeliveryStatus | null; scheduled_for?: string | null; fallback_applied?: boolean | null;
+    delivered_at?: string | null; read_at?: string | null;
+}
+
+/** Estado de entrega de un WhatsApp automático (los checks como en WhatsApp). */
+function DeliveryBadge({ n }: { n: Notice }) {
+    const s = n.delivery_status;
+    if (s === 'read') return <span className="inline-flex items-center gap-0.5 text-sky-600 dark:text-sky-400 font-semibold"><CheckCheck size={12} /> Leído</span>;
+    if (s === 'delivered') return <span className="inline-flex items-center gap-0.5 text-muted-foreground font-semibold"><CheckCheck size={12} /> Entregado</span>;
+    if (s === 'sent') return <span className="inline-flex items-center gap-0.5 text-muted-foreground"><Check size={12} /> Enviado</span>;
+    if (s === 'deferred') return (
+        <span className="inline-flex items-center gap-0.5 text-amber-700 dark:text-amber-300 font-semibold">
+            <Clock size={12} /> Programado{n.scheduled_for ? ` ${formatChileTime(n.scheduled_for)}` : ' 08:30'}
+        </span>
+    );
+    if (s === 'superseded') return <span className="inline-flex items-center gap-0.5 text-muted-foreground"><Repeat size={12} /> Reemplazado por etapa más reciente</span>;
+    if (s === 'failed') return <span className="font-semibold">No se pudo enviar</span>;
+    return <span className="inline-flex items-center gap-0.5 text-muted-foreground"><Clock size={12} /> En cola</span>;
+}
 /** Invitación a la reseña de Google (services/google_review.py). */
 interface ReviewStatus {
     available: boolean;
@@ -21,7 +45,7 @@ interface ReviewStatus {
     last_error?: string | null;
     can_send?: boolean;
 }
-interface NoticesData { enabled: boolean; email?: string | null; phone?: string | null; notices: Notice[]; review?: ReviewStatus }
+interface NoticesData { enabled: boolean; email?: string | null; phone?: string | null; notices: Notice[]; review?: ReviewStatus; whatsapp_api?: WhatsappApiInfo }
 
 const REVIEW_REASON: Record<string, string> = {
     no_link: 'Falta el enlace de Google (Perfil → Redes y reseñas)',
@@ -70,8 +94,23 @@ export default function FamilyNoticesBox({ orderId, stepId, finished, compact = 
 
     if (!data?.enabled) return null;
     const body = finished || !stepId ? {} : { step_id: stepId };
+    const api = data.whatsapp_api?.available ? data.whatsapp_api : null;
 
     const whatsapp = async () => {
+        if (api) {
+            // WhatsApp automático: sale solo por EvoAPI (fuera de horario queda programado 08:30)
+            setBusy('whatsapp'); setMsg(null);
+            try {
+                const r = await apiRequest(`/api/internal/operations/ops/orders/${orderId}/family-notices/whatsapp-api`, { method: 'POST', body });
+                setMsg({ ok: true, text: r.delivery_status === 'deferred'
+                    ? `WhatsApp programado para las ${r.scheduled_for ? formatChileTime(r.scheduled_for) : '08:30'}`
+                    : 'WhatsApp en camino' });
+                qc.invalidateQueries({ queryKey: key });
+            } catch (e: unknown) {
+                setMsg({ ok: false, text: e instanceof Error ? e.message : 'No se pudo enviar el WhatsApp' });
+            } finally { setBusy(null); }
+            return;
+        }
         // La pestaña se abre antes del await: si no, el navegador la bloquea como ventana emergente.
         const win = window.open('', '_blank');
         setBusy('whatsapp'); setMsg(null);
@@ -126,8 +165,9 @@ export default function FamilyNoticesBox({ orderId, stepId, finished, compact = 
         <div className={`rounded-2xl border border-sky-500/20 bg-sky-500/5 ${compact ? 'p-3' : 'p-4'} space-y-3`}>
             <p className="text-xs font-bold uppercase tracking-wider text-sky-700 dark:text-sky-300">Avisar a la familia</p>
             <div className="flex gap-2">
-                <button type="button" onClick={whatsapp} disabled={!data.phone || !!busy}
-                    title={data.phone ? `WhatsApp a ${data.phone}` : 'El cliente no tiene celular registrado'}
+                <button type="button" onClick={whatsapp} disabled={(api ? !api.can_send : !data.phone) || !!busy}
+                    title={api ? (api.can_send ? `WhatsApp automático a ${data.phone}` : WA_API_REASON[api.reason || ''] || '')
+                        : data.phone ? `WhatsApp a ${data.phone}` : 'El cliente no tiene celular registrado'}
                     className={`${btn} bg-[#25D366] hover:bg-[#1fb857] text-[#063b1c]`}>
                     {busy === 'whatsapp' ? <Loader2 size={16} className="animate-spin" /> : <MessageCircle size={16} />} WhatsApp
                 </button>
@@ -177,6 +217,11 @@ export default function FamilyNoticesBox({ orderId, stepId, finished, compact = 
                 )}
                 </div>
             )}
+            {api && !api.can_send && api.reason && (
+                <p className={`text-[11px] font-semibold ${api.reason === 'opted_out' ? 'text-rose-600 dark:text-rose-400' : 'text-amber-700 dark:text-amber-300'}`}>
+                    {WA_API_REASON[api.reason]}
+                </p>
+            )}
             {msg && <p className={`text-xs ${msg.ok ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500'}`}>{msg.text}</p>}
             {data.notices.length > 0 && (
                 <ul className="space-y-1">
@@ -188,8 +233,14 @@ export default function FamilyNoticesBox({ orderId, stepId, finished, compact = 
                                 : <Check size={12} className="text-emerald-500 shrink-0" />}
                             <span className="truncate">
                                 {n.channel === 'email' ? 'Correo' : 'WhatsApp'} · {NOTICE_LABEL(n)} · {formatChileDate(n.created_at)} {formatChileTime(n.created_at)}
-                                {n.status === 'failed' && ' · rechazado'}
+                                {n.status === 'failed' && n.channel !== 'whatsapp_api' && ' · rechazado'}
                             </span>
+                            {n.channel === 'whatsapp_api' && (
+                                <span className="shrink-0 inline-flex items-center gap-1">
+                                    · <DeliveryBadge n={n} />
+                                    {n.fallback_applied && <span className="text-amber-700 dark:text-amber-300" title="El chip propio no estaba conectado: salió por el número de Vinzer">· respaldo</span>}
+                                </span>
+                            )}
                         </li>
                     ))}
                 </ul>

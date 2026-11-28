@@ -36,6 +36,9 @@ NAME_FALLBACK: dict[str, set[str]] = {
     "servicios:planes:descargar_pdf": {"TRACK", "NORMAL", "PRO", "ULTRA"},
     "configuracion:enlaces_oficiales": {"TRACK", "NORMAL", "PRO", "ULTRA"},
     "configuracion:diseno_seguimiento": {"PRO", "ULTRA"},
+    # WhatsApp automático vía EvoAPI (services/evoapi.py): PRO = número compartido de
+    # Vinzer, ULTRA = chip propio. El resto sigue con wa.me manual.
+    "operaciones:whatsapp_api": {"PRO", "ULTRA"},
 }
 
 

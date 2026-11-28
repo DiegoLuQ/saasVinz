@@ -35,7 +35,7 @@ CONFIRM_TTL_HOURS = 48
 MIN_PASSWORD_LENGTH = 8
 # Versión vigente de los Términos y la Política de Privacidad (fecha de la última
 # modificación). Debe coincidir con LEGAL_VERSION en frontend lib/vinzer/legal.ts.
-TERMS_VERSION = "2026-10-23"
+TERMS_VERSION = "2026-11-25"
 # Créditos IA (bolsillo extra, no vencen) que recibe cada crematorio al registrarse solo.
 WELCOME_AI_CREDITS = 1
 

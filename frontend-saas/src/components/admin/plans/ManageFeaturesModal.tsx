@@ -199,6 +199,17 @@ export const FEATURES_REGISTRY: Record<string, ModuleDef> = {
                     { key: 'operaciones:seguimiento:crear', label: 'Crear Seguimientos', description: 'Página «Iniciar nuevo tracking» para registrar órdenes desde Operaciones' },
                 ],
             },
+            {
+                label: 'Avisos a la familia',
+                features: [
+                    {
+                        key: 'operaciones:whatsapp_api',
+                        label: 'WhatsApp automático (EvoAPI)',
+                        description: 'Los avisos de etapa salen solos por WhatsApp (número compartido de Vinzer o chip propio). Además el SuperAdmin debe crear la cuenta del crematorio. Sin marcar = wa.me manual.',
+                        defaultFor: (code) => ['PRO', 'ULTRA'].includes(code.trim().toUpperCase()),
+                    },
+                ],
+            },
         ],
     },
     pagos: {

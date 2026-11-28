@@ -43,6 +43,16 @@ class FamilyNotice(Base):
     click_token = Column(String(40), nullable=True, unique=True)
     clicked_at = Column(DateTime(timezone=True), nullable=True)
     click_count = Column(Integer, nullable=False, default=0, server_default="0")
+    # WhatsApp por EvoAPI (channel='whatsapp_api'): id del mensaje y su estado de entrega
+    # queued | deferred | sent | delivered | read | failed | superseded (webhooks).
+    provider_message_id = Column(String(64), nullable=True)
+    delivery_status = Column(String(20), nullable=True)
+    channel_used = Column(String(40), nullable=True)
+    fallback_applied = Column(Boolean, nullable=True)
+    scheduled_for = Column(DateTime(timezone=True), nullable=True)
+    delivered_at = Column(DateTime(timezone=True), nullable=True)
+    read_at = Column(DateTime(timezone=True), nullable=True)
+    message_text = Column(String, nullable=True)
     created_by = Column(Integer, ForeignKey("sys_users.id", ondelete="SET NULL"), nullable=True)
     created_at = Column(DateTime(timezone=True), default=tz.get_now)
 

@@ -28,6 +28,15 @@ services:
     # Topes de memoria (VPS de 2 GB): un proceso pesado de otro contenedor no
     # debe dejar sin memoria a la base de datos, ni al revés.
     mem_limit: 512m
+    # Ajustado al tope de 512 MB: caché de 128 MB, poca memoria por consulta y máximo 50
+    # conexiones (backend usa ≤ 20 + respaldos/pgAdmin).
+    command: >
+      postgres
+      -c shared_buffers=128MB
+      -c effective_cache_size=256MB
+      -c work_mem=4MB
+      -c maintenance_work_mem=32MB
+      -c max_connections=50
     environment:
       - POSTGRES_USER=${POSTGRES_USER}
       - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
@@ -136,6 +145,8 @@ services:
     expose:
       - "3000"
     environment:
+      # Node libera memoria antes de chocar con el tope de 512 MB del contenedor
+      - NODE_OPTIONS=--max-old-space-size=384
       # El front sirve el landing (raíz) y los subdominios app/admin/memorial/track/catalogo.
       - VIRTUAL_HOST=${DOMAIN_MAIN},www.${DOMAIN_MAIN},${DOMAIN_APP},${DOMAIN_ADMIN},${DOMAIN_MEMORIALS},${DOMAIN_TRACK},${DOMAIN_CATALOG:-catalogo.${DOMAIN_MAIN}}
       - VIRTUAL_PORT=3000
@@ -148,6 +159,9 @@ services:
   pgadmin:
     image: dpage/pgadmin4:latest
     container_name: vinzer_pgadmin
+    # Apagado por defecto (≈250 MB): se enciende solo cuando se necesita con
+    #   docker compose --profile tools up -d pgadmin    (y se apaga con: docker compose stop pgadmin)
+    profiles: ["tools"]
     restart: unless-stopped
     logging: *default-logging
     mem_limit: 256m

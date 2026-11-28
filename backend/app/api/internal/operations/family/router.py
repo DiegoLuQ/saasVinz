@@ -15,6 +15,7 @@ from app.api.deps import get_current_user, get_tenant_id
 from app.database import get_db
 from app.services import family_notices as fn
 from app.services import google_review as gr
+from app.services import whatsapp_api_notices as wa
 
 router = APIRouter()
 
@@ -52,6 +53,7 @@ def list_family_notices(
         "email": (customer.email or None) if customer else None,
         "phone": (customer.phone or None) if customer else None,
         "owner_name": customer.name if customer else None,
+        "tenant_name": c.tenant.name if c.tenant else None,  # remitente en la vista previa de WhatsApp
         "pet_name": c.pet.name if c.pet else None,
         "pet_photo": fn.pet_photo(c),
         "step_id": step_id,
@@ -59,14 +61,63 @@ def list_family_notices(
         "next_step_id": nxt.id if nxt else None,
         "next_step_name": nxt.name if nxt else None,
         "next_message": fn.default_step_message(customer.name if customer else None, pet_name, nxt.name) if nxt else None,
+        # Modal «Finalizar»: texto propuesto del aviso de cierre (WhatsApp manual / ULTRA)
+        "finish_message": fn.default_finish_message(customer.name if customer else None, pet_name),
         # Invitación a reseña de Google programada (Configuración → Reseñas en Google)
-        "review": gr.order_status(db, c),
+        # + config del crematorio: el modal «Finalizar» ofrece la invitación a reseña (opcional)
+        "review": {**gr.order_status(db, c), "enabled": gr.config(c.tenant)["enabled"],
+                   "delay_days": gr.config(c.tenant)["delay_days"]},
+        # WhatsApp automático (EvoAPI): disponible solo con cuenta activa y plan con la característica
+        "whatsapp_api": wa.order_status(db, c),
         "notices": [{
             "id": r.id, "kind": r.kind, "channel": r.channel, "sent_to": r.sent_to,
             "status": r.status or "sent", "error": r.error,
             "step_id": r.step_id, "step_name": steps.get(r.step_id), "created_at": r.created_at,
+            "delivery_status": r.delivery_status, "scheduled_for": r.scheduled_for,
+            "fallback_applied": r.fallback_applied, "delivered_at": r.delivered_at, "read_at": r.read_at,
         } for r in rows if r.status != gr.CANCELLED],
     }
+
+
+class WaApiRequest(BaseModel):
+    step_id: Optional[int] = None
+    # Aviso de cierre (modal «Finalizar»): plantilla finish aunque la orden aún no esté entregada
+    finish: bool = False
+    # Solo ULTRA (texto libre); en PRO se ignora y sale la plantilla oficial
+    message: Optional[str] = Field(default=None, max_length=fn.MAX_MESSAGE)
+    # Fuera de horario (21:30-08:30): True = enviar igual (caso urgente)
+    send_now: bool = False
+
+
+@router.post("/ops/orders/{cremation_id}/family-notices/whatsapp-api/preview")
+def whatsapp_api_preview(
+    cremation_id: int,
+    data: WaApiRequest,
+    db: Session = Depends(get_db),
+    tenant_id: int = Depends(get_tenant_id),
+    current_user: models.User = Depends(get_current_user),
+):
+    """Texto exacto que recibirá la familia (PRO: plantilla oficial de EvoAPI)."""
+    c = _order(db, cremation_id, tenant_id)
+    return wa.preview(db, c, data.step_id, data.message, finish=data.finish)
+
+
+@router.post("/ops/orders/{cremation_id}/family-notices/whatsapp-api")
+def whatsapp_api_send(
+    cremation_id: int,
+    data: WaApiRequest,
+    db: Session = Depends(get_db),
+    tenant_id: int = Depends(get_tenant_id),
+    current_user: models.User = Depends(get_current_user),
+):
+    """Envía el aviso por WhatsApp automático (EvoAPI). Fuera de horario queda programado."""
+    c = _order(db, cremation_id, tenant_id)
+    if not fn.feature_on(c.tenant):
+        raise HTTPException(status_code=403, detail="Los avisos a la familia no están incluidos en tu plan")
+    try:
+        return wa.send(db, c, data.step_id, data.message, data.send_now, current_user.id, finish=data.finish)
+    except wa.SendError as e:
+        raise HTTPException(status_code=e.status, detail={"error_code": e.code, "message": e.message})
 
 
 class NoticeRequest(BaseModel):
@@ -332,3 +383,16 @@ def update_tracking_design_config(
     db.commit()
     db.refresh(tenant)
     return _tracking_design_out(db, tenant)
+
+
+@router.get("/whatsapp-evo")
+def whatsapp_evo_overview(
+    db: Session = Depends(get_db),
+    tenant_id: int = Depends(get_tenant_id),
+    current_user: models.User = Depends(get_current_user),
+):
+    """Configuración → WhatsApp Evo del crematorio (solo lectura; lo configura Vinzer)."""
+    tenant = db.query(models.Tenant).filter(models.Tenant.id == tenant_id).first()
+    if not tenant:
+        raise HTTPException(status_code=404, detail="Crematorio no encontrado")
+    return wa.tenant_overview(db, tenant)

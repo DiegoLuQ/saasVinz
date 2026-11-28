@@ -7,7 +7,7 @@
 // Al cambiar el texto, actualizar LEGAL_VERSION y TERMS_VERSION en
 // backend/app/api/public/signup/router.py (queda guardado con cada registro).
 
-export const LEGAL_VERSION = '2026-10-23';
+export const LEGAL_VERSION = '2026-11-25';
 export const LEGAL_UPDATED = '23 de octubre de 2026';
 
 /** Titular del servicio. Vacíos = no se muestran (completar antes de publicar). */
@@ -178,6 +178,7 @@ export function privacyDoc(contactEmail: string): LegalDoc {
                 body: [
                     '• Prestar el servicio, crear y administrar la cuenta y permitir el acceso seguro.',
                     '• Enviar correos necesarios: confirmación de registro, recuperación de contraseña, avisos de la cuenta y de facturación.',
+                    '• Avisar a las familias por WhatsApp de cada etapa del servicio de su mascota, cuando el crematorio tiene activado el envío automático, usando solo el celular que la familia registró. Respondiendo BAJA la familia deja de recibir esos avisos.',
                     '• Dar soporte, prevenir fraudes y abusos, y mantener la seguridad (por ejemplo, límites de intentos y verificación anti-spam).',
                     '• Mejorar la plataforma con información agregada y anónima.',
                     '• Contactarte sobre Vinzer como cliente; puedes pedir no recibir comunicaciones comerciales en cualquier momento.',
@@ -191,6 +192,7 @@ export function privacyDoc(contactEmail: string): LegalDoc {
                     '• alojamiento de servidores y base de datos;',
                     '• almacenamiento de archivos e imágenes (Cloudflare R2);',
                     '• envío de correos (Google);',
+                    '• envío de avisos por WhatsApp (EvoAPI), con el celular de la familia, el nombre de la mascota, la etapa y el enlace de seguimiento;',
                     '• protección contra spam en formularios (Google reCAPTCHA);',
                     '• monitoreo de errores técnicos (Sentry), sin contraseñas ni contenido de formularios;',
                     '• inteligencia artificial para generar textos e imágenes, solo cuando el crematorio usa esas funciones y con los datos que indica;',
@@ -207,7 +209,7 @@ export function privacyDoc(contactEmail: string): LegalDoc {
             {
                 title: '6. Cuánto tiempo los guardamos',
                 body: [
-                    'Mientras la cuenta esté activa y, después, hasta 30 días para permitir la exportación, salvo lo que debamos conservar por obligaciones legales o tributarias. Los respaldos se eliminan en sus ciclos normales de rotación.',
+                    'Mientras la cuenta esté activa y, después, hasta 30 días para permitir la exportación, salvo lo que debamos conservar por obligaciones legales o tributarias. Los respaldos se eliminan en sus ciclos normales de rotación. El proveedor de WhatsApp conserva el registro de cada aviso enviado (número, texto y estado de entrega) por 90 días.',
                 ],
             },
             {

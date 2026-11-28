@@ -171,6 +171,10 @@ class FormSubmission(Base):
     
     status = Column(String, default="pending") # pending, approved, rejected
     code = Column(String(20), unique=True, index=True, nullable=True)
+    # WhatsApp «angelito» (services/whatsapp_activation.py): código que la familia envía
+    # al terminar el formulario + estado {expires_at, activated_at, phone, ...}
+    wa_code = Column(String(12), nullable=True)
+    wa_state = Column(JSON, nullable=True)
     created_at = Column(DateTime(timezone=True), default=tz.get_now)
     processed_at = Column(DateTime, nullable=True)
     # Papelera: status 'deleted' conserva datos y fotos (services/submission_trash.py)

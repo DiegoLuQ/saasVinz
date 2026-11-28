@@ -153,9 +153,23 @@ def default_step_message(customer_name: str | None, pet: str, step_name: str) ->
             "Cada paso lo cuidamos con el respeto y la dedicación que merece.")
 
 
+def default_finish_message(customer_name: str | None, pet: str) -> str:
+    """Mensaje que el panel propone (editable) al concluir la orden (WhatsApp manual / ULTRA)."""
+    hello = f"Hola {_first_name(customer_name)}".strip()
+    return (f"{hello}, te contamos con mucho cariño que el servicio de {pet} llegó a su fase final. "
+            "Estamos preparando con todo respeto la entrega de sus cenizas y te contactaremos para coordinarla.")
+
+
 def _clean_message(message: str | None) -> str | None:
     text = (message or "").strip()
     return text[:MAX_MESSAGE] if text else None
+
+
+def _whatsapp_card(db: Session, tenant, cremation) -> dict | None:
+    """Si la familia aún no activó los avisos por WhatsApp (Moon), el correo de etapa la invita
+    con el mismo enlace y mensaje del formulario; si ya activó, no se muestra."""
+    from app.services import whatsapp_activation
+    return whatsapp_activation.email_card(db, tenant, cremation=cremation)
 
 
 async def send_step_email(db: Session, cremation_id: int, step_id: int, user_id: int | None = None, force: bool = False,
@@ -197,6 +211,7 @@ async def send_step_email(db: Session, cremation_id: int, step_id: int, user_id:
         highlight={"label": "Etapa actual", "value": step.name, "meta": _now_text(db, tenant.id)},
         image_url=pet_photo(cremation),
         products=_catalog_block(db, tenant, pet, cremation.details.tracking_token if cremation.details else None),
+        whatsapp_card=_whatsapp_card(db, tenant, cremation),
     )
     _record(db, cremation, "step", "email", customer.email, step.id, user_id)
     return {"sent": True, "to": customer.email}

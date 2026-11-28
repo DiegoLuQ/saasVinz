@@ -406,6 +406,8 @@ def create_customer_from_submission(
         if existing:
             # Save existing ID to submission for persistence
             submission.customer_id = existing.id
+            from app.services.whatsapp_activation import copy_to_customer
+            copy_to_customer(submission, existing)
             db.commit()
             return {"status": "exists", "customer_id": existing.id, "message": "El cliente ya existe"}
     
@@ -429,6 +431,8 @@ def create_customer_from_submission(
     
     # Save to submission
     submission.customer_id = db_customer.id
+    from app.services.whatsapp_activation import copy_to_customer
+    copy_to_customer(submission, db_customer)  # la familia ya escribió a Moon
     db.commit()
     
     return {"status": "created", "customer_id": db_customer.id}

@@ -179,7 +179,7 @@ export default function OpsOrderPanel({
     const [showInfoModal, setShowInfoModal] = useState(false);
     const actions = useOpsOrderActions(showToast, updated => { setOrder(updated); setEditingEvidence(false); });
     // Avanzar pide confirmación primero (y si avisar a la familia); no avanza hasta confirmar
-    const [askNotice, setAskNotice] = useState<{ starting: boolean } | null>(null);
+    const [askNotice, setAskNotice] = useState<{ starting: boolean; finish?: boolean } | null>(null);
     const advanceAndAsk = (starting: boolean) => setAskNotice({ starting });
 
     const finished = isFinished(order);
@@ -407,7 +407,7 @@ export default function OpsOrderPanel({
                                     </button>
                                 )}
                                 <button
-                                    onClick={() => (isLastStep ? setConfirm('finalize') : advanceAndAsk(false))}
+                                    onClick={() => (isLastStep ? setAskNotice({ starting: false, finish: true }) : advanceAndAsk(false))}
                                     disabled={!!actions.busy}
                                     className={`flex-1 py-5 rounded-2xl text-base font-bold flex items-center justify-center gap-2 disabled:opacity-40 ${isLastStep ? 'bg-emerald-600 text-white' : 'bg-primary text-primary-foreground'
                                         }`}
@@ -487,7 +487,10 @@ export default function OpsOrderPanel({
                 {askNotice && (
                     <AdvanceNoticeModal
                         orderId={order.id}
-                        onAdvance={async () => !!(await actions.advance(order.id, askNotice.starting))}
+                        mode={askNotice.finish ? 'finish' : 'advance'}
+                        onAdvance={async () => !!(askNotice.finish
+                            ? await actions.finalize(order.id, false)
+                            : await actions.advance(order.id, askNotice.starting))}
                         onClose={() => setAskNotice(null)}
                     />
                 )}

@@ -1,3 +1,5 @@
+import os
+
 from sqlalchemy import create_engine, event
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker
@@ -8,11 +10,14 @@ SQLALCHEMY_DATABASE_URL = settings.SQLALCHEMY_DATABASE_URL
 
 # Configuración del motor para PostgreSQL
 # pool_pre_ping=True asegura que las conexiones sigan vivas
+# Un solo proceso uvicorn: 10 fijas + 10 de reserva bastan (antes 20 + 10 = 30, y cada
+# conexión ocupa memoria en Postgres). DB_POOL_SIZE / DB_MAX_OVERFLOW para ajustarlo.
 engine = create_engine(
     SQLALCHEMY_DATABASE_URL,
     pool_pre_ping=True,
-    pool_size=20,
-    max_overflow=10
+    pool_size=int(os.getenv("DB_POOL_SIZE", "10")),
+    max_overflow=int(os.getenv("DB_MAX_OVERFLOW", "10")),
+    pool_recycle=1800,
 )
 
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)

@@ -133,6 +133,10 @@ def update_my_tenant(
     
     db.commit()
     db.refresh(tenant)
+    # Teléfono de atención: si cambió, se envía a EvoAPI (WhatsApp automático) en segundo plano
+    if 'phone' in update_data:
+        from app.services import evoapi_contact
+        evoapi_contact.schedule(tenant)
     return tenant
 
 def ensure_tenant_dirs(tenant_id: int):

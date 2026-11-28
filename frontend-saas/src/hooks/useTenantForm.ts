@@ -109,6 +109,9 @@ export const INITIAL_PET_DATA: PetData = {
     healthStatus: '',
 };
 
+/** Botón «Conoce a tu angelito» de la pantalla final (respuesta de submit-form). */
+export interface AngelWhatsapp { code: string; assistant_name: string; phone: string; url: string }
+
 export function useTenantForm(
     slug: string,
     token: string | null,
@@ -124,6 +127,8 @@ export function useTenantForm(
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [isSuccess, setIsSuccess] = useState(false);
     const [submissionCode, setSubmissionCode] = useState<string>('');
+    // WhatsApp «angelito»: la familia inicia la conversación con su código (services/whatsapp_activation.py)
+    const [angelWhatsapp, setAngelWhatsapp] = useState<AngelWhatsapp | null>(null);
     const [partnerId, setPartnerId] = useState<number | null>(null);
     const [partnerName, setPartnerName] = useState<string | null>(null);
     const [isExpired, setIsExpired] = useState(false);
@@ -799,6 +804,7 @@ export function useTenantForm(
             try {
                 const data = await response.json();
                 setSubmissionCode(data?.code || '');
+                setAngelWhatsapp(data?.whatsapp?.url ? data.whatsapp : null);
             } catch {
                 // Éxito confirmado por response.ok
             }
@@ -834,6 +840,7 @@ export function useTenantForm(
         isSubmitting,
         isSuccess,
         submissionCode,
+        angelWhatsapp,
         partnerId,
         partnerName,
         isExpired,

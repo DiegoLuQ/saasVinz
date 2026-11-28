@@ -22,6 +22,14 @@ class Customer(Base):
     country = Column(String)
     region = Column(String)
     city = Column(String)
+    # Baja de WhatsApp (la familia respondió BAJA; webhook contact.opted_out de EvoAPI).
+    # scope: 'order' = se sabía a qué crematorio respondía · 'ambiguous' = número compartido
+    # sin cita, se aplicó a todos los que le escribieron en 30 días. NULL = puede recibir.
+    whatsapp_opt_out_at = Column(DateTime(timezone=True), nullable=True)
+    whatsapp_opt_out_scope = Column(String(20), nullable=True)
+    # La familia escribió al angelito con su código: el número que escribió recibe los avisos
+    whatsapp_activated_at = Column(DateTime(timezone=True), nullable=True)
+    whatsapp_phone = Column(String(20), nullable=True)
     created_at = Column(DateTime(timezone=True), default=tz.get_now)
 
     __table_args__ = (

@@ -42,6 +42,7 @@ import OperationsStatsCards, { type OpsFilter } from '@/components/tenant/operat
 import OperationsToolbar, { type StatusPillFilter } from '@/components/tenant/operations/OperationsToolbar';
 import OperationRow from '@/components/tenant/operations/OperationRow';
 import OrderSlideOver from '@/components/tenant/operations/OrderSlideOver';
+import AdvanceNoticeModal from '@/components/tenant/operations/AdvanceNoticeModal';
 import PriorityBadge from '@/components/tenant/operations/PriorityBadge';
 import { apiRequest, getImageUrl } from '@/lib/tenant/api';
 import { useQueryClient } from '@tanstack/react-query';
@@ -263,24 +264,43 @@ export default function CremationsPage() {
     };
 
     // Finalizar (solo en la última fase): mismo endpoint que «Concluir» del Panel de Trabajo.
-    // Doble clic para confirmar: el primero pide «¿Confirmar?» durante 4 s.
-    const [confirmFinalizeId, setConfirmFinalizeId] = useState<number | null>(null);
-    const handleFinalize = async (cremationId: number) => {
-        if (confirmFinalizeId !== cremationId) {
-            setConfirmFinalizeId(cremationId);
-            setTimeout(() => setConfirmFinalizeId((cur) => (cur === cremationId ? null : cur)), 4000);
-            return;
-        }
-        setConfirmFinalizeId(null);
+    // Abre el modal de avisos en modo cierre (correo de fase final y/o WhatsApp, opcionales).
+    const [finishOrderId, setFinishOrderId] = useState<number | null>(null);
+    const handleFinalize = (cremationId: number) => setFinishOrderId(cremationId);
+    // «Iniciar Proceso»: igual que «Iniciar» del Panel de Trabajo (modal de avisos + primera fase)
+    const [startOrderId, setStartOrderId] = useState<number | null>(null);
+    const startOrder = async (cremationId: number) => {
         setUpdatingStatusId(cremationId);
         try {
-            await apiRequest(`/api/internal/operations/ops/orders/${cremationId}/finalize`, { method: 'PATCH' });
+            await apiRequest(`/api/internal/operations/ops/orders/${cremationId}/advance`, { method: 'PATCH' });
+            showToast('Operación iniciada', 'success');
+            queryClient.invalidateQueries({ queryKey: ['cremations-simple'] });
+            queryClient.invalidateQueries({ queryKey: ['cremations'] });
+            return true;
+        } catch (err: unknown) {
+            const msg = (err as { message?: string } | null)?.message || '';
+            if (msg.includes('Workflow no configurado')) {
+                // Sin flujo operativo: solo cambia el estado, como antes
+                try { await updateStatusMutation.mutateAsync({ id: cremationId, status: 'en_proceso' }); return true; } catch { return false; }
+            }
+            showToast(msg || 'No se pudo iniciar la operación', 'error');
+            return false;
+        } finally {
+            setUpdatingStatusId(null);
+        }
+    };
+    const finalizeOrder = async (cremationId: number) => {
+        setUpdatingStatusId(cremationId);
+        try {
+            await apiRequest(`/api/internal/operations/ops/orders/${cremationId}/finalize?notify=false`, { method: 'PATCH' });
             showToast('Orden finalizada y entregada', 'success');
             queryClient.invalidateQueries({ queryKey: ['cremations-simple'] });
             queryClient.invalidateQueries({ queryKey: ['cremations'] });
             queryClient.invalidateQueries({ queryKey: ['session-bootstrap'] });
+            return true;
         } catch (err: unknown) {
             showToast((err as { message?: string } | null)?.message || 'No se pudo finalizar la orden', 'error');
+            return false;
         } finally {
             setUpdatingStatusId(null);
         }
@@ -514,12 +534,10 @@ export default function CremationsPage() {
                             onClick={(e) => { e.stopPropagation(); handleFinalize(item.id); }}
                             disabled={updatingStatusId === item.id}
                             title="Está en la última fase: concluir y marcar entregada"
-                            className={`flex-1 py-2 px-3 rounded-xl border border-transparent text-[11px] font-black uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all ${
-                                confirmFinalizeId === item.id ? 'bg-emerald-500 text-white' : 'bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500 hover:text-white'
-                            }`}
+                            className="flex-1 py-2 px-3 rounded-xl border border-transparent text-[11px] font-black uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500 hover:text-white"
                         >
                             {updatingStatusId === item.id ? <Loader2 size={14} className="animate-spin" /> : null}
-                            {confirmFinalizeId === item.id ? '¿Confirmar?' : 'Finalizar'}
+                            Finalizar
                             {updatingStatusId !== item.id && <CheckCircle2 size={14} />}
                         </button>
                     )}
@@ -528,7 +546,8 @@ export default function CremationsPage() {
                             type="button"
                             onClick={(e) => {
                                 e.stopPropagation();
-                                handleUpdateStatus(item.id, nextStatus);
+                                if (nextStatus === 'en_proceso') setStartOrderId(item.id);
+                                else handleUpdateStatus(item.id, nextStatus);
                             }}
                             disabled={updatingStatusId === item.id}
                             className={`flex-1 py-2 px-3 rounded-xl border border-transparent text-[11px] font-black uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all ${colorClass}`}
@@ -877,6 +896,24 @@ export default function CremationsPage() {
                 onUpdateStatus={handleUpdateStatus}
                 isUpdatingStatus={!!updatingStatusId}
             />
+
+            {/* Finalizar: aviso de cierre opcional (correo de fase final y/o WhatsApp) */}
+            {finishOrderId !== null && (
+                <AdvanceNoticeModal
+                    orderId={finishOrderId}
+                    mode="finish"
+                    onAdvance={() => finalizeOrder(finishOrderId)}
+                    onClose={() => setFinishOrderId(null)}
+                />
+            )}
+
+            {startOrderId !== null && (
+                <AdvanceNoticeModal
+                    orderId={startOrderId}
+                    onAdvance={() => startOrder(startOrderId)}
+                    onClose={() => setStartOrderId(null)}
+                />
+            )}
 
             {/* Modals */}
             {/* Eliminar: elegir si solo la orden, también la mascota o todo (con el cliente) */}

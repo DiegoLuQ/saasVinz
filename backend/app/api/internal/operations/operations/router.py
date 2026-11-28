@@ -309,7 +309,17 @@ def create_workflow_step(
     db.add(step)
     db.commit()
     db.refresh(step)
+    _sync_workflow(db, tenant_id)
     return step
+
+
+def _sync_workflow(db: Session, tenant_id: int) -> None:
+    """WhatsApp automático: manda el flujo a EvoAPI en segundo plano (no bloquea el guardado)."""
+    from app.services import evoapi_workflow
+    try:
+        evoapi_workflow.schedule(db.query(models.Tenant).get(tenant_id))
+    except Exception:  # noqa: BLE001 - la tarea de recuperación lo reintenta
+        pass
 
 @router.put("/steps/{step_id}", response_model=schemas.WorkflowStepInDB)
 def update_workflow_step(
@@ -339,6 +349,7 @@ def update_workflow_step(
         
     db.commit()
     db.refresh(step)
+    _sync_workflow(db, tenant_id)
     return step
 
 # --- SUB-MODULO 4: OPERACIONES / EVIDENCIA ---
@@ -768,6 +779,7 @@ def revert_order_step(
 def finalize_order(
     cremation_id: int,
     background_tasks: BackgroundTasks,
+    notify: bool = Query(True, description="false = el modal de avisos decide (correo/WhatsApp); true = correo automático si on_finish"),
     db: Session = Depends(get_db),
     tenant_id: int = Depends(get_tenant_id),
     current_user: models.User = Depends(get_current_user)
@@ -813,9 +825,10 @@ def finalize_order(
     db.commit()
     db.refresh(cremation)
 
-    # Agradecimiento + encuesta a la familia, si el crematorio lo activó.
-    from app.services.family_notices import notify_in_background
-    background_tasks.add_task(notify_in_background, cremation.id, None, True, current_user.id)
+    # Correo de fase final automático (si el crematorio lo activó), salvo que lo decida el modal
+    if notify:
+        from app.services.family_notices import notify_in_background
+        background_tasks.add_task(notify_in_background, cremation.id, None, True, current_user.id)
 
     return get_enriched_order(db, cremation_id, tenant_id)
 
