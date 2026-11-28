@@ -50,6 +50,7 @@ backups/
 
 # Notas internas / docs que NO van a GitHub
 MarkDowns/
+docs/
 .agent/
 traefik.yml
 BITACORA.md
