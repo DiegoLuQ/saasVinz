@@ -195,6 +195,18 @@ export const FAQS: Faq[] = [
     // --- Seguimiento y operación ---
     {
         category: 'Seguimiento y operación',
+        q: '¿Dónde veo las invitaciones a reseña de Google?',
+        a: 'En Clientes → Comunicación con familias → Reseñas de Google ves las invitaciones programadas y enviadas, quién abrió Google, las que tuvieron error y puedes adelantarlas con «Enviar ahora». El enlace y los días de envío se configuran en Configuración → Reseñas en Google.',
+        href: '/dashboard/comunicacion/resenas', linkText: 'Reseñas de Google', feature: 'configuracion:resena_google',
+    },
+    {
+        category: 'Seguimiento y operación',
+        q: '¿Cómo sé qué familias aceptaron los avisos por WhatsApp?',
+        a: 'En Clientes → Comunicación con familias → WhatsApp con Moon ves a cuántas familias se les ofreció Moon al terminar el formulario, cuántas activaron los avisos (y si fue desde el botón, el QR o el correo), quiénes tocaron «No, gracias», quiénes abrieron WhatsApp sin enviar y quiénes se dieron de baja. Desde cada fila abres su orden.',
+        href: '/dashboard/comunicacion/whatsapp', linkText: 'WhatsApp con Moon', feature: 'operaciones:whatsapp_familias',
+    },
+    {
+        category: 'Seguimiento y operación',
         q: '¿Cómo sigue la familia el servicio?',
         a: 'Cada orden tiene un código de 10 caracteres (por ejemplo GJ4U520AHB) y un enlace público. Con él, la familia ve en tiempo real cada etapa del servicio y las fotos o notas que adjuntes, sin crear cuenta. Puedes enviarle el enlace por WhatsApp desde el Panel de Trabajo.',
         href: '/dashboard/operaciones/lista', linkText: 'Panel de Trabajo',

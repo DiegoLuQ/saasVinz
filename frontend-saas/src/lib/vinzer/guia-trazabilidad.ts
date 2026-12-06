@@ -13,12 +13,12 @@ export const GUIA_TRAZABILIDAD_SLUG = 'software-trazabilidad-cadena-custodia-cre
 
 export const GUIA_TRAZABILIDAD_SEO = {
     // <= 60 caracteres.
-    title: 'Trazabilidad en Crematorios de Mascotas: Guía | Vinzer',
+    title: 'Trazabilidad y cadena de custodia en crematorios de mascotas | Vinzer',
     // ~155 caracteres.
-    description: 'Cómo asegurar la cadena de custodia en un crematorio de mascotas: código único por servicio, evidencia fotográfica por etapa y seguimiento en vivo para la familia.',
-    headline: '¿Cómo garantizar la trazabilidad y la cadena de custodia en un crematorio de mascotas?',
+    description: 'Conoce cómo organizar la trazabilidad de una cremación de mascotas, registrar evidencias por etapa y mantener informada a la familia durante el servicio.',
+    headline: 'Cómo organizar la trazabilidad y la cadena de custodia en un crematorio de mascotas',
     datePublished: '2026-09-16',
-    dateModified: '2026-09-26',
+    dateModified: '2026-12-02',
     keywords: [
         'trazabilidad crematorio de mascotas',
         'cadena de custodia crematorio de mascotas',
@@ -58,6 +58,6 @@ export const GUIA_TRAZABILIDAD_FAQ: GuiaFaq[] = [
     },
     {
         question: '¿Vinzer emite certificados de cremación?',
-        answer: 'Sí. Desde el plan NORMAL, Vinzer genera el certificado de cremación en PDF a partir de una plantilla con el diseño del crematorio. El crematorio también puede crear un memorial online para que la familia recuerde a su mascota.',
+        answer: 'Sí. Vinzer genera el certificado de cremación en PDF a partir de una plantilla con el diseño del crematorio y un folio propio, según el plan contratado. El certificado queda guardado en el repositorio de documentos.',
     },
 ];

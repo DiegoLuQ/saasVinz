@@ -3,28 +3,20 @@ import type { Metadata } from 'next';
 import VinzerTourClient from '@/components/vinzer/VinzerTourClient';
 import { SITE_URL, siteUrl } from '@/lib/vinzer/site';
 import { fetchTourContent, videoThumbnail } from '@/lib/vinzer/tourContent';
+import { fetchPublicPlans } from '@/lib/api/plans';
+import { plansOfferSchema } from '@/lib/vinzer/offerSchema';
 
 export const metadata: Metadata = {
     metadataBase: new URL(SITE_URL),
-    title: "Tour del Software y Capturas de Módulos | Vinzer Crematorios",
-    description: "Recorrido visual completo por el software Vinzer para crematorios de mascotas. Conoce la recepción con código único, la operación por etapas con fotos, el portal para familias y los certificados en PDF.",
-    keywords: [
-        'tour software crematorio de mascotas',
-        'capturas de pantalla software crematorio',
-        'modulo de recepcion crematorio',
-        'bitacora de incineracion digital',
-        'portal seguimiento familias cremacion',
-        'certificado de cremacion de mascotas pdf',
-        'demo vinzer chile',
-        'software para crematorios de mascotas'
-    ],
+    title: 'Tour de Vinzer | Conoce el software para crematorios de mascotas',
+    description: 'Explora el funcionamiento de Vinzer y conoce cómo organizar solicitudes, órdenes, etapas de trabajo, seguimiento para familias y documentos de tu crematorio.',
     robots: "index, follow",
     alternates: {
         canonical: siteUrl('/tour'),
     },
     openGraph: {
-        title: "Tour de la Plataforma y Capturas de Módulos | Vinzer",
-        description: "Explora la arquitectura y pantallas reales de Vinzer: trazabilidad total, registro de evidencias fotográficas, seguimiento en vivo para familias y certificados automáticos.",
+        title: 'Tour de Vinzer | Conoce el software para crematorios de mascotas',
+        description: 'Explora el funcionamiento de Vinzer: solicitudes, órdenes, etapas con fotos, seguimiento para familias y certificados en PDF.',
         url: siteUrl('/tour'),
         siteName: 'Vinzer',
         locale: 'es_CL',
@@ -40,16 +32,17 @@ export const metadata: Metadata = {
     },
     twitter: {
         card: 'summary_large_image',
-        title: "Tour de la Plataforma y Capturas de Módulos | Vinzer",
-        description: "Explora cada módulo de Vinzer: recepción, etapas con fotos, portal de seguimiento para familias y certificados en PDF.",
+        title: 'Tour de Vinzer | Conoce el software para crematorios de mascotas',
+        description: 'Explora el funcionamiento de Vinzer: solicitudes, órdenes, etapas con fotos, seguimiento para familias y certificados en PDF.',
         images: ['/images/og-image-vinzer.jpg'],
     },
 };
 
 export default async function VinzerTourPage() {
     // Contenido editable en Admin → Configuración → «Tour del software»
-    const content = await fetchTourContent();
+    const [content, plans] = await Promise.all([fetchTourContent(), fetchPublicPlans()]);
     const thumb = content.video_url ? videoThumbnail(content.video_url) : null;
+    const offers = plansOfferSchema(plans);
     // JSON-LD Structured Data for high-rank Google indexing
     const jsonLd = {
         '@context': 'https://schema.org',
@@ -77,16 +70,7 @@ export default async function VinzerTourPage() {
                 'applicationCategory': 'BusinessApplication',
                 'operatingSystem': 'Web, Cloud, Responsive Mobile & Desktop',
                 'description': 'Plataforma SaaS para la gestión operativa, trazabilidad con código único, registro fotográfico por etapas y portal para familias en crematorios de mascotas.',
-                'offers': {
-                    '@type': 'Offer',
-                    'price': '0',
-                    'priceCurrency': 'CLP',
-                    'availability': 'https://schema.org/InStock',
-                    'seller': {
-                        '@type': 'Organization',
-                        'name': 'Vinzer'
-                    }
-                }
+                ...(offers ? { 'offers': offers } : {}),
             },
             ...(content.video_url ? [{
                 '@type': 'VideoObject',

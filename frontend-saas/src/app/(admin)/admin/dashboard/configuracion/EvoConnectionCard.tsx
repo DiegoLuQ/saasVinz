@@ -83,7 +83,7 @@ export default function EvoConnectionCard({ onSaved }: { onSaved?: () => void })
     };
 
     return (
-        <EvoAccordion id="connection" icon={<Plug size={18} />} title="Conexión con EvoAPI"
+        <EvoAccordion id="connection" help="connection" icon={<Plug size={18} />} title="Conexión con EvoAPI"
             defaultOpen={data.source !== 'db'}
             subtitle={data.base_url || 'URL, API Key, Admin Key y secreto del webhook (se guardan cifrados)'}
             badge={

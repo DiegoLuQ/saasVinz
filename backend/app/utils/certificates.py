@@ -902,6 +902,26 @@ _IMG_ASPECT_PADDING = {
     "3:4": 133.333,   # 4 / 3 * 100
 }
 
+# Formatos de papel (mm): «<papel>-v» vertical / «<papel>-h» horizontal. El diseño tiene la
+# proporción exacta de la hoja y se imprime a ese tamaño. Espejo de frontend lib/certFormats.ts.
+_CERT_PAPERS = {"carta": (216, 279), "oficio": (216, 330), "a4": (210, 297)}
+
+
+def cert_paper_mm(aspect_ratio: str):
+    """(ancho_mm, alto_mm) si el formato es de papel; None para 16:9 / 4:3 / 3:4."""
+    paper, _, orient = (aspect_ratio or "").partition("-")
+    if paper not in _CERT_PAPERS or orient not in ("v", "h"):
+        return None
+    short, long = _CERT_PAPERS[paper]
+    return (short, long) if orient == "v" else (long, short)
+
+
+def cert_padding(aspect_ratio: str) -> float:
+    mm = cert_paper_mm(aspect_ratio)
+    if mm:
+        return round(mm[1] / mm[0] * 100, 3)
+    return _IMG_ASPECT_PADDING.get(aspect_ratio, _IMG_ASPECT_PADDING["16:9"])
+
 _IMG_MESES = [
     "enero", "febrero", "marzo", "abril", "mayo", "junio",
     "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"
@@ -1114,7 +1134,7 @@ def generate_image_certificate_html(
     """Genera el HTML de un certificado basado en imagen con campos posicionados.
 
     - background_url: URL de la imagen de fondo (global, categoría ImgCertificado).
-    - aspect_ratio: "16:9" | "4:3" | "3:4".
+    - aspect_ratio: "16:9" | "4:3" | "3:4" o papel "carta|oficio|a4" + "-v|-h" (tamaño exacto).
     - fields: lista de dicts con {id, type, x, y, fontSize, fontFamily, color,
       align, bold, format, value, slot, w, shape} mas las props de fondo del
       texto (bgColor, bgOpacity, bgPadX, bgPadY, bgRadius). x/y/w en %
@@ -1152,7 +1172,7 @@ def generate_image_certificate_html(
             return f"{base_url.rstrip('/')}{url}"
         return url
 
-    padding_bottom = _IMG_ASPECT_PADDING.get(aspect_ratio, _IMG_ASPECT_PADDING["16:9"])
+    padding_bottom = cert_padding(aspect_ratio)
     bg_url = fix_url(background_url)
 
     def esc(text):
@@ -1387,8 +1407,13 @@ def generate_image_certificate_html(
         "family=Montserrat:wght@300;400;700&family=Great+Vibes&display=swap');"
     )
 
-    # Orientación del papel según el ratio: 3:4 es vertical, 16:9 y 4:3 horizontal.
-    orientation = "portrait" if aspect_ratio == "3:4" else "landscape"
+    # Hoja: un formato de papel se imprime a su tamaño exacto (Carta / Oficio / A4);
+    # 16:9 / 4:3 / 3:4 van en A4 (3:4 vertical, el resto horizontal).
+    paper_mm = cert_paper_mm(aspect_ratio)
+    if paper_mm:
+        page_size = f"{paper_mm[0]}mm {paper_mm[1]}mm"
+    else:
+        page_size = "A4 portrait" if aspect_ratio == "3:4" else "A4 landscape"
     bg_img_html = f'<img class="cert-bg" src="{esc(bg_url)}" alt="" />' if bg_url else ""
 
     # Spec estructurado embebido: permite redibujar el certificado en canvas con
@@ -1406,7 +1431,7 @@ def generate_image_certificate_html(
         <style>
             {google_fonts}
             * {{ margin: 0; padding: 0; box-sizing: border-box; }}
-            @page {{ size: A4 {orientation}; margin: 0; }}
+            @page {{ size: {page_size}; margin: 0; }}
             html, body {{
                 width: 100%;
                 background: #ffffff;

@@ -390,4 +390,9 @@ class PublicCatalogResponse(BaseModel):
     order_ref: Optional[dict] = None
     # Video de bienvenida del catálogo ({source, url, duration, button_text})
     catalog_video: Optional[dict] = None
+    # Catálogo de planes PRO / ULTRA con tema (services/catalog_themes.py): portada + diseño
+    # {id, layout, portrait_url, landscape_url, veil}; None = diseño de siempre
+    theme: Optional[dict] = None
+    # Textos de la portada {title, subtitle, badges: [{icon, title, text}]} (solo con tema)
+    hero: Optional[dict] = None
 

@@ -21,6 +21,14 @@ class MediaService:
         try:
             from PIL import Image, ImageOps
             img = Image.open(file_path)
+            # Un WebP sin cambios (mismo tamaño, sin recorte ni rotación) se sube tal cual: siempre en
+            # modo «original»; en los demás modos solo si re-codificarlo no lo deja más liviano.
+            src_is_webp = (img.format or "").upper() == "WEBP"
+            src_size = img.size
+            try:
+                src_rotated = img.getexif().get(0x0112, 1) not in (1, None)
+            except Exception:
+                src_rotated = False
             
             # 0. EXIF Transpose (Fix rotation from mobile photos)
             try:
@@ -124,6 +132,23 @@ class MediaService:
                         break
                     img = img.resize((int(w * 0.85), int(h * 0.85)), Image.Resampling.LANCZOS)
                 img.save(output_path, format=target_format, quality=quality, optimize=True, method=6)
+
+        # Nunca más pesado que lo subido: si la imagen no creció (mismo tamaño o recortada) y el
+        # resultado pesa más que el archivo original (p. ej. un WebP/JPG ya comprimido que se
+        # recorta y se re-codifica a calidad 95), se baja la calidad hasta igualarlo.
+        src_bytes = os.path.getsize(file_path)
+        if (processing_mode != "evidence"
+                and img.size[0] * img.size[1] <= src_size[0] * src_size[1]):
+            while os.path.getsize(output_path) > src_bytes and quality > 60:
+                quality -= 5
+                img.save(output_path, format=target_format, quality=quality, optimize=True)
+
+        if (src_is_webp and target_format.upper() == "WEBP" and not src_rotated
+                and img.size == src_size
+                and (processing_mode == "original"
+                     or os.path.getsize(output_path) >= src_bytes)):
+            os.remove(output_path)
+            return file_path
 
         return output_path
 

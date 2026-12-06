@@ -128,7 +128,7 @@ export default function ServiceSelectionStep({
         return (
             <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
                 <div className="text-center mb-10">
-                    <h2 className="text-3xl font-black uppercase italic tracking-tight text-slate-800 dark:text-slate-100 mb-2">Selección</h2>
+                    <h2 className="form-title text-slate-800 dark:text-slate-100 mb-2">Selección</h2>
                     <p className="text-[10px] text-slate-500 dark:text-slate-400 uppercase tracking-[0.2em] font-bold">Servicios disponibles</p>
                 </div>
                 <div className="p-12 bg-white/70 border border-slate-200 dark:bg-slate-900/50 dark:border-slate-800 text-center flex flex-col items-center gap-3">
@@ -147,7 +147,7 @@ export default function ServiceSelectionStep({
     return (
         <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
             <div className="text-center mb-2">
-                <h2 className="text-3xl font-extrabold uppercase italic tracking-tight text-slate-800 dark:text-slate-100 mb-1.5">
+                <h2 className="form-title text-slate-800 dark:text-slate-100 mb-1.5">
                     {isFallback ? 'Servicios' : showOnlySelected ? 'Tu Plan' : 'Elige tu Plan'}
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400 font-normal tracking-wide">
@@ -252,7 +252,7 @@ export default function ServiceSelectionStep({
                                             {isSelected && <Check size={14} className="text-white" strokeWidth={3} />}
                                         </motion.div>
                                         <div className="flex-1 min-w-0">
-                                            <h3 className={`text-xl sm:text-2xl font-bold leading-tight tracking-tight ${
+                                            <h3 className={`font-serif text-xl sm:text-2xl font-semibold leading-tight tracking-tight ${
                                                 isSelected ? 'text-emerald-900 dark:text-emerald-300' : 'text-slate-800 dark:text-slate-100'
                                             }`}>
                                                 {service.name}
@@ -304,7 +304,7 @@ export default function ServiceSelectionStep({
             {specials.length > 0 && (
                 <div className="space-y-3 pt-2">
                     <div className="text-center">
-                        <h3 className="text-lg font-bold text-slate-800 dark:text-slate-100">{specials.some(x => (x.category || '').toLowerCase() === 'producto') ? '¿Necesitas algún servicio o producto adicional?' : '¿Necesitas algún servicio adicional?'}</h3>
+                        <h3 className="form-heading text-slate-800 dark:text-slate-100">{specials.some(x => (x.category || '').toLowerCase() === 'producto') ? '¿Necesitas algún servicio o producto adicional?' : '¿Necesitas algún servicio adicional?'}</h3>
                         <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Opcional. Puedes elegir más de uno.</p>
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -416,7 +416,7 @@ export default function ServiceSelectionStep({
                                             <Sparkles size={11} className="text-amber-500" />
                                             Plan
                                         </div>
-                                        <h3 className="text-2xl sm:text-3xl font-black tracking-tight italic text-slate-900 dark:text-slate-100 leading-tight">
+                                        <h3 className="font-serif text-2xl sm:text-3xl font-semibold tracking-tight text-slate-900 dark:text-slate-100 leading-tight">
                                             {viewingPlan.name}
                                         </h3>
                                     </div>
@@ -434,7 +434,7 @@ export default function ServiceSelectionStep({
                                             <Sparkles size={28} fill="currentColor" />
                                         </div>
                                         <div className="text-[11px] font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-400 mb-1.5">Plan</div>
-                                        <h3 className="text-2xl sm:text-3xl font-bold tracking-tight italic text-slate-800 dark:text-slate-100 leading-tight">
+                                        <h3 className="font-serif text-2xl sm:text-3xl font-semibold tracking-tight text-slate-800 dark:text-slate-100 leading-tight">
                                             {viewingPlan.name}
                                         </h3>
                                     </div>

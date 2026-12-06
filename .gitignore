@@ -57,3 +57,7 @@ BITACORA.md
 inicio.txt
 plan_mejora_vincer.md
 .claude/
+
+# Logs rotados y carpeta de despliegue local (no van al repo)
+*.log.*
+DOCKERS/

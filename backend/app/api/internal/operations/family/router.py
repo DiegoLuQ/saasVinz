@@ -396,3 +396,51 @@ def whatsapp_evo_overview(
     if not tenant:
         raise HTTPException(status_code=404, detail="Crematorio no encontrado")
     return wa.tenant_overview(db, tenant)
+
+
+# --- Operaciones → «WhatsApp familias» (services/whatsapp_families.py) ---------------
+
+WHATSAPP_FAMILIES_ROLES = {"admin", "recepcion", "creator"}
+
+
+@router.get("/whatsapp-families")
+def whatsapp_families(
+    date_from: Optional[str] = None,
+    date_to: Optional[str] = None,
+    state: Optional[str] = None,
+    q: Optional[str] = None,
+    page: int = 1,
+    page_size: int = 25,
+    db: Session = Depends(get_db),
+    tenant_id: int = Depends(get_tenant_id),
+    current_user: models.User = Depends(get_current_user),
+):
+    """Qué familias aceptaron los avisos por WhatsApp con Moon, cuáles no y por dónde llegaron.
+    Característica de plan `operaciones:whatsapp_familias`; roles admin / recepción."""
+    from datetime import date, datetime, time, timedelta
+    from zoneinfo import ZoneInfo
+    from app.services import whatsapp_families as wf
+
+    role = getattr(current_user.role, "value", current_user.role)
+    if str(role).lower() not in WHATSAPP_FAMILIES_ROLES:
+        raise HTTPException(status_code=403, detail="Solo administración y recepción ven esta sección")
+    tenant = db.query(models.Tenant).filter(models.Tenant.id == tenant_id).first()
+    if not tenant:
+        raise HTTPException(status_code=404, detail="Crematorio no encontrado")
+    if str(role).lower() != "creator" and not wf.tenant_allows(tenant):
+        raise HTTPException(status_code=403, detail={
+            "error": "Característica no incluida en tu plan", "feature": wf.FEATURE,
+            "message": "Tu plan actual no incluye el seguimiento de familias por WhatsApp."})
+    zone = ZoneInfo(tenant.timezone or "America/Santiago")
+
+    def parse(v: Optional[str], plus_day: bool = False):
+        if not v:
+            return None
+        try:
+            d = date.fromisoformat(v)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Fecha inválida (AAAA-MM-DD)")
+        return datetime.combine(d + timedelta(days=1 if plus_day else 0), time.min, tzinfo=zone)
+
+    return wf.tenant_report(db, tenant, parse(date_from), parse(date_to, True), state=state,
+                            q=(q or "")[:60] or None, page=page, page_size=page_size)

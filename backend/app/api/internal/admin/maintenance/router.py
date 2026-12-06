@@ -230,6 +230,98 @@ def get_form_templates(
     return {"templates": form_templates.active(db)}
 
 
+@router.get("/form-background")
+def get_form_background(
+    db: Session = Depends(get_db),
+    tenant_id: int = Depends(get_tenant_id),
+    _: models.User = Depends(check_permission("configuracion", "view"))
+):
+    """Fondos que el crematorio puede elegir para su formulario y lo elegido (services/form_backgrounds.py)."""
+    from app.services import form_backgrounds as fb
+    tenant = db.query(models.Tenant).filter(models.Tenant.id == tenant_id).first()
+    if not tenant:
+        raise HTTPException(status_code=404, detail="Empresa no encontrada")
+    ok = fb.allowed(tenant)
+    return {
+        "allowed": ok,
+        "backgrounds": [{**fb.public_out(b), "name": b["name"], "exclusive": b["tenant_id"] is not None}
+                        for b in fb.available(db, tenant)] if ok else [],
+        "choices": fb.choices(tenant),
+    }
+
+
+@router.put("/form-background")
+def update_form_background(
+    payload: Dict[str, Any],
+    db: Session = Depends(get_db),
+    tenant_id: int = Depends(get_tenant_id),
+    _: models.User = Depends(check_permission("configuracion", "edit")),
+    _f: bool = Depends(FORM_FEATURE)
+):
+    """{"main": id|null, "forms": {form_id: id|"sky"|null}}; null/"sky" = cielo animado."""
+    from app.services import form_backgrounds as fb
+    tenant = db.query(models.Tenant).filter(models.Tenant.id == tenant_id).first()
+    if not tenant:
+        raise HTTPException(status_code=404, detail="Empresa no encontrada")
+    return {"choices": fb.set_choices(db, tenant, payload)}
+
+
+@router.get("/catalog-hero")
+def get_catalog_hero(
+    db: Session = Depends(get_db),
+    tenant_id: int = Depends(get_tenant_id),
+    _: models.User = Depends(check_permission("configuracion", "view"))
+):
+    """Textos de la portada del catálogo de planes (services/catalog_themes.py).
+    `saved` = lo que escribió el crematorio (vacío = por defecto), `defaults` = los por defecto."""
+    from app.services import catalog_themes as ct
+    tenant = db.query(models.Tenant).filter(models.Tenant.id == tenant_id).first()
+    if not tenant:
+        raise HTTPException(status_code=404, detail="Empresa no encontrada")
+    allowed = ct.allowed(tenant)
+    current = ct.public_theme(db, tenant)
+    return {"allowed": allowed, "has_theme": current is not None,
+            # Temas que puede elegir (activos, globales o exclusivos suyos); "" / null = predeterminado
+            "theme_id": current["id"] if current else None,
+            "themes": [{"id": t["id"], "name": t["name"], "layout": t["layout"],
+                        "landscape_url": t["landscape_url"] or t["portrait_url"]}
+                       for t in ct.available(db, tenant)] if allowed else [],
+            "saved": ct.clean_hero(tenant.catalog_hero), "defaults": ct.defaults(tenant),
+            "limits": ct.limits()}
+
+
+@router.put("/catalog-theme")
+def update_catalog_theme(
+    payload: Dict[str, Any],
+    db: Session = Depends(get_db),
+    tenant_id: int = Depends(get_tenant_id),
+    _: models.User = Depends(check_permission("configuracion", "edit"))
+):
+    """El crematorio elige el tema de su catálogo de planes: {"theme_id": id | null} (null = predeterminado)."""
+    from app.services import catalog_themes as ct
+    tenant = db.query(models.Tenant).filter(models.Tenant.id == tenant_id).first()
+    if not tenant:
+        raise HTTPException(status_code=404, detail="Empresa no encontrada")
+    if not ct.allowed(tenant):
+        raise HTTPException(status_code=403, detail="Tu plan no incluye el diseño del catálogo")
+    return {"theme_id": ct.assign(db, tenant, payload.get("theme_id"))}
+
+
+@router.put("/catalog-hero")
+def update_catalog_hero(
+    payload: Dict[str, Any],
+    db: Session = Depends(get_db),
+    tenant_id: int = Depends(get_tenant_id),
+    _: models.User = Depends(check_permission("configuracion", "edit"))
+):
+    """{"title", "subtitle", "badges": [{icon, title, text} x4]}; vacío = texto por defecto."""
+    from app.services import catalog_themes as ct
+    tenant = db.query(models.Tenant).filter(models.Tenant.id == tenant_id).first()
+    if not tenant:
+        raise HTTPException(status_code=404, detail="Empresa no encontrada")
+    return {"saved": ct.save_hero(db, tenant, payload)}
+
+
 @router.get("/form-config")
 def get_form_config(
     db: Session = Depends(get_db),
@@ -286,6 +378,8 @@ def update_form_config(
             models.PriceList.tenant_id == tenant_id, models.PriceList.id.in_(wanted)).all()}
         if wanted - own:
             raise HTTPException(status_code=400, detail="Tabla de precios no encontrada")
+    # El fondo del formulario se guarda aparte (PUT /form-background): se conserva
+    new_cfg["backgrounds"] = old_cfg.get("backgrounds") or {"main": None}
     # Videos nuevos: plan PRO/ULTRA y duración comprobada; los subidos que ya no se usan se borran.
     unused_keys = form_video.validate_new_config(tenant, old_cfg, new_cfg)
     tenant.form_config = new_cfg

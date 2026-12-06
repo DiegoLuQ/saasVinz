@@ -1,38 +1,41 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
-    LayoutDashboard,
-    Users,
-    Settings,
     LogOut,
-    Plus,
     Shield,
     ChevronLeft,
     ChevronRight,
-    Wrench,
     ChevronDown,
-    CheckCircle,
-    Briefcase,
-    CreditCard,
-    Bell,
-    Palette,
-    Library,
-    MessageSquareHeart,
-    Building2,
-    BookOpen,
-    Heart,
-    ImageIcon,
-    Receipt,
-    Code2,
-    Coins,
-    TrendingUp,
-    Filter,
-    ClipboardCheck,
+    Search,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAdminMetadata, useAdminSaasConfig } from '@/hooks/useAdminBootstrap';
 import { getImageUrl } from '@/lib/admin/api';
+import { DEFAULT_CONFIG_TAB } from '@/lib/admin/configSections';
+import { ADMIN_MENU } from '@/lib/admin/adminMenu';
+import { openCommandPalette } from '@/components/admin/CommandPalette';
+import { useAdminMenuBadges, type AdminMenuBadges } from '@/hooks/useAdminMenuBadges';
+
+/** Contador de pendientes por enlace del menú (un submenú muestra la suma de sus hijos). */
+const BADGES: Record<string, { key: keyof AdminMenuBadges; tone: string; title: string }> = {
+    '/dashboard/transacciones': { key: 'billing_pending', tone: 'bg-amber-500 text-black', title: 'Pagos por confirmar' },
+    '/dashboard/creditos-ia': { key: 'ai_credit_requests', tone: 'bg-sky-500 text-white', title: 'Compras de créditos por aprobar' },
+    '/dashboard/memorials': { key: 'memorial_leads', tone: 'bg-violet-500 text-white', title: 'Memoriales esperando el pago' },
+    '/dashboard/diagnosticos': { key: 'diagnostic_leads', tone: 'bg-emerald-500 text-black', title: 'Diagnósticos sin contactar' },
+    '/dashboard/notificaciones': { key: 'unread_notifications', tone: 'bg-red-500 text-white', title: 'Notificaciones sin leer' },
+    '/dashboard/configuracion?tab=whatsapp_evo': { key: 'whatsapp_down', tone: 'bg-red-500 text-white', title: 'WhatsApp automático no responde' },
+};
+
+function CountPill({ value, tone, title }: { value: number | boolean; tone: string; title: string }) {
+    if (!value) return null;
+    const text = value === true ? '!' : value > 9 ? '9+' : String(value);
+    return (
+        <span title={title} className={`${tone} text-[10px] font-black px-1.5 py-0.5 rounded-full min-w-[18px] text-center leading-none`}>
+            {text}
+        </span>
+    );
+}
 
 interface SidebarProps {
     onLogout: () => void;
@@ -41,9 +44,11 @@ interface SidebarProps {
     /* En <lg el sidebar es un drawer off-canvas: estas props controlan su apertura */
     isMobileOpen: boolean;
     onMobileClose: () => void;
+    /** ?tab= de la URL (Configuración Global): marca activo el acceso directo a esa pestaña. */
+    currentTab?: string | null;
 }
 
-export default function Sidebar({ onLogout, isCollapsed: isCollapsedProp, setIsCollapsed, isMobileOpen, onMobileClose }: SidebarProps) {
+export default function Sidebar({ onLogout, isCollapsed: isCollapsedProp, setIsCollapsed, isMobileOpen, onMobileClose, currentTab = null }: SidebarProps) {
     const pathname = usePathname();
 
     // Con el drawer móvil abierto el sidebar se muestra siempre expandido
@@ -58,97 +63,34 @@ export default function Sidebar({ onLogout, isCollapsed: isCollapsedProp, setIsC
 
     const metadata = useAdminMetadata();
     const saasConfig = useAdminSaasConfig();
-    const unreadCount = metadata?.unread_notifications || 0;
+    const badges = useAdminMenuBadges();
+    // Notificaciones: el bootstrap ya trae el conteo (y SSE lo sube al instante); los demás, del endpoint liviano.
+    const badgeOf = (href: string): number | boolean => {
+        const b = BADGES[href];
+        if (!b) return 0;
+        if (b.key === 'unread_notifications') return metadata?.unread_notifications ?? badges?.unread_notifications ?? 0;
+        return badges?.[b.key] ?? 0;
+    };
+    const sumOf = (subs: { href: string }[]) => subs.reduce((n, s) => {
+        const v = badgeOf(s.href);
+        return n + (typeof v === 'number' ? v : v ? 1 : 0);
+    }, 0);
 
-    const sections = React.useMemo(() => [
-        {
-            title: 'Operaciones',
-            items: [
-                { href: '/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
-                { href: '/dashboard/tenants', icon: Building2, label: 'Tenants (Empresas)' },
-                { href: '/dashboard/widgets', icon: Code2, label: 'Widgets Web' },
-                {
-                    href: '/dashboard/memorials',
-                    icon: BookOpen,
-                    label: 'Recuerdos Globales',
-                    subItems: [
-                        { href: '/dashboard/memorials', label: 'Listado de Recuerdos' },
-                        { href: '/dashboard/fondos-globales', label: 'Fondos y Temas' },
-                    ]
-                },
-                {
-                    href: '/dashboard/veterinaries',
-                    icon: Briefcase,
-                    label: 'Veterinarias Globales',
-                    // Sin listado de veterinarias en el menú: una veterinaria puede
-                    // asociarse a varios crematorios, se gestionan desde la tabla.
-                    subItems: [
-                        { href: '/dashboard/veterinaries', label: 'Ver todas' },
-                    ]
-                },
-            ]
-        },
-        {
-            title: 'Comercial',
-            items: [
-                { href: '/dashboard/negocio', icon: TrendingUp, label: 'Métricas del negocio' },
-                { href: '/dashboard/catalogos', icon: Filter, label: 'KPIs del catálogo' },
-                { href: '/dashboard/diagnosticos', icon: ClipboardCheck, label: 'Diagnóstico 360°' },
-                { href: '/dashboard/transacciones', icon: Receipt, label: 'Transacciones y Recibos' },
-                {
-                    href: '/dashboard/suscripciones',
-                    icon: CreditCard,
-                    label: 'Suscripciones & Cobros',
-                    subItems: [
-                        { href: '/dashboard/suscripciones', label: 'Dashboard de Cobros' },
-                        { href: '/dashboard/suscripciones/listado', label: 'Suscripciones de Tenants' },
-                        { href: '/dashboard/suscripciones/transacciones', label: 'Historial de Cobros' },
-                        { href: '/dashboard/suscripciones/cupones', label: 'Cupones de Descuento' },
-                        { href: '/dashboard/recibos', label: 'Recibos Generados' },
-                    ]
-                },
-                { href: '/dashboard/planes', icon: Plus, label: 'Configuración de Planes' },
-                { href: '/dashboard/creditos-ia', icon: Coins, label: 'Créditos IA' },
-            ]
-        },
-        {
-            title: 'Contenido',
-            items: [
-                {
-                    href: '/dashboard/disenos',
-                    icon: Palette,
-                    label: 'Plantillas y Diseños',
-                    subItems: [
-                        { href: '/dashboard/disenos', label: 'Certificados de Cremación' },
-                        { href: '/dashboard/despedidas', label: 'Tarjetas de Homenaje' },
-                        { href: '/dashboard/plantillas-imagen', label: 'Diseños Gráficos (Canvas)' },
-                    ]
-                },
-                { href: '/dashboard/biblioteca', icon: Library, label: 'Biblioteca de Medios' },
-                { href: '/dashboard/mensajes-despedida', icon: MessageSquareHeart, label: 'Mensajes de Despedida' },
-            ]
-        },
-        {
-            title: 'Sistema',
-            items: [
-                { href: '/dashboard/roles', icon: Shield, label: 'Gestión de Roles' },
-                { href: '/dashboard/roles-blueprint', icon: Shield, label: 'Roles y Módulos (Blueprint)' },
-                { href: '/dashboard/notificaciones', icon: Bell, label: 'Notificaciones' },
-                {
-                    href: '/dashboard/mantencion',
-                    icon: Wrench,
-                    label: 'Mantención SaaS',
-                    subItems: [
-                        { href: '/dashboard/mantencion', label: 'Dashboard General' },
-                        { href: '/dashboard/mantencion/logs', label: 'Logs del Sistema' },
-                    ]
-                },
-                { href: '/dashboard/configuracion', icon: Settings, label: 'Configuración Global' },
-            ]
-        },
-    ], []);
+    const sections = ADMIN_MENU;
+
 
     const allItems = React.useMemo(() => sections.flatMap(s => s.items), [sections]);
+
+    // Configuración es una sola página dividida en secciones (lib/admin/configSections.ts): un acceso con
+    // `tabs` se marca con cualquiera de esas pestañas; uno con ?tab= solo con la suya.
+    const isHrefActive = (href: string, tabs?: string[]) => {
+        const [path, query] = href.split('?');
+        if (pathname !== path) return false;
+        const open = currentTab || (path === '/dashboard/configuracion' ? DEFAULT_CONFIG_TAB : null);
+        if (tabs) return !!open && tabs.includes(open);
+        const t = new URLSearchParams(query || '').get('tab');
+        return t ? open === t : true;
+    };
 
     const [openMenus, setOpenMenus] = useState<string[]>([]);
 
@@ -161,7 +103,7 @@ export default function Sidebar({ onLogout, isCollapsed: isCollapsedProp, setIsC
     // Auto-open menus that contain the current path
     React.useEffect(() => {
         const activeMenus = allItems
-            .filter(item => 'subItems' in item && item.subItems?.some(sub => pathname === sub.href))
+            .filter(item => 'subItems' in item && item.subItems?.some(sub => isHrefActive(sub.href)))
             .map(item => item.label);
 
         if (activeMenus.length === 0) return;
@@ -175,7 +117,8 @@ export default function Sidebar({ onLogout, isCollapsed: isCollapsedProp, setIsC
             if (activeMenus.every(label => prev.includes(label))) return prev;
             return Array.from(new Set([...prev, ...activeMenus]));
         });
-    }, [pathname, allItems]);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [pathname, allItems, currentTab]);
 
     return (
         <>
@@ -235,6 +178,24 @@ export default function Sidebar({ onLogout, isCollapsed: isCollapsedProp, setIsC
                 {isCollapsed ? <ChevronRight size={14} /> : <ChevronLeft size={14} />}
             </button>
 
+            {/* Buscador Ctrl+K (components/admin/CommandPalette.tsx) */}
+            <div className={isCollapsed ? 'px-4 pt-4 flex justify-center' : 'px-4 pt-4'}>
+                <button
+                    type="button"
+                    onClick={() => { onMobileClose(); openCommandPalette(); }}
+                    title="Buscar (Ctrl K)"
+                    className={`flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 text-white/40 hover:text-white hover:bg-white/10 transition-colors ${isCollapsed ? 'p-2.5' : 'w-full px-3 py-2'}`}
+                >
+                    <Search size={16} />
+                    {!isCollapsed && (
+                        <>
+                            <span className="flex-1 text-left text-xs font-medium">Buscar…</span>
+                            <kbd className="text-[10px] font-bold border border-white/10 rounded px-1.5 py-0.5">Ctrl K</kbd>
+                        </>
+                    )}
+                </button>
+            </div>
+
             {/* Nav Items */}
             <nav className="flex-1 p-4 mt-4 overflow-y-auto custom-scrollbar">
                 {sections.map((section, idx) => (
@@ -246,9 +207,8 @@ export default function Sidebar({ onLogout, isCollapsed: isCollapsedProp, setIsC
                         )}
                         <div className="space-y-2">
                 {section.items.map((item: any) => {
-                    const isActive = pathname === item.href || (item.subItems?.some((s: any) => pathname === s.href));
+                    const isActive = isHrefActive(item.href, item.tabs) || (item.subItems?.some((s: any) => isHrefActive(s.href)));
                     const isSubMenuOpen = openMenus.includes(item.label);
-                    const isAnySubActive = item.subItems?.some((s: any) => pathname === s.href);
                     const Icon = item.icon;
 
 
@@ -266,6 +226,9 @@ export default function Sidebar({ onLogout, isCollapsed: isCollapsedProp, setIsC
                                         <Icon size={20} className={isActive ? 'text-primary' : 'group-hover:text-white transition-colors'} />
                                         <span className="text-sm">{item.label}</span>
                                     </div>
+                                    {!isSubMenuOpen && (
+                                        <span className="ml-auto mr-2"><CountPill value={sumOf(item.subItems)} tone="bg-amber-500 text-black" title="Pendientes en esta sección" /></span>
+                                    )}
                                     <ChevronDown
                                         size={14}
                                         className={`transition-transform duration-300 ${isSubMenuOpen ? 'rotate-180' : ''} text-white/20`}
@@ -284,11 +247,12 @@ export default function Sidebar({ onLogout, isCollapsed: isCollapsedProp, setIsC
                                                 <Link
                                                     key={sub.href}
                                                     href={sub.href}
-                                                    className={`flex items-center gap-3 pl-11 pr-3 py-2 text-xs font-bold transition-all ${pathname === sub.href ? 'text-primary' : 'text-white/30 hover:text-white'
+                                                    className={`flex items-center gap-3 pl-11 pr-3 py-2 text-xs font-bold transition-all ${isHrefActive(sub.href) ? 'text-primary' : 'text-white/30 hover:text-white'
                                                         }`}
                                                 >
-                                                    <div className={`w-1 h-1 rounded-full ${pathname === sub.href ? 'bg-primary shadow-[0_0_8px_rgba(var(--primary-rgb),0.5)]' : 'bg-white/10'}`} />
-                                                    {sub.label}
+                                                    <div className={`w-1 h-1 rounded-full ${isHrefActive(sub.href) ? 'bg-primary shadow-[0_0_8px_rgba(var(--primary-rgb),0.5)]' : 'bg-white/10'}`} />
+                                                    <span className="flex-1">{sub.label}</span>
+                                                    {BADGES[sub.href] && <CountPill value={badgeOf(sub.href)} tone={BADGES[sub.href].tone} title={BADGES[sub.href].title} />}
                                                 </Link>
                                             ))}
                                         </motion.div>
@@ -309,6 +273,10 @@ export default function Sidebar({ onLogout, isCollapsed: isCollapsedProp, setIsC
                                 }`}
                         >
                             <Icon size={20} className={isActive ? 'text-primary' : 'group-hover:text-white transition-colors'} />
+                            {/* Menú colapsado: un punto avisa que hay pendientes */}
+                            {isCollapsed && (item.subItems ? sumOf(item.subItems) : badgeOf(item.href)) ? (
+                                <span className="absolute top-2 left-7 w-2 h-2 rounded-full bg-amber-400 ring-2 ring-[#0a192f]" />
+                            ) : null}
                             {!isCollapsed && (
                                 <motion.span
                                     initial={{ opacity: 0 }}
@@ -317,11 +285,7 @@ export default function Sidebar({ onLogout, isCollapsed: isCollapsedProp, setIsC
                                     className="whitespace-nowrap text-sm flex-1 flex justify-between items-center"
                                 >
                                     {item.label}
-                                    {item.label === 'Notificaciones' && unreadCount > 0 && (
-                                        <span className="bg-red-500 text-white text-[10px] font-black px-1.5 py-0.5 rounded-full min-w-[18px] text-center">
-                                            {unreadCount > 9 ? '9+' : unreadCount}
-                                        </span>
-                                    )}
+                                    {BADGES[item.href] && <CountPill value={badgeOf(item.href)} tone={BADGES[item.href].tone} title={BADGES[item.href].title} />}
                                 </motion.span>
                             )}
 

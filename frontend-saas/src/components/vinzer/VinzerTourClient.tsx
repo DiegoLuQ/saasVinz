@@ -1,446 +1,305 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
-import {
-    ShieldCheck,
-    Camera,
-    FileCheck2,
-    Boxes,
-    Search,
-    Play,
-    ArrowLeft,
-    CheckCircle2,
-    ExternalLink,
-    Maximize2,
-    X,
-    Sun,
-    Moon,
-    Sparkles,
-    MessageCircle,
-    ChevronRight,
-    Lock,
-    QrCode
-} from 'lucide-react';
-import { VinzerLogo } from './VinzerLogo';
-import type { TourContent } from '@/lib/vinzer/tourContent';
+import { ArrowRight, CheckCircle2, ChevronRight, ImageIcon, Maximize2, MessageCircle, Play, X } from 'lucide-react';
+import { VinzerNavbar } from './VinzerNavbar';
+import { VinzerFooter } from './VinzerFooter';
+import { useVinzerTheme } from './guide-shared';
+import { VINZER_WHATSAPP } from '@/lib/vinzer/planCta';
+import type { TourContent, TourModule } from '@/lib/vinzer/tourContent';
 
+/**
+ * vinzer.cl/tour. Textos de la página en el código; video y módulos (título, texto, captura) los edita el
+ * SuperAdmin en Admin → Sitio web vinzer.cl → Tour. Estructura (SEO_MASTER_VINZER_V2 §3.10): H1 →
+ * «De la solicitud a la entrega del servicio» (los módulos como pasos) → video → «Conoce los módulos de
+ * la plataforma» → CTA. Cada color tiene su versión clara y oscura en `palette()`: en modo claro nada
+ * usa celestes pálidos sobre blanco.
+ */
+
+const whatsapp = (text: string) => `${VINZER_WHATSAPP}${encodeURIComponent(text)}`;
+
+function palette(isLight: boolean) {
+    return {
+        page: isLight ? 'bg-[#F8FAFC] text-slate-900' : 'bg-[#020210] text-white',
+        strong: isLight ? 'text-slate-900' : 'text-white',
+        body: isLight ? 'text-slate-600' : 'text-slate-300',
+        soft: isLight ? 'text-slate-500' : 'text-slate-400',
+        accent: isLight ? 'text-[#0369A1]' : 'text-[#19B5FE]',
+        kicker: isLight
+            ? 'bg-sky-50 text-[#0369A1] border-sky-200'
+            : 'bg-[#19B5FE]/10 text-[#19B5FE] border-[#19B5FE]/30',
+        card: isLight
+            ? 'bg-white border-slate-200 shadow-[0_10px_40px_-20px_rgba(15,23,42,0.25)]'
+            : 'bg-[#071120] border-white/10',
+        cardHover: isLight ? 'hover:border-sky-300 hover:shadow-lg' : 'hover:border-[#19B5FE]/40 hover:bg-[#0b1a30]',
+        chip: isLight ? 'bg-slate-100 text-slate-700 border-slate-200' : 'bg-white/5 text-slate-300 border-white/10',
+        stepNum: isLight ? 'bg-[#0284C7] text-white' : 'bg-[#19B5FE] text-[#020210]',
+        frame: isLight ? 'bg-slate-100 border-slate-200' : 'bg-black/40 border-white/10',
+        check: isLight ? 'text-emerald-600' : 'text-emerald-400',
+        secondaryBtn: isLight
+            ? 'bg-white hover:bg-slate-50 text-slate-800 border-slate-300'
+            : 'bg-white/5 hover:bg-white/10 text-white border-white/15',
+        divider: isLight ? 'border-slate-200' : 'border-white/10',
+    };
+}
+
+type Palette = ReturnType<typeof palette>;
 
 export default function VinzerTourClient({ content }: { content: TourContent }) {
-    const TOUR_MODULES = content.modules;
-    const youtubeUrl = content.video_url;
-    const chapters = TOUR_MODULES.filter((m) => m.video_time);
-    const [theme, setTheme] = useState<'dark' | 'light'>('dark');
-    const [activeModuleId, setActiveModuleId] = useState<string>(content.modules[0]?.id || '');
-    const [activeLightboxImg, setActiveLightboxImg] = useState<{ url: string; title: string; caption: string } | null>(null);
+    const { theme, isLight, toggleTheme } = useVinzerTheme();
+    const p = palette(isLight);
+    const modules = content.modules;
+    const videoUrl = content.video_url;
+    const chapters = modules.filter((m) => m.video_time);
+    const [zoom, setZoom] = useState<TourModule | null>(null);
 
     useEffect(() => {
-        const saved = localStorage.getItem('vinzer-landing-theme') as 'dark' | 'light';
-        if (saved) setTheme(saved);
-    }, []);
-
-    const toggleTheme = () => {
-        const next = theme === 'dark' ? 'light' : 'dark';
-        setTheme(next);
-        localStorage.setItem('vinzer-landing-theme', next);
-    };
-
-    // Keyboard ESC to close lightbox
-    useEffect(() => {
-        const handleKeyDown = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') setActiveLightboxImg(null);
-        };
-        window.addEventListener('keydown', handleKeyDown);
-        return () => window.removeEventListener('keydown', handleKeyDown);
-    }, []);
+        if (!zoom) return;
+        const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setZoom(null); };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, [zoom]);
 
     return (
-        <div className={`min-h-screen transition-colors duration-500 font-sans antialiased selection:bg-cyan-500/30 selection:text-white ${
-            theme === 'light' ? 'bg-[#F8FAFC] text-slate-900' : 'bg-[#030712] text-white'
-        }`}>
-            {/* Header / Nav */}
-            <header className={`sticky top-0 z-40 backdrop-blur-xl border-b transition-colors duration-300 ${
-                theme === 'light' ? 'bg-white/90 border-slate-200' : 'bg-[#030712]/90 border-cyan-500/20'
-            }`}>
-                <div className="max-w-7xl mx-auto px-4 sm:px-6 h-18 flex items-center justify-between">
-                    <div className="flex items-center gap-6">
-                        <Link href="/" className="hover:scale-102 transition-transform">
-                            <VinzerLogo size="sm" />
-                        </Link>
-                        <div className="hidden sm:flex items-center gap-2 text-xs font-semibold px-3 py-1 rounded-full bg-cyan-500/10 text-cyan-400 border border-cyan-500/20">
-                            <Sparkles size={12} />
-                            <span>Tour Oficial de la Plataforma</span>
-                        </div>
-                    </div>
+        <div className={`min-h-screen font-sans antialiased transition-colors duration-500 ${p.page}`}>
+            <VinzerNavbar theme={theme} toggleTheme={toggleTheme} />
 
-                    <div className="flex items-center gap-3">
-                        <button
-                            onClick={toggleTheme}
-                            aria-label="Alternar modo claro y oscuro"
-                            className={`p-2.5 rounded-full border transition-colors ${
-                                theme === 'light'
-                                    ? 'bg-amber-50 border-amber-200 text-amber-600 hover:bg-amber-100'
-                                    : 'bg-white/5 border-white/10 text-cyan-400 hover:bg-white/10'
-                            }`}
-                        >
-                            {theme === 'light' ? <Sun size={17} /> : <Moon size={17} />}
-                        </button>
+            <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full max-w-7xl h-[560px] pointer-events-none z-0 overflow-hidden">
+                <div className={`absolute top-[8%] left-[12%] w-[460px] h-[460px] blur-[160px] rounded-full ${isLight ? 'bg-sky-300/25' : 'bg-[#19B5FE]/10'}`} />
+                <div className={`absolute top-[18%] right-[8%] w-[380px] h-[380px] blur-[170px] rounded-full ${isLight ? 'bg-amber-200/30' : 'bg-[#E0B84D]/5'}`} />
+            </div>
 
-                        <Link
-                            href="/"
-                            className={`hidden md:inline-flex items-center gap-2 text-xs font-bold px-4 py-2.5 rounded-xl border transition-all ${
-                                theme === 'light'
-                                    ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200'
-                                    : 'bg-white/5 hover:bg-white/10 text-slate-300 border-white/10'
-                            }`}
-                        >
-                            <ArrowLeft size={14} />
-                            <span>Volver a la Portada</span>
-                        </Link>
-
-                        <a
-                            href="https://wa.me/56982395940?text=Hola%2C%20vi%20el%20Tour%20de%20Vinzer%20y%20quiero%20una%20demostracion%20en%20vivo"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-2 bg-gradient-to-r from-cyan-500 to-sky-500 hover:from-cyan-400 hover:to-sky-400 text-slate-950 px-4 py-2.5 rounded-xl font-bold text-xs uppercase tracking-wider shadow-lg shadow-cyan-500/20 transition-all hover:scale-102"
-                        >
-                            <MessageCircle size={15} />
-                            <span>Pedir Demo</span>
-                        </a>
-                    </div>
-                </div>
-            </header>
-
-            {/* Main Content */}
-            <main className="relative overflow-hidden pb-24">
-                {/* Backlight Ambient Glow */}
-                <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full max-w-7xl h-[600px] pointer-events-none -z-10">
-                    <div className="absolute top-10 left-1/4 w-[500px] h-[350px] bg-cyan-500/10 blur-[130px] rounded-full" />
-                    <div className="absolute top-32 right-1/4 w-[400px] h-[300px] bg-sky-500/10 blur-[120px] rounded-full" />
-                </div>
-
-                {/* Hero Section */}
-                <section className="pt-16 pb-12 max-w-5xl mx-auto px-4 sm:px-6 text-center space-y-6">
-                    <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-bold tracking-wide uppercase bg-cyan-500/10 text-cyan-300 border border-cyan-500/30">
-                        <ShieldCheck size={15} className="text-cyan-400" />
-                        <span>Arquitectura y Capturas Reales</span>
-                    </div>
-
-                    <h1 className="text-4xl sm:text-5xl md:text-6xl font-extrabold tracking-tight leading-tight">
-                        Descubre cómo <span className="bg-gradient-to-r from-cyan-400 via-sky-400 to-teal-300 bg-clip-text text-transparent">Vinzer</span> profesionaliza cada etapa de tu servicio
+            <main className="relative z-10 pt-28 pb-24">
+                {/* Hero */}
+                <section className="max-w-5xl mx-auto px-4 sm:px-6 text-center space-y-6">
+                    <nav aria-label="Ruta" className={`text-xs font-semibold ${p.soft}`}>
+                        <Link href="/" className="hover:underline">Inicio</Link>
+                        <span className="mx-2">/</span>
+                        <span className={p.strong}>Tour</span>
+                    </nav>
+                    <span className={`inline-flex items-center px-3.5 py-1.5 rounded-full border text-[11px] font-black uppercase tracking-widest ${p.kicker}`}>
+                        Tour de la plataforma
+                    </span>
+                    <h1 className={`text-4xl sm:text-5xl md:text-6xl font-black tracking-tight leading-[1.08] ${p.strong}`}>
+                        Conoce cómo <span className={p.accent}>Vinzer</span> organiza la gestión de tu crematorio
                     </h1>
-
-                    <p className={`text-base sm:text-lg max-w-3xl mx-auto leading-relaxed ${
-                        theme === 'light' ? 'text-slate-600' : 'text-slate-400'
-                    }`}>
-                        Olvídate de las etiquetas de papel y la incertidumbre. Explora nuestras capturas de pantalla, flujos fotográficos y el video demostrativo para conocer la solución de trazabilidad más completa del mercado.
+                    <p className={`text-base sm:text-lg max-w-3xl mx-auto leading-relaxed ${p.body}`}>
+                        Recorre las pantallas de Vinzer: cómo se recibe una solicitud, cómo avanza cada orden por etapas con
+                        fotos y notas, qué ve la familia en su seguimiento y cómo se emiten los documentos.
                     </p>
-
-                    {/* Quick navigation pill links */}
-                    <div className="pt-4 flex flex-wrap items-center justify-center gap-2">
-                        {TOUR_MODULES.map((mod) => (
-                            <a
-                                key={mod.id}
-                                href={`#${mod.id}`}
-                                className={`text-xs font-semibold px-3 py-1.5 rounded-full border transition-all ${
-                                    theme === 'light'
-                                        ? 'bg-white hover:bg-slate-100 border-slate-200 text-slate-700 shadow-xs'
-                                        : 'bg-white/5 hover:bg-cyan-500/10 border-white/10 hover:border-cyan-500/40 text-slate-300 hover:text-cyan-300'
-                                }`}
-                            >
-                                {mod.short_label || mod.title}
-                            </a>
-                        ))}
-                        {youtubeUrl && <a
-                            href="#video-demo"
-                            className="text-xs font-semibold px-3 py-1.5 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 hover:bg-cyan-500/30 transition-all flex items-center gap-1.5"
+                    <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
+                        <Link
+                            href="/#demo"
+                            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white text-sm font-bold shadow-lg shadow-sky-600/25 transition-colors"
                         >
-                            <Play size={12} className="fill-cyan-300" />
-                            <span>Ver Video Demo</span>
-                        </a>}
-                    </div>
-                </section>
-
-                {/* Video Demo Section (YouTube/Vimeo): solo con video configurado en Admin */}
-                {youtubeUrl && <section id="video-demo" className="py-12 max-w-5xl mx-auto px-4 sm:px-6">
-                    <div className={`p-6 sm:p-8 rounded-3xl border shadow-2xl relative overflow-hidden ${
-                        theme === 'light'
-                            ? 'bg-white border-slate-200 shadow-slate-200/80'
-                            : 'bg-slate-900/80 border-cyan-500/20 shadow-cyan-950/50'
-                    }`}>
-                        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
-                            <div>
-                                <span className="text-[11px] font-mono uppercase tracking-widest text-cyan-400 font-bold">
-                                    Paso a Paso en Video
-                                </span>
-                                <h2 className="text-2xl sm:text-3xl font-extrabold mt-1">
-                                    Demostración Guiada en Video
-                                </h2>
-                            </div>
-                            <div className="flex items-center gap-2">
-                                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                                    <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                                    <span>HD 1080p</span>
-                                </span>
-                            </div>
-                        </div>
-
-                        {/* YouTube Iframe Player */}
-                        <div className="relative aspect-video w-full rounded-2xl overflow-hidden bg-black border border-white/10 shadow-inner">
-                            <iframe
-                                src={youtubeUrl}
-                                title="Demostración Completa de Vinzer Software para Crematorios de Mascotas"
-                                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                                allowFullScreen
-                                className="absolute inset-0 w-full h-full"
-                                loading="lazy"
-                            />
-                        </div>
-
-                        {/* Video Key Chapters */}
-                        {chapters.length > 0 && (
-                        <div className="mt-6 pt-6 border-t border-white/5 grid grid-cols-2 sm:grid-cols-4 gap-3">
-                            {chapters.map((m) => (
-                                <a
-                                    key={m.id}
-                                    href={`#${m.id}`}
-                                    className="p-3 rounded-xl bg-white/5 hover:bg-cyan-500/10 border border-white/5 hover:border-cyan-500/30 transition-all text-left group"
-                                >
-                                    <div className="text-[10px] font-mono text-cyan-400">{m.video_time}</div>
-                                    <div className="text-xs font-bold mt-1 group-hover:text-cyan-300">{m.short_label || m.title}</div>
-                                </a>
-                            ))}
-                        </div>
+                            Solicitar una demostración <ArrowRight size={16} />
+                        </Link>
+                        {videoUrl ? (
+                            <a href="#video-demo" className={`w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-xl border text-sm font-bold transition-colors ${p.secondaryBtn}`}>
+                                <Play size={15} /> Ver el video
+                            </a>
+                        ) : (
+                            <Link href="/comparar-planes" className={`w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-xl border text-sm font-bold transition-colors ${p.secondaryBtn}`}>
+                                Ver planes
+                            </Link>
                         )}
                     </div>
-                </section>}
-
-                {/* Modules Showcase */}
-                <section className="py-12 max-w-6xl mx-auto px-4 sm:px-6 space-y-20">
-                    <div className="text-center max-w-2xl mx-auto space-y-2">
-                        <span className="text-xs font-mono uppercase tracking-widest text-cyan-400 font-bold">
-                            Catálogo Visual Detallado
-                        </span>
-                        <h2 className="text-3xl sm:text-4xl font-extrabold">
-                            Cada Pantalla Diseñada para la Operación Diaria
-                        </h2>
-                    </div>
-
-                    {TOUR_MODULES.map((module, index) => {
-                        const isEven = index % 2 === 0;
-                        return (
-                            <article
-                                key={module.id}
-                                id={module.id}
-                                className={`scroll-mt-28 p-6 sm:p-10 rounded-3xl border transition-all ${
-                                    theme === 'light'
-                                        ? 'bg-white border-slate-200 shadow-xl shadow-slate-200/50'
-                                        : 'bg-slate-900/60 border-cyan-500/20 shadow-2xl shadow-cyan-950/30'
-                                }`}
-                            >
-                                <div className={`grid lg:grid-cols-12 gap-8 items-center ${isEven ? '' : 'lg:flex-row-reverse'}`}>
-                                    {/* Text Info */}
-                                    <div className={`lg:col-span-6 space-y-5 ${isEven ? 'order-1' : 'order-1 lg:order-2'}`}>
-                                        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-mono font-bold bg-cyan-500/10 text-cyan-400 border border-cyan-500/20">
-                                            <span>{module.badge}</span>
-                                        </div>
-
-                                        <h3 className="text-2xl sm:text-3xl font-extrabold tracking-tight leading-tight">
-                                            {module.title}
-                                        </h3>
-
-                                        <p className="text-sm font-semibold text-cyan-400/90">
-                                            {module.subtitle}
-                                        </p>
-
-                                        <p className={`text-sm leading-relaxed ${
-                                            theme === 'light' ? 'text-slate-600' : 'text-slate-300'
-                                        }`}>
-                                            {module.description}
-                                        </p>
-
-                                        {/* Highlights list */}
-                                        <div className="space-y-2.5 pt-2">
-                                            {module.highlights.map((item, hIdx) => (
-                                                <div key={hIdx} className="flex items-start gap-2.5 text-xs font-medium">
-                                                    <CheckCircle2 size={16} className="text-cyan-400 shrink-0 mt-0.5" />
-                                                    <span className={theme === 'light' ? 'text-slate-700' : 'text-slate-200'}>
-                                                        {item}
-                                                    </span>
-                                                </div>
-                                            ))}
-                                        </div>
-
-                                        {/* Tags */}
-                                        <div className="flex flex-wrap gap-2 pt-3">
-                                            {module.tags.map((tag, tIdx) => (
-                                                <span
-                                                    key={tIdx}
-                                                    className={`text-[11px] font-mono px-2.5 py-1 rounded-lg border ${
-                                                        theme === 'light'
-                                                            ? 'bg-slate-100 text-slate-600 border-slate-200'
-                                                            : 'bg-white/5 text-slate-300 border-white/10'
-                                                    }`}
-                                                >
-                                                    #{tag}
-                                                </span>
-                                            ))}
-                                        </div>
-                                    </div>
-
-                                    {/* Screenshot Figure */}
-                                    <figure className={`lg:col-span-6 space-y-3 ${isEven ? 'order-2' : 'order-2 lg:order-1'}`}>
-                                        <div
-                                            onClick={() => module.image_url && setActiveLightboxImg({
-                                                url: module.image_url,
-                                                title: module.title,
-                                                caption: module.image_caption
-                                            })}
-                                            className="group relative aspect-[16/10] w-full rounded-2xl overflow-hidden bg-black/40 border border-cyan-500/20 cursor-pointer shadow-lg transition-transform hover:scale-[1.01]"
-                                        >
-                                            {module.image_url ? (
-                                                <img
-                                                    src={module.image_url}
-                                                    alt={module.image_alt}
-                                                    className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                                                    loading="lazy"
-                                                />
-                                            ) : (
-                                                <div className="absolute inset-0 flex items-center justify-center text-xs font-semibold text-slate-400">
-                                                    Captura próximamente
-                                                </div>
-                                            )}
-                                            <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex items-end justify-between p-4">
-                                                <span className="text-xs text-white font-medium flex items-center gap-1.5">
-                                                    <Maximize2 size={14} className="text-cyan-400" />
-                                                    <span>Click para ampliar en alta definición</span>
-                                                </span>
-                                                <span className="text-[10px] font-mono bg-cyan-500 text-black font-black px-2 py-0.5 rounded">
-                                                    ZOOM
-                                                </span>
-                                            </div>
-                                        </div>
-                                        {module.image_caption && <figcaption className={`text-[11px] italic px-1 ${
-                                            theme === 'light' ? 'text-slate-500' : 'text-slate-400'
-                                        }`}>
-                                            <strong>Figura {index + 1}:</strong> {module.image_caption}
-                                        </figcaption>}
-                                    </figure>
-                                </div>
-                            </article>
-                        );
-                    })}
                 </section>
 
-                {/* Final Call to Action Section */}
-                <section className="mt-20 max-w-5xl mx-auto px-4 sm:px-6">
-                    <div className={`p-8 sm:p-12 rounded-3xl border relative overflow-hidden text-center space-y-6 ${
-                        theme === 'light'
-                            ? 'bg-white border-slate-200 shadow-2xl shadow-slate-200'
-                            : 'bg-gradient-to-b from-slate-900 via-[#0a192f] to-slate-900 border-cyan-500/30 shadow-2xl shadow-cyan-950/60'
-                    }`}>
-                        <div className="w-16 h-16 rounded-2xl bg-cyan-500/10 border border-cyan-500/20 text-cyan-400 flex items-center justify-center mx-auto shadow-lg shadow-cyan-500/10">
-                            <Sparkles size={32} />
-                        </div>
+                {/* De la solicitud a la entrega: los módulos como pasos (índice de la página) */}
+                {modules.length > 0 && (
+                    <section aria-labelledby="tour-pasos" className="max-w-6xl mx-auto px-4 sm:px-6 mt-20">
+                        <h2 id="tour-pasos" className={`text-2xl sm:text-3xl font-black tracking-tight text-center ${p.strong}`}>
+                            De la solicitud a la entrega del servicio
+                        </h2>
+                        <p className={`mt-2 text-sm text-center ${p.soft}`}>Elige una etapa para ir directo a su pantalla.</p>
+                        <ol className={`mt-8 grid gap-3 sm:grid-cols-2 ${modules.length >= 5 ? 'lg:grid-cols-5' : modules.length === 4 ? 'lg:grid-cols-4' : 'lg:grid-cols-3'}`}>
+                            {modules.map((m, i) => (
+                                <li key={m.id}>
+                                    <a href={`#${m.id}`} className={`group h-full flex flex-col gap-3 p-4 rounded-2xl border transition-all ${p.card} ${p.cardHover}`}>
+                                        <span className={`w-8 h-8 rounded-lg flex items-center justify-center text-sm font-black ${p.stepNum}`}>{i + 1}</span>
+                                        <span className={`text-sm font-bold leading-snug ${p.strong}`}>{m.short_label || m.title}</span>
+                                        <span className={`text-xs leading-relaxed ${p.soft}`}>{m.subtitle}</span>
+                                        <span className={`mt-auto inline-flex items-center gap-1 text-xs font-bold ${p.accent}`}>
+                                            Ver pantalla <ChevronRight size={14} className="transition-transform group-hover:translate-x-0.5" />
+                                        </span>
+                                    </a>
+                                </li>
+                            ))}
+                        </ol>
+                    </section>
+                )}
 
-                        <div className="max-w-2xl mx-auto space-y-3">
-                            <h2 className="text-3xl sm:text-4xl font-black">
-                                ¿Listo para digitalizar tu crematorio con el estándar de Vinzer?
+                {/* Video (solo si el admin configuró uno) */}
+                {videoUrl && (
+                    <section id="video-demo" aria-labelledby="tour-video" className="max-w-5xl mx-auto px-4 sm:px-6 mt-20 scroll-mt-28">
+                        <div className={`p-5 sm:p-8 rounded-3xl border ${p.card}`}>
+                            <h2 id="tour-video" className={`text-2xl sm:text-3xl font-black tracking-tight ${p.strong}`}>
+                                Recorre las herramientas de Vinzer
                             </h2>
-                            <p className={`text-sm sm:text-base leading-relaxed ${
-                                theme === 'light' ? 'text-slate-600' : 'text-slate-300'
-                            }`}>
-                                Coordinemos una demostración en vivo guiada por uno de nuestros especialistas para resolver las dudas de tu equipo y cotizar según tu volumen mensual.
-                            </p>
+                            <p className={`mt-1 text-sm ${p.soft}`}>Un recorrido en video por la plataforma.</p>
+                            <div className="mt-6 relative aspect-video w-full rounded-2xl overflow-hidden bg-black">
+                                <iframe
+                                    src={videoUrl}
+                                    title="Video del recorrido por Vinzer, software para crematorios de mascotas"
+                                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                                    allowFullScreen
+                                    className="absolute inset-0 w-full h-full"
+                                    loading="lazy"
+                                />
+                            </div>
+                            {chapters.length > 0 && (
+                                <div className={`mt-6 pt-6 border-t grid grid-cols-2 sm:grid-cols-4 gap-3 ${p.divider}`}>
+                                    {chapters.map((m) => (
+                                        <a key={m.id} href={`#${m.id}`} className={`p-3 rounded-xl border transition-all ${p.chip} ${p.cardHover}`}>
+                                            <span className={`block text-[11px] font-mono font-bold ${p.accent}`}>{m.video_time}</span>
+                                            <span className={`block text-xs font-bold mt-1 ${p.strong}`}>{m.short_label || m.title}</span>
+                                        </a>
+                                    ))}
+                                </div>
+                            )}
                         </div>
+                    </section>
+                )}
 
-                        <div className="flex flex-col sm:flex-row items-center justify-center gap-4 pt-2">
+                {/* Módulos */}
+                <section aria-labelledby="tour-modulos" className="max-w-6xl mx-auto px-4 sm:px-6 mt-24 space-y-10">
+                    <h2 id="tour-modulos" className={`text-3xl sm:text-4xl font-black tracking-tight text-center ${p.strong}`}>
+                        Conoce los módulos de la plataforma
+                    </h2>
+                    {modules.map((m, i) => (
+                        <ModuleCard key={m.id} module={m} index={i} p={p} onZoom={() => setZoom(m)} />
+                    ))}
+                </section>
+
+                {/* CTA final */}
+                <section aria-labelledby="tour-cta" className="max-w-5xl mx-auto px-4 sm:px-6 mt-24">
+                    <div className={`p-8 sm:p-12 rounded-3xl border text-center space-y-5 ${isLight
+                        ? 'bg-gradient-to-br from-sky-50 to-white border-sky-200 shadow-xl shadow-sky-100'
+                        : 'bg-gradient-to-br from-[#0b1a30] to-[#071120] border-[#19B5FE]/25'}`}>
+                        <h2 id="tour-cta" className={`text-3xl sm:text-4xl font-black tracking-tight ${p.strong}`}>
+                            ¿Quieres verlo aplicado a tu crematorio?
+                        </h2>
+                        <p className={`text-sm sm:text-base leading-relaxed max-w-2xl mx-auto ${p.body}`}>
+                            Coordinemos una demostración en vivo con nuestro equipo para resolver las dudas de tu crematorio y ver
+                            qué plan se ajusta a tu volumen mensual.
+                        </p>
+                        <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
                             <a
-                                href="https://wa.me/56982395940?text=Hola%2C%20estuve%20revisando%20el%20Tour%20de%20la%20App%20de%20Vinzer%20y%20me%20gustaria%20agendar%20una%20reunion%20de%20demostracion"
+                                href={whatsapp('Hola, revisé el tour de Vinzer y quiero coordinar una demostración.')}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 px-8 py-4 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-white font-bold text-sm shadow-xl shadow-emerald-500/25 transition-all hover:scale-102 active:scale-98"
+                                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shadow-lg shadow-emerald-600/20 transition-colors"
                             >
-                                <MessageCircle size={18} />
-                                <span>Coordinar Demo por WhatsApp</span>
+                                <MessageCircle size={17} /> Coordinar por WhatsApp
                             </a>
-
-                            <Link
-                                href="/#demo"
-                                className={`w-full sm:w-auto inline-flex items-center justify-center gap-2 px-8 py-4 rounded-xl border font-bold text-sm transition-all ${
-                                    theme === 'light'
-                                        ? 'bg-slate-100 hover:bg-slate-200 text-slate-800 border-slate-200'
-                                        : 'bg-white/5 hover:bg-white/10 text-white border-white/10'
-                                }`}
-                            >
-                                <span>Completar Formulario de Contacto</span>
-                                <ChevronRight size={16} />
+                            <Link href="/#demo" className={`w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-xl border text-sm font-bold transition-colors ${p.secondaryBtn}`}>
+                                Completar el formulario <ChevronRight size={16} />
                             </Link>
                         </div>
+                        <p className={`text-xs ${p.soft}`}>
+                            ¿Quieres comparar antes? <Link href="/comparar-planes" className={`font-bold underline underline-offset-4 ${p.accent}`}>Ver planes</Link>
+                        </p>
                     </div>
                 </section>
             </main>
 
-            {/* Interactive Image Lightbox Modal */}
+            <VinzerFooter theme={theme} />
+
+            {/* Captura ampliada */}
             <AnimatePresence>
-                {activeLightboxImg && (
+                {zoom && (
                     <motion.div
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label={`Captura ampliada: ${zoom.title}`}
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
                         exit={{ opacity: 0 }}
-                        onClick={() => setActiveLightboxImg(null)}
-                        className="fixed inset-0 z-50 bg-black/90 backdrop-blur-md flex items-center justify-center p-4 sm:p-8 cursor-zoom-out"
+                        onClick={() => setZoom(null)}
+                        className="fixed inset-0 z-[60] bg-black/90 backdrop-blur-sm flex items-center justify-center p-4 sm:p-8 cursor-zoom-out"
                     >
-                        <div
-                            onClick={(e) => e.stopPropagation()}
-                            className="relative max-w-5xl w-full bg-slate-900 rounded-2xl border border-cyan-500/30 overflow-hidden shadow-2xl cursor-default"
-                        >
+                        <div onClick={(e) => e.stopPropagation()} className="relative max-w-5xl w-full bg-slate-900 rounded-2xl border border-white/10 overflow-hidden shadow-2xl cursor-default">
                             <button
-                                onClick={() => setActiveLightboxImg(null)}
-                                className="absolute top-4 right-4 z-20 w-10 h-10 rounded-full bg-black/60 text-white hover:bg-red-500 hover:text-white flex items-center justify-center transition-colors"
-                                aria-label="Cerrar vista ampliada"
+                                onClick={() => setZoom(null)}
+                                className="absolute top-3 right-3 z-20 w-10 h-10 rounded-full bg-black/60 text-white hover:bg-black flex items-center justify-center"
+                                aria-label="Cerrar"
+                                autoFocus
                             >
                                 <X size={20} />
                             </button>
-
                             <div className="relative aspect-[16/10] w-full bg-black">
-                                <img
-                                    src={activeLightboxImg.url}
-                                    alt={activeLightboxImg.title}
-                                    className="w-full h-full object-contain"
-                                />
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img src={zoom.image_url} alt={zoom.image_alt || zoom.title} className="w-full h-full object-contain" />
                             </div>
-
-                            <div className="p-4 sm:p-6 bg-slate-950 border-t border-white/10 space-y-1 text-left">
-                                <h4 className="text-base font-bold text-white">
-                                    {activeLightboxImg.title}
-                                </h4>
-                                <p className="text-xs text-slate-400 leading-relaxed">
-                                    {activeLightboxImg.caption}
-                                </p>
+                            <div className="p-4 sm:p-5 bg-slate-950 border-t border-white/10 text-left">
+                                <p className="text-base font-bold text-white">{zoom.title}</p>
+                                {zoom.image_caption && <p className="mt-1 text-xs text-slate-300 leading-relaxed">{zoom.image_caption}</p>}
                             </div>
                         </div>
                     </motion.div>
                 )}
             </AnimatePresence>
-
-            {/* Simple Footer */}
-            <footer className={`py-8 border-t text-center text-xs transition-colors ${
-                theme === 'light' ? 'bg-white border-slate-200 text-slate-500' : 'bg-[#030712] border-white/5 text-slate-500'
-            }`}>
-                <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-4">
-                    <div className="flex items-center gap-2">
-                        <VinzerLogo size="sm" />
-                        <span className="text-[11px]">&copy; {new Date().getFullYear()} Vinzer. Todos los derechos reservados.</span>
-                    </div>
-                    <div className="flex items-center gap-4 text-xs font-semibold">
-                        <Link href="/" className="hover:text-cyan-400 transition-colors">Inicio</Link>
-                        <Link href="/#precios" className="hover:text-cyan-400 transition-colors">Precios</Link>
-                        <Link href="/#faqs" className="hover:text-cyan-400 transition-colors">Preguntas Frecuentes</Link>
-                    </div>
-                </div>
-            </footer>
         </div>
+    );
+}
+
+function ModuleCard({ module: m, index, p, onZoom }: { module: TourModule; index: number; p: Palette; onZoom: () => void }) {
+    const imageFirst = index % 2 === 1;
+    return (
+        <article id={m.id} className={`scroll-mt-28 p-6 sm:p-10 rounded-3xl border ${p.card}`}>
+            <div className="grid lg:grid-cols-2 gap-8 lg:gap-12 items-center">
+                <div className={`space-y-4 ${imageFirst ? 'lg:order-2' : ''}`}>
+                    <div className="flex items-center gap-3">
+                        <span className={`w-9 h-9 rounded-xl flex items-center justify-center text-sm font-black ${p.stepNum}`}>{index + 1}</span>
+                        {m.badge && <span className={`text-[11px] font-bold uppercase tracking-widest ${p.accent}`}>{m.badge}</span>}
+                    </div>
+                    <h3 className={`text-2xl sm:text-3xl font-black tracking-tight leading-tight ${p.strong}`}>{m.title}</h3>
+                    {m.subtitle && <p className={`text-base font-semibold ${p.body}`}>{m.subtitle}</p>}
+                    <p className={`text-sm leading-relaxed ${p.body}`}>{m.description}</p>
+                    {m.highlights.length > 0 && (
+                        <ul className="space-y-2 pt-1">
+                            {m.highlights.map((h) => (
+                                <li key={h} className={`flex items-start gap-2.5 text-sm ${p.strong}`}>
+                                    <CheckCircle2 size={17} className={`shrink-0 mt-0.5 ${p.check}`} />
+                                    <span>{h}</span>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                    {m.tags.length > 0 && (
+                        <div className="flex flex-wrap gap-2 pt-2">
+                            {m.tags.map((t) => (
+                                <span key={t} className={`text-[11px] font-semibold px-2.5 py-1 rounded-lg border ${p.chip}`}>{t}</span>
+                            ))}
+                        </div>
+                    )}
+                </div>
+
+                <figure className={`space-y-3 ${imageFirst ? 'lg:order-1' : ''}`}>
+                    {m.image_url ? (
+                        <button
+                            type="button"
+                            onClick={onZoom}
+                            aria-label={`Ampliar captura: ${m.title}`}
+                            className={`group relative block aspect-[16/10] w-full rounded-2xl overflow-hidden border cursor-zoom-in ${p.frame}`}
+                        >
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img src={m.image_url} alt={m.image_alt || m.title} loading="lazy" className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.03]" />
+                            <span className="absolute bottom-3 right-3 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-black/70 text-white text-[11px] font-semibold opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity">
+                                <Maximize2 size={13} /> Ampliar
+                            </span>
+                        </button>
+                    ) : (
+                        <div className={`aspect-[16/10] w-full rounded-2xl border border-dashed flex flex-col items-center justify-center gap-2 text-xs font-semibold ${p.frame} ${p.soft}`}>
+                            <ImageIcon size={22} /> Captura próximamente
+                        </div>
+                    )}
+                    {m.image_caption && <figcaption className={`text-xs leading-relaxed px-1 ${p.soft}`}>{m.image_caption}</figcaption>}
+                </figure>
+            </div>
+        </article>
     );
 }

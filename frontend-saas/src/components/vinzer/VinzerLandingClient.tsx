@@ -12,7 +12,7 @@ import {
     X,
     Menu,
     Search,
-    CreditCard,
+    ClipboardCheck,
     Sun,
     Moon,
     BarChart3,
@@ -31,8 +31,8 @@ import { VinzerTracking } from './VinzerTracking';
 import { VinzerDemoForm } from './VinzerDemoForm';
 import { VinzerWhatsAppFloat } from './VinzerWhatsAppFloat';
 import VinzerCarousel from './VinzerCarousel';
-import { VinzerMemorialCard } from './VinzerMemorialCard';
-import { VinzerMemorialBanner } from './VinzerMemorialBanner';
+import { VinzerOrderCard } from './VinzerOrderCard';
+import { VINZER_WHATSAPP } from '@/lib/vinzer/planCta';
 import { VinzerNavbar } from './VinzerNavbar';
 import { VinzerFooter } from './VinzerFooter';
 import { VinzerPurpose } from './VinzerPurpose';
@@ -218,13 +218,13 @@ export default function VinzerLandingClient({ initialConfig = null, initialPlans
                         </div>
 
                         {/* Título Principal H1 (SEO) */}
-                        <h1 className="text-5xl sm:text-6xl md:text-7xl lg:text-[83px] font-black tracking-tight leading-[1.04] text-white">
-                            Software para <span className="text-[#19b5fe] drop-shadow-[0_0_35px_rgba(25,181,254,0.45)]">crematorios</span> de mascotas
+                        <h1 className="text-5xl sm:text-6xl md:text-7xl lg:text-[76px] font-black tracking-tight leading-[1.04] text-white xl:w-[740px] xl:max-w-none">
+                            Software de gestión para <span className="text-[#19b5fe] drop-shadow-[0_0_35px_rgba(25,181,254,0.45)]">crematorios</span> de mascotas
                         </h1>
 
                         {/* Subtítulo descriptivo */}
                         <p className="text-base sm:text-lg md:text-xl max-w-2xl mx-auto lg:mx-0 font-normal leading-relaxed text-slate-200">
-                            Trazabilidad con código único, registro fotográfico por etapas, emisión de certificados y seguimiento transparente en tiempo real para las familias.
+                            Recibe solicitudes, organiza cada orden por etapas con fotos y notas, emite certificados en PDF y mantén informada a cada familia con un enlace privado de seguimiento.
                         </p>
 
                         {/* Botones de acción */}
@@ -235,34 +235,35 @@ export default function VinzerLandingClient({ initialConfig = null, initialPlans
                                 className="group w-full sm:w-auto text-center px-8 py-4 rounded-xl font-bold uppercase tracking-wider text-xs hover:scale-[1.02] active:scale-[0.98] transition-all duration-200 flex items-center justify-center gap-3 bg-[#0284C7] hover:bg-[#0369A1] text-white shadow-lg shadow-sky-600/30"
                                 id="hero-primary-cta"
                             >
-                                <span className="font-extrabold">Solicitar demostración</span>
+                                <span className="font-extrabold">Solicitar una demostración</span>
                                 <ArrowRight size={16} className="shrink-0 transition-transform duration-200 group-hover:translate-x-1" />
                             </a>
 
-                            <a
-                                href="#planes"
-                                onClick={(e) => handleNavLinkClick(e, '#planes')}
+                            <Link
+                                href="/diagnostico"
                                 className="group w-full sm:w-auto text-center border border-white/20 bg-white/10 backdrop-blur-md text-white hover:bg-white/20 px-8 py-4 rounded-xl font-bold uppercase tracking-wider text-xs hover:scale-[1.02] active:scale-[0.98] transition-all duration-200 flex items-center justify-center gap-3 shadow-xs"
                                 id="hero-secondary-cta"
                             >
-                                <CreditCard size={16} className="shrink-0" />
-                                <span className="font-extrabold">Ver planes y precios</span>
-                            </a>
+                                <ClipboardCheck size={16} className="shrink-0" />
+                                <span className="font-extrabold">Diagnostica tu crematorio</span>
+                            </Link>
                         </div>
+
+                        <p className="text-sm text-slate-300">
+                            <Link href="/tour" className="font-semibold text-white underline decoration-[#19B5FE]/60 underline-offset-4 hover:decoration-[#19B5FE]">
+                                Conocer el tour de la plataforma
+                            </Link>
+                        </p>
 
                         {/* Fila de Micro-Confianza / Risk Reversal B2B */}
                         <div className="flex flex-wrap items-center justify-center lg:justify-start gap-x-6 gap-y-2.5 pt-2 text-xs text-slate-300">
                             <span className="inline-flex items-center gap-1.5 font-semibold">
                                 <CheckCircle2 size={15} className="shrink-0 text-cyan-400" />
-                                Implementación guiada en 48 hrs
+                                Empieza gratis, sin tarjeta
                             </span>
                             <span className="inline-flex items-center gap-1.5 font-semibold">
                                 <CheckCircle2 size={15} className="shrink-0 text-cyan-400" />
-                                Sin tarjeta ni contratos forzosos
-                            </span>
-                            <span className="inline-flex items-center gap-1.5 font-semibold">
-                                <CheckCircle2 size={15} className="shrink-0 text-cyan-400" />
-                                Datos 100% seguros y respaldados
+                                Datos aislados por crematorio y con respaldo automático
                             </span>
                         </div>
                     </div>
@@ -292,7 +293,7 @@ export default function VinzerLandingClient({ initialConfig = null, initialPlans
 
             <VinzerFaqs theme={theme} />
 
-            {/* CTA Final: captura del lead en 2 columnas con tarjeta interactiva Portal del Recuerdo */}
+            {/* CTA Final: captura del lead en 2 columnas con la tarjeta de seguimiento de una orden */}
             <section id="demo" className="py-24 px-4 sm:px-6 relative overflow-hidden z-10 max-w-7xl mx-auto">
                 <div className={`relative border rounded-[3rem] p-6 sm:p-10 lg:p-12 xl:p-14 overflow-hidden transition-all duration-500 ${theme === 'light'
                     ? 'bg-white border-slate-200 shadow-2xl shadow-slate-200/60'
@@ -320,12 +321,12 @@ export default function VinzerLandingClient({ initialConfig = null, initialPlans
                                 <h2 className={`text-3xl sm:text-4xl lg:text-5xl font-black leading-tight tracking-tight ${
                                     theme === 'light' ? 'text-slate-900' : 'text-[#FFFFFF]'
                                 }`}>
-                                    Lleva la trazabilidad de tu crematorio al <span className="text-[#19b5fe] drop-shadow-[0_0_35px_rgba(25,181,254,0.45)]">estándar que tus clientes esperan.</span>
+                                    ¿Quieres conocer Vinzer <span className="text-[#19b5fe] drop-shadow-[0_0_35px_rgba(25,181,254,0.45)]">en funcionamiento?</span>
                                 </h2>
                                 <p className={`text-base sm:text-lg font-normal leading-relaxed ${
                                     theme === 'light' ? 'text-slate-600' : 'text-[#C0C0C0]'
                                 }`}>
-                                    Déjanos tres datos y coordinamos una demostración guiada de la plataforma. Conoce en vivo la experiencia que tendrán las familias y tu equipo.
+                                    Déjanos tus datos y coordinamos una demostración de la plataforma, para que veas cómo Vinzer puede apoyar la gestión diaria de tu crematorio y lo que verán las familias.
                                 </p>
                             </div>
 
@@ -344,7 +345,7 @@ export default function VinzerLandingClient({ initialConfig = null, initialPlans
                                     ¿Prefieres escribirnos directamente ahora?
                                 </p>
                                 <a
-                                    href="https://wa.me/56982395940?text=Hola%2C%20quiero%20coordinar%20una%20demo%20de%20Vinzer"
+                                    href={`${VINZER_WHATSAPP}${encodeURIComponent('Hola, quiero coordinar una demo de Vinzer')}`}
                                     target="_blank"
                                     rel="noopener noreferrer"
                                     className={`inline-flex items-center justify-center gap-2.5 px-5 py-2.5 rounded-full font-bold text-xs transition-all ${
@@ -362,16 +363,13 @@ export default function VinzerLandingClient({ initialConfig = null, initialPlans
                             </div>
                         </div>
 
-                        {/* Columna Derecha: Tarjeta Portal del Recuerdo interactiva */}
+                        {/* Columna Derecha: cómo ve la familia el avance de una orden */}
                         <div className="lg:col-span-5 flex justify-center items-center">
-                            <VinzerMemorialCard />
+                            <VinzerOrderCard />
                         </div>
                     </div>
                 </div>
             </section>
-
-            {/* Banner Memorial Celestial previo al Footer */}
-            <VinzerMemorialBanner theme={theme} />
 
             {/* Footer Semántico */}
             <VinzerFooter theme={theme} />

@@ -22,13 +22,16 @@ import {
     Clock,
     Phone as PhoneIcon,
     Sparkles,
+    Heart,
     Download,
     Stethoscope,
     Play,
     Gift,
+    Mail,
 } from 'lucide-react';
 import Image from 'next/image';
 import AngelWhatsappCard from '@/components/public/AngelWhatsappCard';
+import ContractSummaryCard from '@/components/public/ContractSummaryCard';
 import Link from 'next/link';
 import html2canvas from 'html2canvas';
 
@@ -47,6 +50,7 @@ import SummaryStep from '@/components/public/SummaryStep';
 import CondolenceModal from '@/components/public/CondolenceModal';
 import FormVideoPlayer from '@/components/public/FormVideoPlayer';
 import SkyBackground from '@/components/public/SkyBackground';
+import FormBackground from '@/components/public/FormBackground';
 import FarewellPreview from '@/app/(tenant)/tenant/dashboard/documentos/disenos/components/FarewellPreview';
 import { formatPartialDate } from '@/lib/petDates';
 import { formatAge } from '@/lib/petAge';
@@ -173,6 +177,14 @@ export default function TenantFormPage() {
         customFormPreset,
         trackFormEvent,
     } = useTenantForm(slug, token, partnerSlug, widgetKey);
+
+    // Foto principal para la tarjeta de la pantalla final: UNA url por foto (antes se creaba
+    // una nueva en cada repintado y la imagen se recargaba / podía quedar en blanco).
+    const primaryImageBlobUrl = React.useMemo(
+        () => (images && images.length > 0 && typeof window !== 'undefined' ? URL.createObjectURL(images[0]) : null),
+        [images],
+    );
+    React.useEffect(() => () => { if (primaryImageBlobUrl) URL.revokeObjectURL(primaryImageBlobUrl); }, [primaryImageBlobUrl]);
     // Servicio fijado por el formulario específico (ej: Eutanasia), visible desde el encabezado.
     const fixedService = customFormPreset?.associated_service_id
         ? services.find(s => s.id === customFormPreset.associated_service_id)
@@ -317,10 +329,6 @@ export default function TenantFormPage() {
         const endVideo = wm?.show_video_button && wm.video && wm.video_position === 'end' ? wm.video : null;
         const tenantWaUrl = tenantWa.length >= 8 ? `https://wa.me/${tenantWa}?text=${encodeURIComponent(tenantWaText)}` : '';
 
-        const primaryImageBlobUrl = images && images.length > 0 && typeof window !== 'undefined'
-            ? URL.createObjectURL(images[0])
-            : null;
-
         const baseFarewellConfig = farewellTemplate?.config || {
             format: '1:1',
             theme: 'warm',
@@ -353,7 +361,7 @@ export default function TenantFormPage() {
 
         return (
             <div ref={embedRootRef} className={`${isEmbed ? 'py-4' : 'min-h-screen'} flex items-center justify-center p-4 relative`}>
-                {!isEmbed && <SkyBackground />}
+                {!isEmbed && <FormBackground background={tenant?.form_background} />}
                 <motion.div
                     initial={{ opacity: 0, scale: 0.9 }}
                     animate={{ opacity: 1, scale: 1 }}
@@ -378,14 +386,11 @@ export default function TenantFormPage() {
                     {angelWhatsapp && (
                         <AngelWhatsappCard
                             angel={angelWhatsapp}
+                            slug={slug}
                             petName={petData.name}
                             tenantName={tenant.name}
-                            items={[
-                                ...chosen.filter((s) => s.category === 'plan').map((s) => s.name),
-                                ...chosen.filter((s) => s.category !== 'plan').map((s) => s.name),
-                                ...(tierName ? [`Tamaño: ${tierName}`] : []),
-                            ]}
-                            total={estimatedTotal}
+                            items={[]}
+                            total={0}
                             trackUrl={submissionCode ? trackUrl : null}
                             onOpen={() => trackFormEvent('whatsapp_click')}
                         />
@@ -517,6 +522,20 @@ export default function TenantFormPage() {
 
                     {/* Lo práctico (código, próximos pasos, plazo) y lo opcional, más abajo */}
                     <div className="lg:max-w-2xl lg:mx-auto lg:mt-8">
+                    {/* Resumen de lo contratado: bajo la tarjeta conmemorativa, sobre la tiendita */}
+                    <ContractSummaryCard
+                        petName={petData.name}
+                        services={services}
+                        selectedServices={selectedServices}
+                        weightTiers={tenant.weight_tiers || []}
+                        weightTierId={petData.weightTierId}
+                        weightKg={petData.weightKg}
+                        weightRange={petData.weightRange}
+                        ownerData={ownerData}
+                        formConfig={formConfig}
+                        transport={tenant.transport}
+                    />
+
                     {/* 3. Tu código de solicitud */}
                     {submissionCode && (
                         <motion.div
@@ -552,6 +571,7 @@ export default function TenantFormPage() {
                                 { icon: CheckCircle2, text: 'Formulario recibido', color: 'text-emerald-500', done: true },
                                 { icon: Clock, text: `${tenant.name} revisará tu solicitud (≤24h)`, color: 'text-amber-500', done: false },
                                 { icon: PhoneIcon, text: `Te contactaremos por ${ownerData.contactPreference === 'whatsapp' ? 'WhatsApp' : ownerData.contactPreference === 'phone' ? 'llamada telefónica' : 'WhatsApp o llamada'}`, color: 'text-sky-500', done: false },
+                                ...(ownerData.email?.trim() ? [{ icon: Mail, text: `Te enviaremos por correo (${ownerData.email.trim()}) cada etapa del servicio de ${petData.name || 'tu compañero'}, con su enlace de seguimiento`, color: 'text-sky-500', done: false }] : []),
                                 { icon: Sparkles, text: angelWhatsapp ? `${angelWhatsapp.assistant_name} te avisará por WhatsApp cada paso de ${petData.name || 'tu compañero'}` : `Podrás seguir cada paso de ${petData.name || 'tu compañero'} en vivo`, color: 'text-indigo-500', done: false },
                             ].map((step, i) => (
                                 <div key={i} className="flex items-start gap-3">
@@ -669,10 +689,14 @@ export default function TenantFormPage() {
         );
     }
 
+    // Con fondo personalizado, lo que queda directo sobre la imagen va en un panel translúcido
+    // (`.form-glass` en globals.css): con fondo, también el pie va en el panel de vidrio.
+    const hasBg = !isEmbed && !!tenant?.form_background;
+
     // --- Main Form Render ---
     return (
         <div ref={embedRootRef} className={`${isEmbed ? 'py-4 sm:py-6' : 'min-h-screen py-10 sm:py-16'} px-4 sm:px-6 lg:px-8 relative`}>
-            {!isEmbed && <SkyBackground />}
+            {!isEmbed && <FormBackground background={tenant?.form_background} />}
 
             {/* Floating Theme Toggle (oculto en embed: lo fija el sitio con ?theme=) */}
             {!isEmbed && (
@@ -710,15 +734,16 @@ export default function TenantFormPage() {
                     />
                 )}
 
-                {/* Header / Branding (en embed lo aporta el sitio del tenant) */}
+                {/* Header / Branding (en embed lo aporta el sitio del tenant): panel de vidrio con el
+                    logo montado sobre su borde superior; versión clara y oscura (`.form-glass`). */}
                 {!isEmbed && (
                 <motion.div
                     initial={{ opacity: 0, y: 20 }}
                     animate={{ opacity: 1, y: 0 }}
-                    className="text-center mb-12"
+                    className="form-glass relative text-center mt-12 sm:mt-14 mb-6 sm:mb-8 px-5 sm:px-10 pt-[3.75rem] sm:pt-[4.5rem] pb-6 sm:pb-7"
                 >
-                    {tenant.logo_url ? (
-                        <div className="relative w-24 h-24 mx-auto mb-6 rounded-full overflow-hidden shadow-2xl transform hover:scale-105 transition-transform duration-500 bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800">
+                    <div className="absolute left-1/2 -translate-x-1/2 -top-11 sm:-top-14 w-[88px] h-[88px] sm:w-28 sm:h-28 rounded-full overflow-hidden bg-white dark:bg-slate-900 border-4 border-white/90 dark:border-slate-700/80 shadow-xl shadow-slate-900/15 dark:shadow-black/40 hover:scale-105 transition-transform duration-500">
+                        {tenant.logo_url ? (
                             <Image
                                 src={tenant.logo_url && tenant.logo_url.startsWith('/')
                                     ? `${API_BASE_URL}${tenant.logo_url}`
@@ -728,23 +753,23 @@ export default function TenantFormPage() {
                                 className="object-cover"
                                 unoptimized
                             />
-                        </div>
-                    ) : (
-                        <div className="w-24 h-24 mx-auto mb-6 bg-sky-100 dark:bg-slate-800 text-sky-600 dark:text-sky-400 rounded-full flex items-center justify-center text-4xl font-black italic shadow-2xl border-4 border-white dark:border-slate-900">
-                            {tenant.name.charAt(0)}
-                        </div>
-                    )}
+                        ) : (
+                            <div className="w-full h-full bg-sky-100 dark:bg-slate-800 text-sky-600 dark:text-sky-400 flex items-center justify-center text-4xl font-black italic">
+                                {tenant.name.charAt(0)}
+                            </div>
+                        )}
+                    </div>
 
-                    <h1 className="text-3xl font-extrabold text-slate-800 dark:text-slate-100 uppercase tracking-tight">
+                    <h1 className="text-2xl sm:text-3xl font-extrabold text-[#1b2a55] dark:text-white uppercase tracking-tight leading-tight break-words">
                         {tenant.name}
                     </h1>
                     {customFormPreset && (
-                        <div className="mt-3 text-center max-w-md mx-auto">
-                            <span className="inline-block px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-sky-100 text-sky-800 dark:bg-sky-950/60 dark:text-sky-300 border border-sky-200 dark:border-sky-800/40">
+                        <div className="mt-2.5 text-center max-w-md mx-auto">
+                            <span className="inline-block px-3 py-1 rounded-full text-[11px] sm:text-xs font-bold uppercase tracking-wider bg-sky-100/90 text-sky-800 dark:bg-sky-950/70 dark:text-sky-300 border border-sky-200 dark:border-sky-800/50">
                                 {customFormPreset.name}
                             </span>
                             {fixedService && (
-                                <p className="mt-2 text-sm text-slate-700 dark:text-slate-300">
+                                <p className="mt-2 text-sm text-slate-700 dark:text-slate-200">
                                     Incluye: <span className="font-bold">{fixedService.name}</span>
                                     {formConfig.show_service_prices && fixedService.price != null && fixedService.price > 0 && (
                                         <span className="font-bold text-emerald-700 dark:text-emerald-400"> · {formatCLP(fixedService.price)}</span>
@@ -752,19 +777,26 @@ export default function TenantFormPage() {
                                 </p>
                             )}
                             {customFormPreset.description && (
-                                <p className="text-xs text-slate-600 dark:text-slate-400 mt-1.5 font-medium leading-relaxed">
+                                <p className="text-sm sm:text-[15px] text-slate-700 dark:text-slate-200 mt-2.5 font-medium leading-relaxed">
                                     {customFormPreset.description}
                                 </p>
                             )}
                         </div>
                     )}
+
+                    {/* Separador — ♥ — */}
+                    <div aria-hidden className="flex items-center justify-center gap-2 mt-4">
+                        <span className="h-px w-10 sm:w-14 bg-gradient-to-r from-transparent to-sky-400/80" />
+                        <Heart size={12} className="text-sky-500 fill-sky-500 dark:text-sky-400 dark:fill-sky-400" />
+                        <span className="h-px w-10 sm:w-14 bg-gradient-to-l from-transparent to-sky-400/80" />
+                    </div>
+
                     {hasPlanQuery && activeSelectedPlan && (
-                        <div className="mt-3.5 inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-xs font-semibold bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200 border border-amber-200/80 dark:border-amber-800/50 shadow-sm">
+                        <div className="mt-4 inline-flex max-w-full items-center gap-2 px-4 py-1.5 rounded-full text-xs font-semibold bg-amber-50/95 dark:bg-amber-950/50 text-amber-900 dark:text-amber-200 border border-amber-200/80 dark:border-amber-800/50 shadow-sm">
                             <Sparkles size={14} className="text-amber-500 shrink-0" />
-                            <span>Plan seleccionado: <strong className="font-bold">{activeSelectedPlan.name}</strong></span>
+                            <span className="truncate">Plan seleccionado: <strong className="font-bold">{activeSelectedPlan.name}</strong></span>
                         </div>
                     )}
-                    <div className="h-1 w-12 bg-sky-400 mx-auto mt-4 rounded-full" />
                 </motion.div>
                 )}
 
@@ -778,8 +810,9 @@ export default function TenantFormPage() {
                     </div>
                 )}
 
-                {/* Progress Steps */}
-                <div className="mb-4">
+                {/* Progress Steps (+ frase); con fondo, en un panel para el contraste */}
+                <div className={isEmbed ? 'mb-8' : 'form-glass px-3 sm:px-6 pt-5 pb-4 mb-8 sm:mb-10'}>
+                <div className="mb-1">
                     <StepIndicator 
                         currentStep={currentStep} 
                         steps={activeSteps.map((s: any) => s.name)} 
@@ -794,7 +827,7 @@ export default function TenantFormPage() {
                     key={`phrase-${currentStep}`}
                     initial={{ opacity: 0, y: 6 }}
                     animate={{ opacity: 1, y: 0 }}
-                    className="text-center mb-10 space-y-1.5"
+                    className="text-center space-y-1.5 px-2"
                 >
                     <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
                         Paso {currentStep} de {totalSteps} · {currentStepDef?.name}
@@ -803,6 +836,7 @@ export default function TenantFormPage() {
                         {currentStepDef?.phrase}
                     </p>
                 </motion.div>
+                </div>
 
                 {/* Form Container */}
                 <motion.div
@@ -945,7 +979,7 @@ export default function TenantFormPage() {
                         Conexión segura · Vinzer
                     </p>
                 ) : (
-                <div className="mt-16 text-center space-y-4 max-w-md mx-auto px-4 pb-8 border-t border-slate-200/20 dark:border-slate-800/40 pt-8">
+                <div className={`mt-16 text-center space-y-4 max-w-md mx-auto ${hasBg ? 'form-glass px-6 py-6' : 'px-4 pb-8 border-t border-slate-200/20 dark:border-slate-800/40 pt-8'}`}>
                     {/* Marca Vinzer: solo en planes sin marca blanca (por defecto FREE). */}
                     {tenant?.show_vinzer_brand !== false && (
                         <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium leading-relaxed">

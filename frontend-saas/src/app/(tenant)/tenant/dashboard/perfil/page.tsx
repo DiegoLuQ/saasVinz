@@ -17,14 +17,11 @@ import {
     Upload,
     Phone,
     Globe,
-    MessageCircle,
-    Store,
     MapPin,
     Share2,
     ChevronRight,
 } from 'lucide-react';
 import { apiRequest, getImageUrl } from '@/lib/tenant/api';
-import { DEFAULT_CATALOG_INTRO } from '@/lib/catalogDefaults';
 import { getMainRootUrl } from '@/lib/publicUrls';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useSessionBootstrap } from '@/hooks/useSessionBootstrap';
@@ -63,7 +60,7 @@ const slugify = (text: string) => {
 };
 
 // Secciones del perfil. Las de empresa comparten un mismo formulario/guardado.
-type SectionKey = 'cuenta' | 'empresa' | 'contacto' | 'redes' | 'catalogo' | 'seguridad';
+type SectionKey = 'cuenta' | 'empresa' | 'contacto' | 'redes' | 'seguridad';
 
 interface SectionDef {
     key: SectionKey;
@@ -78,11 +75,10 @@ const SECTIONS: SectionDef[] = [
     { key: 'empresa', label: 'Empresa', hint: 'Logo, nombre y datos legales', icon: Building2, adminOnly: true },
     { key: 'contacto', label: 'Contacto', hint: 'Teléfono, correo y dirección', icon: MapPin, adminOnly: true },
     { key: 'redes', label: 'Redes y reseñas', hint: 'Instagram, Facebook, Google', icon: Share2, adminOnly: true },
-    { key: 'catalogo', label: 'Catálogo online', hint: 'Lo que ven las familias', icon: Store, adminOnly: true },
     { key: 'seguridad', label: 'Seguridad', hint: 'Contraseña de acceso', icon: Shield },
 ];
 
-const TENANT_SECTIONS: SectionKey[] = ['empresa', 'contacto', 'redes', 'catalogo'];
+const TENANT_SECTIONS: SectionKey[] = ['empresa', 'contacto', 'redes'];
 
 // Estilos compartidos de formulario
 const labelCls = 'text-[10px] font-bold uppercase tracking-wider text-muted-foreground';
@@ -139,7 +135,7 @@ export default function ProfilePage() {
     const [success, setSuccess] = useState('');
     const [error, setError] = useState('');
 
-    // Sección activa (se recuerda en el hash: /dashboard/perfil#catalogo)
+    // Sección activa (se recuerda en el hash: /dashboard/perfil#redes)
     const [active, setActive] = useState<SectionKey>('cuenta');
 
     // Estado del Tenant
@@ -198,6 +194,8 @@ export default function ProfilePage() {
     useEffect(() => {
         try {
             const hash = window.location.hash.replace('#', '') as SectionKey;
+            // «Catálogo online» se movió a Configuración: los enlaces viejos siguen funcionando
+            if ((hash as string) === 'catalogo') { window.location.replace('/dashboard/configuracion?tab=catalogo'); return; }
             if (SECTIONS.some(s => s.key === hash)) setActive(hash);
         } catch { /* sin hash */ }
     }, []);
@@ -384,7 +382,7 @@ export default function ProfilePage() {
             <p className="text-[11px] text-muted-foreground">
                 {tenantDirty
                     ? 'Tienes cambios sin guardar. Se guardan juntos los datos de todas las secciones de empresa.'
-                    : 'Los cambios de Empresa, Contacto, Redes y Catálogo se guardan juntos.'}
+                    : 'Los cambios de Empresa, Contacto y Redes se guardan juntos.'}
             </p>
             <button
                 type="submit"
@@ -402,7 +400,7 @@ export default function ProfilePage() {
             <div>
                 <h1 className="text-3xl font-bold tracking-tight">Mi Perfil</h1>
                 <p className="text-muted-foreground mt-1">
-                    {isAdmin ? 'Tu cuenta, los datos de tu empresa y lo que ven las familias.' : 'Gestiona tu información personal y la seguridad de tu cuenta.'}
+                    {isAdmin ? 'Tu cuenta y los datos de tu empresa.' : 'Gestiona tu información personal y la seguridad de tu cuenta.'}
                 </p>
             </div>
 
@@ -567,10 +565,10 @@ export default function ProfilePage() {
                                                 />
                                             </Field>
                                         </div>
-                                        <Field label="Nombre corto" htmlFor="t-short" counter={`${(tenant?.short_name || '').length}/10`}>
+                                        <Field label="Nombre corto" htmlFor="t-short" counter={`${(tenant?.short_name || '').length}/18`}>
                                             <input
                                                 id="t-short"
-                                                maxLength={10}
+                                                maxLength={18}
                                                 value={tenant?.short_name || ''}
                                                 onChange={(e) => {
                                                     const val = e.target.value;
@@ -754,80 +752,6 @@ export default function ProfilePage() {
                                 </SectionCard>
                             )}
 
-                            {active === 'catalogo' && (
-                                <SectionCard icon={Store} title="Catálogo online" description="Lo que ven las familias en el catálogo de planes que compartes" footer={tenantFooter}>
-                                    <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-                                        <div className="space-y-5">
-                                            <Field
-                                                label={<><MessageCircle size={12} /> WhatsApp de consultas</>}
-                                                htmlFor="catalog-whatsapp"
-                                                hint="Solo números, con código de país (56). Si lo dejas vacío se usa el teléfono de la empresa."
-                                            >
-                                                <input
-                                                    id="catalog-whatsapp"
-                                                    type="text"
-                                                    inputMode="numeric"
-                                                    autoComplete="tel"
-                                                    maxLength={15}
-                                                    value={(tenant?.social_media?.whatsapp || '').replace(/\D/g, '')}
-                                                    onChange={(e) => updateSocial({ whatsapp: e.target.value.replace(/\D/g, '') })}
-                                                    className={`${inputCls} font-medium tracking-wide tabular-nums`}
-                                                    placeholder="56912345678"
-                                                />
-                                            </Field>
-
-                                            <Field label="Lema" htmlFor="catalog-tagline" counter={`${(tenant?.catalog_tagline || '').length}/120`}>
-                                                <input
-                                                    id="catalog-tagline"
-                                                    maxLength={120}
-                                                    value={tenant?.catalog_tagline || ''}
-                                                    onChange={(e) => updateTenant({ catalog_tagline: e.target.value })}
-                                                    className={`${inputCls} italic`}
-                                                    placeholder="Ej: Honramos su amor, cuidamos su recuerdo"
-                                                />
-                                            </Field>
-
-                                            <Field
-                                                label="Introducción"
-                                                htmlFor="catalog-intro"
-                                                counter={`${(tenant?.catalog_intro || '').length}/600`}
-                                                hint="Si la dejas vacía se muestra el texto de ejemplo."
-                                            >
-                                                <textarea
-                                                    id="catalog-intro"
-                                                    maxLength={600}
-                                                    rows={5}
-                                                    value={tenant?.catalog_intro || ''}
-                                                    onChange={(e) => updateTenant({ catalog_intro: e.target.value })}
-                                                    className={`${inputCls} leading-relaxed resize-none`}
-                                                    placeholder={DEFAULT_CATALOG_INTRO}
-                                                />
-                                            </Field>
-                                        </div>
-
-                                        {/* Vista previa del encabezado del catálogo (misma paleta que el catálogo público) */}
-                                        <div className="rounded-2xl bg-[#fbf9f6] px-6 py-8 text-center self-start">
-                                            <p className="text-[9px] font-semibold uppercase tracking-[0.2em] text-[#8a6428]">Vista previa</p>
-                                            {logoPreview && (
-                                                // eslint-disable-next-line @next/next/no-img-element
-                                                <img
-                                                    src={getImageUrl(logoPreview)}
-                                                    alt=""
-                                                    className="mx-auto mt-4 w-16 h-16 rounded-full object-contain bg-white border border-[#ebe3d6] p-2"
-                                                />
-                                            )}
-                                            <p className="mt-3 font-serif text-2xl font-semibold text-[#2b2724]">{tenant?.name || 'Tu crematorio'}</p>
-                                            {tenant?.catalog_tagline && (
-                                                <p className="mt-1 font-serif italic text-[15px] text-[#8a6428]">{tenant.catalog_tagline}</p>
-                                            )}
-                                            <div className="mx-auto my-4 h-px w-10 bg-[#a67c37]/50" />
-                                            <p className="text-[12px] leading-relaxed text-[#6f665e] whitespace-pre-line">
-                                                {tenant?.catalog_intro || DEFAULT_CATALOG_INTRO}
-                                            </p>
-                                        </div>
-                                    </div>
-                                </SectionCard>
-                            )}
                         </form>
                     )}
 

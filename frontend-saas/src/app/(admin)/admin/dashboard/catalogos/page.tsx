@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { apiRequest } from '@/lib/admin/api';
 import { downloadGlobalCatalogPdf } from '@/components/admin/catalog/buildCatalogReportPdf';
+import WhatsappMoonSummary from '@/components/admin/catalog/WhatsappMoonSummary';
 
 // --- GET /api/internal/creator/catalog-funnel (backend services/catalog_funnel.py) ---
 interface Funnel {
@@ -441,6 +442,9 @@ export default function CatalogFunnelPage() {
                                 )}
                             </div>
                     </div>
+
+                    {/* WhatsApp con Moon: cuántas familias activan los avisos, por crematorio */}
+                    {!tenantId && <WhatsappMoonSummary dateFrom={dateFrom} dateTo={dateTo} />}
 
                     {/* Tabla rediseñada por crematorio con agrupaciones visuales */}
                     <div className="bg-[#0b1120] border border-white/10 rounded-2xl overflow-hidden shadow-xl">

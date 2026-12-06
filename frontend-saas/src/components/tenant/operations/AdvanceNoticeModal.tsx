@@ -23,7 +23,7 @@ export interface WhatsappApiInfo {
     editable?: boolean;
     phone?: string | null;
     can_send?: boolean;
-    reason?: 'no_phone' | 'opted_out' | 'not_activated' | 'test_not_allowed' | null;
+    reason?: 'no_phone' | 'opted_out' | 'not_activated' | 'test_not_allowed' | 'gateway_down' | null;
     opted_out_scope?: 'order' | 'ambiguous' | null;
     quiet_hours?: boolean;
     quiet_window?: string;
@@ -40,6 +40,7 @@ export const WA_API_REASON: Record<string, string> = {
     opted_out: 'La familia pidió no recibir avisos por WhatsApp (respondió BAJA).',
     test_not_allowed: 'Ambiente de pruebas: este número no está autorizado para recibir WhatsApp.',
     not_activated: 'La familia aún no escribe al angelito: el WhatsApp automático se habilita cuando lo active desde el formulario o el correo.',
+    gateway_down: 'El servicio de WhatsApp automático no responde en este momento. Puedes avisar por WhatsApp manual o por correo.',
 };
 
 interface NoticeInfo {
@@ -103,9 +104,10 @@ export default function AdvanceNoticeModal({ orderId, onAdvance, onClose, mode =
     const review = reviewOffer && (wantReview ?? (rv?.auto ?? true));
     // WhatsApp marcado por defecto, automático (EvoAPI) o manual (wa.me): la familia lee WhatsApp más que el correo.
     const wa = hasPhone && (wantWa ?? true);
-    // La familia no activó a Moon: el automático queda bloqueado y se ofrece el WhatsApp
-    // manual (wa.me) como alternativa, apagado por defecto (solo el correo va marcado).
-    const manualAlt = !!api && api.reason === 'not_activated' && !!data?.phone;
+    // La familia no activó a Moon, o EvoAPI no responde: el automático queda bloqueado y se
+    // ofrece el WhatsApp manual (wa.me) como alternativa, apagado por defecto (solo el correo va marcado).
+    const gatewayDown = api?.reason === 'gateway_down';
+    const manualAlt = !!api && (api.reason === 'not_activated' || gatewayDown) && !!data?.phone;
     const [wantManual, setWantManual] = useState(false);
     const waManual = manualAlt && wantManual;
     const useManual = !api || waManual;
@@ -242,6 +244,8 @@ export default function AdvanceNoticeModal({ orderId, onAdvance, onClose, mode =
                                             title={api ? 'WhatsApp automático' : 'WhatsApp'}
                                             subtitle={api?.reason === 'not_activated'
                                                 ? `Se habilita cuando la familia escriba a ${assistant}`
+                                                : gatewayDown
+                                                ? 'No disponible: el servicio no responde ahora'
                                                 : !hasPhone
                                                 ? 'Sin celular registrado'
                                                 : api ? `${data.phone ? `${data.phone} · ` : ''}Lo envía ${assistant} por ti`
@@ -256,7 +260,7 @@ export default function AdvanceNoticeModal({ orderId, onAdvance, onClose, mode =
                                                     <Pill tone="warn" title={WA_API_REASON.not_activated}>Aún no escribe a {assistant}</Pill>
                                                 )}
                                                 {!api.can_send && api.reason && api.reason !== 'not_activated' && (
-                                                    <Pill tone={api.reason === 'opted_out' ? 'bad' : 'warn'}>
+                                                    <Pill tone={api.reason === 'opted_out' || gatewayDown ? 'bad' : 'warn'}>
                                                         {WA_API_REASON[api.reason]}
                                                         {api.reason === 'opted_out' && api.opted_out_scope === 'ambiguous' && ' (respondió BAJA al número compartido)'}
                                                     </Pill>

@@ -1,11 +1,12 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { Suspense, useState, useEffect, useRef } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { apiRequest, getImageUrl } from '@/lib/admin/api';
 import { useQueryClient } from '@tanstack/react-query';
 import { motion } from 'framer-motion';
-import { Save, Plus, Trash2, Layout, Type, Search, CreditCard, Palette, ArrowUp, ArrowDown, HelpCircle, Building2, Globe, Mail, Phone, MapPin, Instagram, Facebook, Twitter, Youtube, Upload, ImageIcon, Database, ExternalLink, Bot, Landmark } from 'lucide-react';
+import { Save, Plus, Trash2, Layout, Building2, Globe, MapPin, Upload, ImageIcon } from 'lucide-react';
 import ImageCropper from '@/components/tenant/ImageCropper';
 import BackupSettings from './BackupSettings';
 import AiProvidersSettings from './AiProvidersSettings';
@@ -13,29 +14,43 @@ import PaymentSettings from './PaymentSettings';
 import DashboardBannerSettings from './DashboardBannerSettings';
 import TourContentSettings from './TourContentSettings';
 import FormTemplatesSettings from './FormTemplatesSettings';
+import FormBackgroundsSettings from './FormBackgroundsSettings';
+import CatalogThemesSettings from './CatalogThemesSettings';
 import TrackingTemplateSettings from './TrackingTemplateSettings';
 import ModuleTelemetrySettings from './ModuleTelemetrySettings';
 import WhatsappEvoSettings from './WhatsappEvoSettings';
-import { MonitorPlay, Activity, ClipboardList, MessageCircle } from 'lucide-react';
 import TestEmailButton from './TestEmailButton';
+import ShareImageSettings from './ShareImageSettings';
+import { DEFAULT_CONFIG_TAB, configSectionOf, isConfigTab } from '@/lib/admin/configSections';
 import HeroAssetSelector from '@/components/admin/landing/HeroAssetSelector';
 import MediaSelector from '@/components/admin/media/MediaSelector';
 
+/** Abre la pestaña de ?tab= (accesos directos del menú: WhatsApp automático, Plataformas IA…). */
+function TabFromUrl({ onTab }: { onTab: (tab: string) => void }) {
+    const tab = useSearchParams().get('tab');
+    // Una pestaña que ya no existe (p. ej. la antigua ?tab=plans) abre la de por defecto
+    useEffect(() => { if (tab) onTab(isConfigTab(tab) ? tab : DEFAULT_CONFIG_TAB); }, [tab, onTab]);
+    return null;
+}
+
 export default function LandingConfigPage() {
+    const router = useRouter();
     const queryClient = useQueryClient();
     const [config, setConfig] = useState<any>({
-        seo: { title: '', description: '' },
-        hero: { h1: '', h2: '', subtitle: '' },
-        theme: 'emerald',
+        // Solo lo editable de vinzer.cl (backend services/landing_config.py): los textos viven en el código.
+        seo: {},
+        hero: {},
         carousel: { enabled: false, images: [], transition: 'fade', borderRadius: '1.5rem', ctaText: 'Solicitar Demo por WhatsApp', ctaUrl: 'https://wa.me/56998239540' },
-        plans: [],
-        features: [],
         whatsapp: { show: false, phone: '56998239540', message: 'Hola, me gustaría más información.', color: '#25D366' }
     });
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [saasConfig, setSaasConfig] = useState<any>(null);
-    const [activeTab, setActiveTab] = useState('general'); // general, hero, carousel, plans, whatsapp, institucional, backups
+    // Pestaña abierta (?tab=); define la sección que se muestra (lib/admin/configSections.ts)
+    const [activeTab, setActiveTab] = useState(DEFAULT_CONFIG_TAB);
+    const section = configSectionOf(activeTab);
+    // El botón superior guarda la landing (sección web) o los Datos del SaaS; las demás pestañas guardan solas.
+    const showSave = section.id === 'web' || activeTab === 'institucional';
 
     // Media Selector for Carousel
     const [isMediaSelectorOpen, setIsMediaSelectorOpen] = useState(false);
@@ -292,6 +307,7 @@ export default function LandingConfigPage() {
 
     return (
         <div className="min-h-screen bg-[#0a192f] text-white p-8 pb-32">
+            <Suspense fallback={null}><TabFromUrl onTab={setActiveTab} /></Suspense>
             {/* Unsaved changes banner */}
             {isDirty && (
                 <div className="sticky top-0 z-30 -mx-8 -mt-8 mb-4 px-8 py-3 bg-amber-500/10 border-b border-amber-500/20 flex items-center gap-4">
@@ -309,64 +325,27 @@ export default function LandingConfigPage() {
 
             <header className="flex justify-between items-center mb-10 sticky top-0 bg-[#0a192f]/90 backdrop-blur-md z-20 py-4 border-b border-white/10">
                 <div>
-                    <h1 className="text-3xl font-black mb-1">Configuración Landing</h1>
-                    <p className="text-white/40">Personaliza la experiencia pública de SaaS Crematorio.</p>
+                    <h1 className="text-3xl font-black mb-1">{section.title}</h1>
+                    <p className="text-white/40">{section.description}</p>
                 </div>
-                <button
+                {showSave && <button
                     onClick={activeTab === 'institucional' ? handleSaveSaas : handleSave}
                     disabled={saving}
                     className="bg-primary hover:bg-primary/90 text-white px-6 py-3 rounded-xl font-bold flex items-center gap-2 shadow-lg shadow-primary/20"
                 >
                     <Save size={18} /> {saving ? 'Guardando...' : 'Guardar Cambios'}
-                </button>
+                </button>}
             </header>
 
             <div className="flex gap-6">
                 {/* Sidebar Navigation */}
                 <nav className="vz-scroll w-64 shrink-0 space-y-5 sticky top-32 h-fit max-h-[calc(100vh-9rem)] overflow-y-auto py-3 pr-2">
-                    {[
-                        {
-                            title: 'Sitio web (vinzer.cl)', items: [
-                                { id: 'general', label: 'General & SEO', icon: Search },
-                                { id: 'hero', label: 'Hero Section', icon: Layout },
-                                { id: 'carousel', label: 'Galería Fotos (Carrusel)', icon: ImageIcon },
-                                { id: 'plans', label: 'Planes & Precios', icon: CreditCard },
-                                { id: 'whatsapp', label: 'WhatsApp / Contacto', icon: Phone },
-                                { id: 'tour', label: 'Tour del software', icon: MonitorPlay },
-                            ],
-                        },
-                        {
-                            title: 'Panel y familias', items: [
-                                { id: 'panel', label: 'Banner del panel', icon: ImageIcon },
-                                { id: 'formularios', label: 'Plantillas de formulario', icon: ClipboardList },
-                                { id: 'seguimiento', label: 'Diseño de Seguimiento', icon: Palette },
-                            ],
-                        },
-                        {
-                            title: 'Integraciones', items: [
-                                { id: 'whatsapp_evo', label: 'WhatsApp automático', icon: MessageCircle },
-                                { id: 'ai', label: 'Plataformas IA', icon: Bot },
-                            ],
-                        },
-                        {
-                            title: 'Empresa y cobros', items: [
-                                { id: 'institucional', label: 'Datos del SaaS', icon: Building2 },
-                                { id: 'pagos', label: 'Datos de pago', icon: Landmark },
-                            ],
-                        },
-                        {
-                            title: 'Sistema', items: [
-                                { id: 'backups', label: 'Respaldos', icon: Database },
-                                { id: 'telemetria', label: 'Telemetría de Módulos', icon: Activity },
-                            ],
-                        },
-                    ].map(group => (
+                    {[{ title: section.title, items: section.tabs }].map(group => (
                         <div key={group.title} className="space-y-1.5">
-                            <p className="px-2 text-[10px] font-bold uppercase tracking-[0.15em] text-white/30">{group.title}</p>
                             {group.items.map(tab => (
                                 <button
                                     key={tab.id}
-                                    onClick={() => setActiveTab(tab.id)}
+                                    onClick={() => { setActiveTab(tab.id); router.replace(`/dashboard/configuracion?tab=${tab.id}`, { scroll: false }); }}
                                     className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-bold transition-all text-left ${activeTab === tab.id ? 'bg-primary text-white' : 'bg-white/5 text-white/50 hover:bg-white/10'
                                         }`}
                                 >
@@ -401,6 +380,14 @@ export default function LandingConfigPage() {
                         <FormTemplatesSettings />
                     )}
 
+                    {activeTab === 'fondos_formulario' && (
+                        <FormBackgroundsSettings />
+                    )}
+
+                    {activeTab === 'temas_catalogo' && (
+                        <CatalogThemesSettings />
+                    )}
+
                     {activeTab === 'tour' && (
                         <TourContentSettings />
                     )}
@@ -417,193 +404,12 @@ export default function LandingConfigPage() {
                         <WhatsappEvoSettings />
                     )}
 
-                    {/* General & SEO */}
+                    {/* Imagen al compartir (lo único del SEO editable; los textos viven en el código) */}
                     {activeTab === 'general' && (
-                        <div className="space-y-6">
-                            {/* SEO Metadata - Main */}
-                            <div className="bg-white/5 border border-white/10 rounded-2xl p-6">
-                                <h3 className="text-xl font-bold mb-4 flex items-center gap-2"><Search className="text-primary" size={20} /> SEO Metadata</h3>
-                                <div className="space-y-4">
-                                    {/* Meta Title */}
-                                    <div>
-                                        <div className="flex justify-between items-center mb-1">
-                                            <div className="flex items-center gap-2">
-                                                <label className="text-xs uppercase font-bold text-white/40">Meta Title</label>
-                                                <div className="group relative">
-                                                    <HelpCircle size={14} className="text-white/30 hover:text-primary cursor-help" />
-                                                    <div className="absolute left-0 bottom-full mb-2 hidden group-hover:block w-64 p-2 bg-[#0a192f] border border-white/20 rounded-lg text-xs text-white/80 z-50 shadow-xl">
-                                                        Título que aparece en pestañas del navegador y resultados de Google. Debe ser descriptivo y contener palabras clave principales (máx. 60 caracteres).
-                                                    </div>
-                                                </div>
-                                            </div>
-                                            <span className={`text-xs font-mono ${(config.seo?.title?.length || 0) > 60 ? 'text-red-400' : (config.seo?.title?.length || 0) > 50 ? 'text-yellow-400' : 'text-green-400'}`}>
-                                                {config.seo?.title?.length || 0}/60
-                                            </span>
-                                        </div>
-                                        <input
-                                            value={config.seo?.title || ''}
-                                            onChange={(e) => updateNestedStart('seo.title', e.target.value)}
-                                            className="w-full bg-[#0a192f] border border-white/10 rounded-xl p-3 outline-none focus:border-primary"
-                                            placeholder="SaaS Crematorio - Gestión Profesional para Crematorios"
-                                        />
-                                        {(config.seo?.title?.length || 0) > 60 && (
-                                            <p className="text-xs text-red-400 mt-1">⚠️ El título es demasiado largo, puede aparecer cortado en Google</p>
-                                        )}
-                                    </div>
-
-                                    {/* Meta Description */}
-                                    <div>
-                                        <div className="flex justify-between items-center mb-1">
-                                            <div className="flex items-center gap-2">
-                                                <label className="text-xs uppercase font-bold text-white/40">Meta Description</label>
-                                                <div className="group relative">
-                                                    <HelpCircle size={14} className="text-white/30 hover:text-primary cursor-help" />
-                                                    <div className="absolute left-0 bottom-full mb-2 hidden group-hover:block w-64 p-2 bg-[#0a192f] border border-white/20 rounded-lg text-xs text-white/80 z-50 shadow-xl">
-                                                        Resumen que aparece bajo el título en Google. Debe ser atractivo para generar clics (CTR). Máximo 155-160 caracteres.
-                                                    </div>
-                                                </div>
-                                            </div>
-                                            <span className={`text-xs font-mono ${(config.seo?.description?.length || 0) > 160 ? 'text-red-400' : (config.seo?.description?.length || 0) > 145 ? 'text-yellow-400' : 'text-green-400'}`}>
-                                                {config.seo?.description?.length || 0}/160
-                                            </span>
-                                        </div>
-                                        <textarea
-                                            value={config.seo?.description || ''}
-                                            onChange={(e) => updateNestedStart('seo.description', e.target.value)}
-                                            className="w-full bg-[#0a192f] border border-white/10 rounded-xl p-3 outline-none focus:border-primary min-h-[100px]"
-                                            placeholder="Sistema completo para gestionar cremaciones, clientes, inventarios y más. Optimiza tu crematorio con tecnología moderna."
-                                        />
-                                        {(config.seo?.description?.length || 0) > 160 && (
-                                            <p className="text-xs text-red-400 mt-1">⚠️ La descripción puede aparecer cortada en los resultados de búsqueda</p>
-                                        )}
-                                    </div>
-
-                                    {/* Keywords */}
-                                    <div>
-                                        <div className="flex items-center gap-2 mb-1">
-                                            <label className="text-xs uppercase font-bold text-white/40">Meta Keywords (Opcional)</label>
-                                            <div className="group relative">
-                                                <HelpCircle size={14} className="text-white/30 hover:text-primary cursor-help" />
-                                                <div className="absolute left-0 bottom-full mb-2 hidden group-hover:block w-64 p-2 bg-[#0a192f] border border-white/20 rounded-lg text-xs text-white/80 z-50 shadow-xl">
-                                                    Palabras clave separadas por comas. Aunque Google ya no las usa mucho, algunos buscadores sí. Ej: "crematorio, mascotas, servicios".
-                                                </div>
-                                            </div>
-                                        </div>
-                                        <input
-                                            value={config.seo?.keywords || ''}
-                                            onChange={(e) => updateNestedStart('seo.keywords', e.target.value)}
-                                            className="w-full bg-[#0a192f] border border-white/10 rounded-xl p-3 outline-none focus:border-primary text-sm"
-                                            placeholder="crematorio, mascotas, servicios funerarios, gestión"
-                                        />
-                                    </div>
-                                </div>
-                            </div>
-
-                            {/* Google Snippet Preview */}
-                            <div className="bg-gradient-to-br from-white/10 to-white/5 border border-white/10 rounded-2xl p-6">
-                                <h3 className="text-sm font-bold text-white/60 mb-3">📊 Vista Previa en Google</h3>
-                                <div className="bg-white rounded-lg p-4 font-sans">
-                                    <div className="text-[#1a0dab] text-xl hover:underline cursor-pointer leading-tight mb-1">
-                                        {config.seo?.title || "SaaS Crematorio - Título de Ejemplo"}
-                                    </div>
-                                    <div className="text-[#006621] text-sm mb-1">
-                                        https://www.saascrematorio.cl › landing
-                                    </div>
-                                    <div className="text-[#4d5156] text-sm leading-relaxed">
-                                        {config.seo?.description || "Descripción de ejemplo para tu sitio. Explica de forma clara y atractiva lo que ofreces para aumentar el CTR."}
-                                    </div>
-                                </div>
-                            </div>
-
-                            {/* Advanced SEO */}
-                            <div className="bg-white/5 border border-white/10 rounded-2xl p-6">
-                                <h3 className="text-xl font-bold mb-4 flex items-center gap-2"><Type className="text-primary" size={20} /> Configuración Avanzada</h3>
-                                <div className="space-y-4">
-                                    <div className="grid md:grid-cols-2 gap-4">
-                                        <div>
-                                            <div className="flex items-center gap-2 mb-1">
-                                                <label className="text-xs uppercase font-bold text-white/40">Canonical URL</label>
-                                                <div className="group relative">
-                                                    <HelpCircle size={12} className="text-white/30 hover:text-primary cursor-help" />
-                                                    <div className="absolute left-0 bottom-full mb-2 hidden group-hover:block w-56 p-2 bg-[#0a192f] border border-white/20 rounded-lg text-[10px] text-white/80 z-50 shadow-xl">
-                                                        URL oficial de esta página. Evita contenido duplicado en Google.
-                                                    </div>
-                                                </div>
-                                            </div>
-                                            <input
-                                                value={config.seo?.canonical || ''}
-                                                onChange={(e) => updateNestedStart('seo.canonical', e.target.value)}
-                                                className="w-full bg-[#0a192f] border border-white/10 rounded-xl p-3 outline-none focus:border-primary text-xs font-mono"
-                                                placeholder="https://www.saascrematorio.cl"
-                                            />
-                                        </div>
-                                        <div>
-                                            <div className="flex items-center gap-2 mb-1">
-                                                <label className="text-xs uppercase font-bold text-white/40">Robots</label>
-                                                <div className="group relative">
-                                                    <HelpCircle size={12} className="text-white/30 hover:text-primary cursor-help" />
-                                                    <div className="absolute left-0 bottom-full mb-2 hidden group-hover:block w-56 p-2 bg-[#0a192f] border border-white/20 rounded-lg text-[10px] text-white/80 z-50 shadow-xl">
-                                                        Controla si Google indexa tu página. "Index" = visible en búsquedas.
-                                                    </div>
-                                                </div>
-                                            </div>
-                                            <select
-                                                value={config.seo?.robots || 'index, follow'}
-                                                onChange={(e) => updateNestedStart('seo.robots', e.target.value)}
-                                                className="w-full bg-[#0a192f] border border-white/10 rounded-xl p-3 outline-none focus:border-primary text-sm"
-                                            >
-                                                <option value="index, follow">Index, Follow (Público)</option>
-                                                <option value="noindex, nofollow">NoIndex, NoFollow (Privado)</option>
-                                                <option value="index, nofollow">Index, NoFollow</option>
-                                                <option value="noindex, follow">NoIndex, Follow</option>
-                                            </select>
-                                        </div>
-                                    </div>
-
-                                    <div className="pt-4 border-t border-white/10">
-                                        <div className="flex items-center gap-2 mb-3">
-                                            <h4 className="text-sm font-bold text-white/60">Open Graph (Redes Sociales)</h4>
-                                            <div className="group relative">
-                                                <HelpCircle size={14} className="text-white/30 hover:text-primary cursor-help" />
-                                                <div className="absolute left-0 bottom-full mb-2 hidden group-hover:block w-64 p-2 bg-[#0a192f] border border-white/20 rounded-lg text-xs text-white/80 z-50 shadow-xl">
-                                                    Controla cómo se ve tu enlace cuando se comparte en Facebook, WhatsApp, LinkedIn, etc.
-                                                </div>
-                                            </div>
-                                        </div>
-                                        <div className="space-y-3">
-                                            <div>
-                                                <label className="text-xs text-white/40 mb-1 block">OG Title</label>
-                                                <input
-                                                    value={config.seo?.ogTitle || ''}
-                                                    onChange={(e) => updateNestedStart('seo.ogTitle', e.target.value)}
-                                                    className="w-full bg-[#0a192f] border border-white/10 rounded-xl p-2 outline-none focus:border-primary text-sm"
-                                                    placeholder={config.seo?.title || "Usa el meta title si está vacío"}
-                                                />
-                                            </div>
-                                            <div>
-                                                <label className="text-xs text-white/40 mb-1 block">OG Description</label>
-                                                <textarea
-                                                    value={config.seo?.ogDescription || ''}
-                                                    onChange={(e) => updateNestedStart('seo.ogDescription', e.target.value)}
-                                                    className="w-full bg-[#0a192f] border border-white/10 rounded-xl p-2 outline-none focus:border-primary text-sm min-h-[60px]"
-                                                    placeholder={config.seo?.description || "Usa la meta description si está vacío"}
-                                                />
-                                            </div>
-                                            <div>
-                                                <label className="text-xs text-white/40 mb-1 block">OG Image (URL)</label>
-                                                <input
-                                                    value={config.seo?.ogImage || ''}
-                                                    onChange={(e) => updateNestedStart('seo.ogImage', e.target.value)}
-                                                    className="w-full bg-[#0a192f] border border-white/10 rounded-xl p-2 outline-none focus:border-primary font-mono text-xs"
-                                                    placeholder="https://ejemplo.com/imagen-social.jpg"
-                                                />
-                                                <p className="text-[10px] text-white/30 mt-1">Recomendado: 1200x630px</p>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
+                        <ShareImageSettings
+                            value={config.seo?.ogImage || ''}
+                            onChange={(url) => updateNestedStart('seo.ogImage', url)}
+                        />
                     )}
 
                     {/* Carousel Section */}
@@ -796,43 +602,11 @@ export default function LandingConfigPage() {
                     {/* Hero Section */}
                     {activeTab === 'hero' && (
                         <div className="bg-white/5 border border-white/10 rounded-2xl p-6">
-                            <h3 className="text-xl font-bold mb-4 flex items-center gap-2"><Layout className="text-primary" size={20} /> Hero Section</h3>
+                            <h3 className="text-xl font-bold mb-4 flex items-center gap-2"><Layout className="text-primary" size={20} /> Fondo de la portada</h3>
                             <div className="space-y-4">
-                                <div>
-                                    <label className="text-xs uppercase font-bold text-white/40 mb-1 block">Título Principal (H1)</label>
-                                    <input
-                                        value={config.hero?.h1 || ''}
-                                        onChange={(e) => updateNestedStart('hero.h1', e.target.value)}
-                                        className="w-full bg-[#0a192f] border border-white/10 rounded-xl p-3 outline-none focus:border-primary text-lg font-bold"
-                                    />
-                                </div>
-                                <div>
-                                    <label className="text-xs uppercase font-bold text-white/40 mb-1 block">Badge Superior (Opcional)</label>
-                                    <input
-                                        value={config.hero?.badge || ''}
-                                        onChange={(e) => updateNestedStart('hero.badge', e.target.value)}
-                                        className="w-full bg-[#0a192f] border border-white/10 rounded-xl p-3 outline-none focus:border-primary text-sm font-mono text-primary"
-                                        placeholder="✨ La plataforma #1..."
-                                    />
-                                </div>
-
-                                <div>
-                                    <label className="text-xs uppercase font-bold text-white/40 mb-1 block">Subtítulo (Highlight)</label>
-                                    <input
-                                        value={config.hero?.h2 || ''}
-                                        onChange={(e) => updateNestedStart('hero.h2', e.target.value)}
-                                        className="w-full bg-[#0a192f] border border-white/10 rounded-xl p-3 outline-none focus:border-primary text-primary"
-                                    />
-                                </div>
-                                <div>
-                                    <label className="text-xs uppercase font-bold text-white/40 mb-1 block">Texto Descriptivo</label>
-                                    <textarea
-                                        value={config.hero?.subtitle || ''}
-                                        onChange={(e) => updateNestedStart('hero.subtitle', e.target.value)}
-                                        className="w-full bg-[#0a192f] border border-white/10 rounded-xl p-3 outline-none focus:border-primary min-h-[80px]"
-                                    />
-                                </div>
-
+                                <p className="text-sm text-white/50">
+                                    Imagen o video de fondo de la portada de vinzer.cl. Los textos (título, subtítulo y botones) están en el código.
+                                </p>
                                 <HeroAssetSelector
                                     value={{
                                         mediaType: config.hero?.mediaType || (config.hero?.backgroundImage?.match(/\.(mp4|webm|mov)(\?.*)?$/i) ? 'video' : 'image'),
@@ -853,68 +627,10 @@ export default function LandingConfigPage() {
                                     }}
                                 />
 
-                                <div className="grid md:grid-cols-2 gap-4">
-                                    <div className="p-4 bg-white/5 rounded-xl border border-white/5 space-y-2">
-                                        <h4 className="font-bold text-sm text-white/60">Botón Principal</h4>
-                                        <input
-                                            value={config.hero?.button1Text || ''}
-                                            onChange={(e) => updateNestedStart('hero.button1Text', e.target.value)}
-                                            className="w-full bg-[#0a192f] border border-white/10 rounded-lg p-2 text-xs outline-none focus:border-primary"
-                                            placeholder="Texto Botón"
-                                        />
-                                        <input
-                                            value={config.hero?.button1Url || ''}
-                                            onChange={(e) => updateNestedStart('hero.button1Url', e.target.value)}
-                                            className="w-full bg-[#0a192f] border border-white/10 rounded-lg p-2 text-xs outline-none focus:border-primary font-mono"
-                                            placeholder="URL"
-                                        />
-                                    </div>
-                                    <div className="p-4 bg-white/5 rounded-xl border border-white/5 space-y-2">
-                                        <h4 className="font-bold text-sm text-white/60">Botón Secundario</h4>
-                                        <input
-                                            value={config.hero?.button2Text || ''}
-                                            onChange={(e) => updateNestedStart('hero.button2Text', e.target.value)}
-                                            className="w-full bg-[#0a192f] border border-white/10 rounded-lg p-2 text-xs outline-none focus:border-primary"
-                                            placeholder="Texto Botón"
-                                        />
-                                        <input
-                                            value={config.hero?.button2Url || ''}
-                                            onChange={(e) => updateNestedStart('hero.button2Url', e.target.value)}
-                                            className="w-full bg-[#0a192f] border border-white/10 rounded-lg p-2 text-xs outline-none focus:border-primary font-mono"
-                                            placeholder="URL"
-                                        />
-                                    </div>
-                                </div>
                             </div>
                         </div>
                     )}
 
-                    {/* Planes & Precios (Centralized) */}
-                    {activeTab === 'plans' && (
-                        <div className="bg-white/5 border border-white/10 rounded-2xl p-8 space-y-6 text-center max-w-2xl mx-auto my-8">
-                            <div className="w-16 h-16 rounded-2xl bg-primary/10 border border-primary/20 text-primary flex items-center justify-center mx-auto shadow-lg shadow-primary/5">
-                                <CreditCard size={32} />
-                            </div>
-                            <div className="space-y-2">
-                                <h3 className="text-2xl font-bold text-white">Gestión Centralizada de Planes</h3>
-                                <p className="text-white/60 text-sm leading-relaxed">
-                                    Los planes y precios se gestionan desde el módulo oficial de Suscripciones para garantizar la sincronización automática con la base de datos de clientes, límites de uso y pasarela de pago.
-                                </p>
-                            </div>
-                            <div className="pt-4 flex justify-center">
-                                <a
-                                    href="/admin/dashboard/planes"
-                                    className="px-6 py-3 bg-primary text-black font-bold rounded-xl hover:bg-primary/90 transition-all shadow-lg shadow-primary/20 flex items-center gap-2"
-                                >
-                                    <CreditCard size={18} />
-                                    Ir al Módulo de Planes y Precios
-                                    <ExternalLink size={16} />
-                                </a>
-                            </div>
-                        </div>
-                    )}
-
-                    {/* WhatsApp Configuration */}
                     {activeTab === 'whatsapp' && (
                         <div className="bg-white/5 border border-white/10 rounded-2xl p-6 space-y-6">
                             <h3 className="text-xl font-bold mb-4 flex items-center gap-2">Configuración de WhatsApp</h3>

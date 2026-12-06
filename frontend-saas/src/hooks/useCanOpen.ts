@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { useSessionBootstrap } from './useSessionBootstrap';
 import { useFeatures } from './useFeatures';
-import { featureForPath, moduleForPath } from '@/lib/tenant/moduleRoutes';
+import { featureDefault, featureForPath, moduleForPath } from '@/lib/tenant/moduleRoutes';
 
 /**
  * ¿Puede este usuario abrir una ruta del panel? Mismo criterio que
@@ -22,7 +22,7 @@ export function useCanOpen() {
         const mod = moduleForPath(path);
         if (mod && !activeModules.includes(mod)) return false;
         const feat = featureForPath(path);
-        if (feat && !hasFeature(feat, true)) return false;
+        if (feat && !hasFeature(feat, featureDefault(feat))) return false;
         // Pestañas de Configuración que dependen de una característica o módulo.
         const tab = new URLSearchParams(href.split('?')[1] || '').get('tab');
         if (path === '/dashboard/configuracion' && tab) {

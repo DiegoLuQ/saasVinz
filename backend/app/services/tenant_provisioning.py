@@ -21,11 +21,12 @@ BASE_MODULES = ["dashboard", "perfil", "configuracion"]
 # las editan en Configuración → Flujo Operativo). Los creados por el admin
 # siguen partiendo sin fases, como antes.
 DEFAULT_WORKFLOW = [
-    "Recepción y registro del servicio",
-    "Retiro y traslado",
-    "Identificación y custodia",
-    "Cremación",
-    "Entrega de cenizas a la familia",
+    "Retiro y recepción de la mascota",
+    "Ingreso a nuestras instalaciones",
+    "Proceso de cremación",
+    "Preparación y resguardo de cenizas",
+    "Cenizas listas para entrega",
+    "Entrega a la familia",
 ]
 
 SLUG_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$")

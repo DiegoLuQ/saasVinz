@@ -52,6 +52,22 @@ def test_collage_solo_autorizadas(client, auth, db, world):
     assert si not in [p["pet_id"] for p in other["photos"]]
 
 
+def test_collage_por_bloques(client, auth, db, world):
+    """«Últimas N» con offset: se llega a las anteriores (1 a 2, 3 a 4…) sin repetir."""
+    h = auth("a")
+    tag = uuid.uuid4().hex[:6]
+    ids = [_delivered(client, h, tag, f"M{i}", True) for i in range(5)]
+    url = "/api/internal/image-templates/collage/photos"
+    a = client.get(url, headers=h, params={"last": 2}).json()
+    b = client.get(url, headers=h, params={"last": 2, "offset": 2}).json()
+    a_ids = [p["pet_id"] for p in a["photos"]]
+    b_ids = [p["pet_id"] for p in b["photos"]]
+    assert len(a_ids) == 2 and len(b_ids) == 2 and not set(a_ids) & set(b_ids)
+    assert a_ids == ids[::-1][:2] and b_ids == ids[::-1][2:4]
+    assert a["total"] >= 5 and b["offset"] == 2
+    assert b["label"] == "Angelitos 3 a 4" and a["label"] == "Últimos 2 angelitos"
+
+
 def test_plantillas_collage_separadas(client, auth, db, world):
     h = auth("a")
     tag = uuid.uuid4().hex[:6]

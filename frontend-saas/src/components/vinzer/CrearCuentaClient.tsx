@@ -17,7 +17,7 @@ const MIN_PASSWORD = 8;
 
 const PERKS = [
     { icon: ClipboardList, text: 'Órdenes, clientes y mascotas en un solo lugar' },
-    { icon: QrCode, text: 'Seguimiento en vivo para las familias' },
+    { icon: QrCode, text: 'Seguimiento en línea para las familias' },
     { icon: FileCheck2, text: 'Formulario online para recibir los servicios' },
 ];
 
@@ -154,10 +154,11 @@ export default function CrearCuentaClient() {
                         Plan FREE · sin tarjeta
                     </span>
                     <h1 className="text-3xl sm:text-4xl lg:text-5xl font-black tracking-tight leading-tight">
-                        Crea la cuenta de tu crematorio <span className="text-[#19B5FE]">gratis</span>
+                        Crea la cuenta de tu crematorio <span className="text-[#19B5FE]">en Vinzer</span>
                     </h1>
                     <p className="text-slate-300 text-sm sm:text-base leading-relaxed max-w-md">
-                        Empieza en minutos. Cuando necesites más capacidad o funciones, cambias de plan desde tu panel.
+                        Tu cuenta parte en el plan gratuito, con sus herramientas y límites. Cuando necesites más capacidad o
+                        funciones, solicitas el cambio de plan desde tu panel.
                     </p>
                     <ul className="space-y-3">
                         {PERKS.map(({ icon: Icon, text }) => (

@@ -30,6 +30,8 @@ interface Props {
     /** Si se define, muestra "Subir desde mi equipo". El archivo NO se sube aquí: decide quien llama. */
     onPickFile?: (file: File) => void;
     uploadHint?: string;
+    /** Si la categoría inicial está vacía, abre con todas las categorías (y lo avisa). */
+    fallbackToAll?: boolean;
 }
 
 const PAGE_SIZE = 30;
@@ -40,8 +42,9 @@ const PAGE_SIZE = 30;
  * crematorio) y texto.
  */
 export default function LibraryPickerModal({
-    isOpen, title, defaultCategory = '', onClose, onSelect, onPickFile, uploadHint,
+    isOpen, title, defaultCategory = '', onClose, onSelect, onPickFile, uploadHint, fallbackToAll = false,
 }: Props) {
+    const [fellBack, setFellBack] = useState(false);
     const [facets, setFacets] = useState<Facets | null>(null);
     const [category, setCategory] = useState(defaultCategory);
     const [origin, setOrigin] = useState<string>('all'); // 'all' | 'global' | tenant id
@@ -56,6 +59,7 @@ export default function LibraryPickerModal({
     useEffect(() => {
         if (!isOpen) return;
         setCategory(defaultCategory);
+        setFellBack(false);
         setPage(1);
         if (!facets) apiRequest('/api/internal/media/facets').then(setFacets).catch(() => setFacets({ tenants: [], categories: [] }));
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -80,13 +84,20 @@ export default function LibraryPickerModal({
         apiRequest(`/api/internal/media?${params.toString()}`)
             .then((data) => {
                 if (cancelled) return;
-                setItems(data?.items || []);
+                const list = data?.items || [];
+                if (fallbackToAll && !fellBack && defaultCategory && category === defaultCategory
+                    && list.length === 0 && page === 1 && origin === 'all' && !debounced.trim()) {
+                    setFellBack(true);
+                    setCategory('');
+                    return;
+                }
+                setItems(list);
                 setTotalPages(data?.total_pages || 0);
             })
             .catch((e) => { if (!cancelled) setError((e as Error).message || 'No se pudo cargar la biblioteca'); })
             .finally(() => { if (!cancelled) setLoading(false); });
         return () => { cancelled = true; };
-    }, [isOpen, category, origin, debounced, page]);
+    }, [isOpen, category, origin, debounced, page, defaultCategory, fallbackToAll, fellBack]);
 
     if (!isOpen) return null;
 
@@ -123,6 +134,11 @@ export default function LibraryPickerModal({
                             <option key={t.id} value={String(t.id)} className="bg-slate-900">{t.name} ({t.count})</option>
                         ))}
                     </select>
+                    {fellBack && category === '' && (
+                        <p className="w-full text-xs text-amber-300/80">
+                            Aún no hay imágenes en «{defaultCategory}»: se muestran todas las categorías.
+                        </p>
+                    )}
                     {onPickFile && (
                         <label className="flex items-center gap-2 bg-primary hover:bg-primary/90 text-white px-3 py-2 rounded-lg text-sm font-bold cursor-pointer"
                             title={uploadHint}>

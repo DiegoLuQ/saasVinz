@@ -118,7 +118,7 @@ export function GuiasIndexClient() {
                 </div>
 
                 <h1 className={`text-3xl sm:text-4xl md:text-5xl font-black tracking-tight leading-[1.15] max-w-3xl ${isLight ? 'text-slate-900' : 'text-white'}`}>
-                    Guías sobre cremación de mascotas y gestión operativa
+                    Guías para gestionar y profesionalizar un crematorio de mascotas
                 </h1>
                 <p className={`mt-5 text-base sm:text-lg leading-relaxed max-w-2xl ${isLight ? 'text-slate-600' : 'text-slate-300'}`}>
                     Información clara para familias que buscan orientación en un momento difícil, y herramientas prácticas
@@ -212,7 +212,7 @@ export function GuiasIndexClient() {
                                 ¿Administras un crematorio y quieres verlo en funcionamiento?
                             </h2>
                             <p className={`mt-1.5 text-sm ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
-                                Agenda una demo guiada de 20 minutos con nuestro equipo.
+                                Solicita una demostración de Vinzer con nuestro equipo.
                             </p>
                         </div>
                         <a

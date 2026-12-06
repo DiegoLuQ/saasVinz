@@ -1,5 +1,6 @@
 "use client";
 
+import type { CatalogHero, CatalogTheme } from '@/lib/catalogThemes';
 import React, { useEffect, useState, useMemo } from 'react';
 import { useParams } from 'next/navigation';
 import { apiRequest, API_BASE_URL } from '@/lib/api';
@@ -87,6 +88,9 @@ interface PublicCatalogData {
         duration?: number;
         button_text?: string;
     } | null;
+    /** Catálogo de planes PRO / ULTRA con tema (lib/catalogThemes.ts) */
+    theme?: CatalogTheme | null;
+    hero?: CatalogHero | null;
 }
 
 export default function PublicCatalogPage() {
@@ -375,6 +379,8 @@ export default function PublicCatalogPage() {
                 showRequestButton={data.show_plan_request !== false}
                 formPreset={data.form_preset || null}
                 catalogVideo={data.catalog_video}
+                theme={data.theme || null}
+                hero={data.hero || null}
                 catalogToken={token}
                 getImageUrl={getImageUrl}
                 onShare={handleShareLink}

@@ -1,5 +1,6 @@
 "use client";
 
+import { certPadding } from '@/lib/certFormats';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
     Image as ImageIcon,
@@ -115,7 +116,6 @@ interface CremationLite {
     } | null;
 }
 
-const ASPECT_PADDING: Record<string, number> = { '16:9': 56.25, '4:3': 75, '3:4': 133.333 };
 export default function EmitirDocumentosPage() {
     const { showToast } = useToast();
 
@@ -831,7 +831,7 @@ export default function EmitirDocumentosPage() {
                                     <div className="w-full max-w-3xl">
                                         <div
                                             className="relative w-full shadow-2xl rounded-lg overflow-hidden bg-white"
-                                            style={{ paddingBottom: `${ASPECT_PADDING[aspect]}%` }}
+                                            style={{ paddingBottom: `${certPadding(aspect)}%` }}
                                         >
                                             {previewHtml ? (
                                                 <iframe

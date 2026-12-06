@@ -15,7 +15,6 @@ import {
     Inbox,
     Compass,
     Plus,
-    Wallet,
     Gauge,
     AlertTriangle,
     RefreshCw,
@@ -200,6 +199,10 @@ export default function DashboardPage() {
             : 'active'
     );
     const pipeline = data.pipeline_counts ?? { por_iniciar: 0, en_planta: 0, atrasadas: overdueItems.length };
+    // Totales reales: las listas vienen limitadas desde el backend (En Proceso 8, Atrasadas 10)
+    const activeTotal = Math.max(data.recent_cremations_total ?? 0, otherActive.length);
+    const overdueTotal = Math.max(data.overdue_cremations_total ?? 0, overdueItems.length);
+    const countLabel = (shown: number, total: number) => (total > shown ? `${shown} de ${total}` : String(total));
     const lowStockProducts = data.low_stock_products ?? [];
 
     // Selección de órdenes según pestaña
@@ -219,8 +222,6 @@ export default function DashboardPage() {
     }
 
     // KPIs con datos reales del tenant
-    const totalPetsCount = stats.total_pets ?? 0;
-    const totalClientsCount = stats.total_customers ?? 0;
     const pendingCount = data.active_count ?? 0;
     const scheduledToday = todayItems.filter(i => statusTone(i.status).label !== 'Entregado').length;
 
@@ -434,31 +435,35 @@ export default function DashboardPage() {
             {showMetrics && (
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
                 <KpiCard
-                    icon={<Dog size={22} />}
+                    icon={<Flame size={22} />}
                     badge="bg-sky-100 text-sky-700 dark:bg-sky-500/15 dark:text-sky-400"
-                    label="Total Mascotas"
-                    value={totalPetsCount}
-                    trend={monthTrend(stats.new_pets_this_month ?? 0, stats.new_pets_previous_month ?? 0, 'nueva', 'nuevas')}
+                    label="Órdenes del mes"
+                    value={stats.orders_this_month ?? 0}
+                    trend={monthTrend(stats.orders_this_month ?? 0, stats.orders_previous_month ?? 0)}
+                    previous={stats.orders_previous_month_total ?? 0}
                 />
                 <KpiCard
                     icon={<Users size={22} />}
                     badge="bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400"
-                    label="Clientes"
-                    value={totalClientsCount}
-                    trend={monthTrend(stats.new_customers_this_month ?? 0, stats.new_customers_previous_month ?? 0, 'nuevo', 'nuevos')}
+                    label="Clientes nuevos del mes"
+                    value={stats.new_customers_this_month ?? 0}
+                    trend={monthTrend(stats.new_customers_this_month ?? 0, stats.new_customers_previous_month ?? 0)}
+                    previous={stats.new_customers_previous_month_total ?? 0}
                 />
                 <KpiCard
-                    icon={<Flame size={22} />}
+                    icon={<CheckCircle2 size={22} />}
                     badge="bg-teal-100 text-teal-700 dark:bg-teal-500/15 dark:text-teal-400"
-                    label="Cremaciones del mes"
+                    label="Cremaciones entregadas"
                     value={stats.cremations_this_month}
-                    trend={monthTrend(stats.cremations_this_month, stats.cremations_previous_month ?? 0, 'entregada', 'entregadas')}
+                    trend={monthTrend(stats.cremations_this_month, stats.cremations_previous_month ?? 0)}
+                    previous={stats.cremations_previous_month_total ?? 0}
                 />
                 <KpiCard
                     icon={<Clock size={22} />}
                     badge="bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-400"
                     label="Pendientes"
                     value={pendingCount}
+                    footer={{ label: 'En planta / horno', value: pipeline.en_planta }}
                     trend={{
                         tone: pipeline.atrasadas > 0 ? 'down' : 'flat',
                         text: pipeline.atrasadas > 0
@@ -557,47 +562,33 @@ export default function DashboardPage() {
                                 </span>
                             </div>
 
-                            {/* Resumen financiero mensual para roles propietarios */}
-                            {isOwner && (
-                                <div className="space-y-2 pt-1">
-                                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2 gap-2.5">
-                                        <div className="rounded-2xl bg-emerald-50/70 dark:bg-emerald-500/10 border border-emerald-200/60 dark:border-emerald-500/20 px-3 py-2">
-                                            <div className="flex items-center justify-between gap-1.5">
-                                                <span className="text-[11px] font-semibold text-emerald-800 dark:text-emerald-300 flex items-center gap-1 truncate">
-                                                    <Wallet size={12} className="shrink-0" /> Ingresos mes
-                                                </span>
-                                                {(() => {
-                                                    const t = revenueTrend(stats.monthly_revenue ?? 0, stats.previous_month_revenue ?? 0);
-                                                    if (!t) return null;
-                                                    return (
-                                                        <span
-                                                            title={t.hint}
-                                                            className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md shrink-0 ${
-                                                                t.tone === 'up'
-                                                                    ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                                                                    : t.tone === 'down'
-                                                                    ? 'bg-red-500/15 text-red-600 dark:text-red-400'
-                                                                    : 'bg-slate-500/10 text-slate-600 dark:text-slate-400'
-                                                            }`}
-                                                        >
-                                                            {t.text}
-                                                        </span>
-                                                    );
-                                                })()}
-                                            </div>
-                                            <p className="text-base font-black text-emerald-950 dark:text-white tabular-nums mt-0.5">
-                                                {formatCLP(stats.monthly_revenue ?? 0)}
-                                            </p>
-                                        </div>
+                            {/* Este mes vs. mes anterior */}
+                            <MonthComparison
+                                rows={[
+                                    {
+                                        label: 'Cremaciones entregadas',
+                                        current: stats.cremations_this_month,
+                                        sameDate: stats.cremations_previous_month ?? 0,
+                                        previousTotal: stats.cremations_previous_month_total ?? 0,
+                                        format: (n) => String(n),
+                                    },
+                                    ...(isOwner ? [{
+                                        label: 'Ingresos',
+                                        current: stats.monthly_revenue ?? 0,
+                                        sameDate: stats.previous_month_revenue ?? 0,
+                                        previousTotal: stats.previous_month_revenue_total ?? 0,
+                                        format: formatCLP,
+                                    }] : []),
+                                ]}
+                            />
 
-                                        <div className="rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/60 px-3 py-2">
-                                            <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 flex items-center gap-1 truncate">
-                                                <Clock size={12} className="shrink-0" /> En curso
-                                            </span>
-                                            <p className="text-base font-black text-slate-900 dark:text-white tabular-nums mt-0.5">
-                                                {formatCLP(stats.pending_revenue ?? 0)}
-                                            </p>
-                                        </div>
+                            {isOwner && (
+                                <div className="space-y-2">
+                                    <div className="flex items-center justify-between rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/60 px-3 py-2 text-xs">
+                                        <span className="font-semibold text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+                                            <Clock size={12} className="shrink-0" /> En curso (por cobrar al entregar)
+                                        </span>
+                                        <strong className="text-slate-900 dark:text-white tabular-nums">{formatCLP(stats.pending_revenue ?? 0)}</strong>
                                     </div>
 
                                     {/* Métricas de Convenios / Veterinarias Aliadas */}
@@ -645,7 +636,7 @@ export default function DashboardPage() {
                                 <Flame size={14} />
                                 En Proceso
                                 <span className="ml-1 text-[10px] px-1.5 py-0.2 rounded-full bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-200 font-extrabold">
-                                    {otherActive.length}
+                                    {countLabel(otherActive.length, activeTotal)}
                                 </span>
                             </button>
 
@@ -680,7 +671,7 @@ export default function DashboardPage() {
                                 Atrasadas
                                 {overdueItems.length > 0 && (
                                     <span className="ml-1 text-[10px] px-1.5 py-0.2 rounded-full bg-rose-500 text-white font-black animate-pulse">
-                                        {overdueItems.length}
+                                        {countLabel(overdueItems.length, overdueTotal)}
                                     </span>
                                 )}
                             </button>
@@ -816,6 +807,25 @@ export default function DashboardPage() {
                             </tbody>
                         </table>
                     </div>
+                    {(() => {
+                        // Aviso cuando la lista no muestra todas las órdenes
+                        const total = stage ? 0 : processTab === 'active' ? activeTotal : processTab === 'overdue' ? overdueTotal : 0;
+                        if (total <= displayedOrders.length) return null;
+                        return (
+                            <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 text-xs">
+                                <span className="text-slate-500 dark:text-slate-400">
+                                    Mostrando {displayedOrders.length} de {total} {processTab === 'overdue' ? 'atrasadas' : 'en proceso'}
+                                </span>
+                                <button
+                                    type="button"
+                                    onClick={() => router.push('/dashboard/recepcion-pedidos')}
+                                    className="font-bold text-sky-700 dark:text-sky-400 hover:underline inline-flex items-center gap-1"
+                                >
+                                    Ver las {total} <ArrowRight size={12} />
+                                </button>
+                            </div>
+                        );
+                    })()}
                 </div>
             </div>
 
@@ -869,49 +879,93 @@ export default function DashboardPage() {
 type Trend = { tone: 'up' | 'down' | 'flat'; text: string; hint?: string };
 
 /** Este mes vs. mes anterior a la misma fecha. Sin base de comparación, muestra el conteo. */
-function monthTrend(current: number, previous: number, singular: string, plural: string): Trend {
-    const count = `+${current} ${current === 1 ? singular : plural} este mes`;
+/** Comparación mes a la fecha: este mes vs. el mes anterior hasta el mismo día. */
+function monthTrend(current: number, previous: number): Trend {
+    const prev = prevMonthName();
     if (previous === 0) {
-        return { tone: current > 0 ? 'up' : 'flat', text: current > 0 ? count : `Sin ${plural} este mes` };
+        return current > 0
+            ? { tone: 'up', text: `Más que a esta fecha de ${prev}`, hint: `A esta fecha de ${prev}: 0` }
+            : { tone: 'flat', text: 'Sin movimiento este mes' };
     }
     const pct = Math.round(((current - previous) / previous) * 100);
-    const base = `+${current} este mes`;
-    if (pct === 0) return { tone: 'flat', text: `${base} · =`, hint: `Igual que el mes anterior a la misma fecha (${previous})` };
-    return {
-        tone: pct > 0 ? 'up' : 'down',
-        text: `${base} · ${pct > 0 ? '↑' : '↓'}${Math.abs(pct)}%`,
-        hint: `Mes anterior a la misma fecha: ${previous}`,
-    };
+    const hint = `A esta fecha de ${prev}: ${previous}`;
+    if (pct === 0) return { tone: 'flat', text: `= que a esta fecha de ${prev}`, hint };
+    return { tone: pct > 0 ? 'up' : 'down', text: `${pct > 0 ? '↑' : '↓'}${Math.abs(pct)}% vs. misma fecha`, hint };
 }
 
-function revenueTrend(current: number, previous: number): Trend | null {
-    if (previous <= 0) {
-        return current > 0 ? { tone: 'up', text: 'Nuevo', hint: 'Sin entregas al mismo día del mes anterior' } : null;
-    }
-    const pct = Math.round(((current - previous) / previous) * 100);
-    const prevFormatted = formatCLP(previous);
-    if (pct === 0) return { tone: 'flat', text: '=', hint: `Igual que el mes anterior a la misma fecha (${prevFormatted})` };
-    return {
-        tone: pct > 0 ? 'up' : 'down',
-        text: `${pct > 0 ? '↑' : '↓'}${Math.abs(pct)}%`,
-        hint: `Mes anterior a la misma fecha: ${prevFormatted}`,
-    };
+const MONTH_NAMES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+function monthName(offset = 0): string {
+    const d = new Date();
+    return MONTH_NAMES[(d.getMonth() + offset + 12) % 12];
 }
+const prevMonthName = () => monthName(-1);
+const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 
-function KpiCard({ icon, badge, label, value, trend }: { icon: React.ReactNode; badge: string; label: string; value: number; trend: Trend }) {
+function KpiCard({ icon, badge, label, value, trend, previous, footer }: {
+    icon: React.ReactNode; badge: string; label: string; value: number; trend: Trend;
+    /** Total del mes anterior completo. */
+    previous?: number;
+    /** Pie propio (en vez del mes anterior). */
+    footer?: { label: string; value: React.ReactNode };
+}) {
+    const foot = footer ?? (previous !== undefined ? { label: `${cap(prevMonthName())} (mes completo)`, value: previous } : null);
     const toneCls = trend.tone === 'up'
         ? 'text-emerald-700 dark:text-emerald-400'
-        : trend.tone === 'down' ? 'text-red-600 dark:text-red-400' : 'text-slate-500 dark:text-slate-400';
+        : trend.tone === 'down' ? 'text-orange-600 dark:text-orange-400' : 'text-slate-500 dark:text-slate-400';
     return (
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 p-5 shadow-xs flex items-center gap-4">
-            <div className={`w-12 h-12 rounded-full flex items-center justify-center shrink-0 ${badge}`}>{icon}</div>
-            <div className="min-w-0 flex-1">
-                <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 truncate">{label}</p>
-                <p className="text-2xl font-black text-[#0A192F] dark:text-white tabular-nums tracking-tight mt-0.5">{value}</p>
-                <p className={`text-[11px] font-bold mt-0.5 truncate ${toneCls}`} title={trend.hint}>
-                    {trend.text}
-                </p>
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 p-4 sm:p-5 shadow-xs flex flex-col gap-3">
+            <div className="flex items-center gap-3.5">
+                <div className={`w-11 h-11 rounded-full flex items-center justify-center shrink-0 ${badge}`}>{icon}</div>
+                <div className="min-w-0 flex-1">
+                    <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 truncate" title={label}>{label}</p>
+                    <p className="text-2xl font-black text-[#0A192F] dark:text-white tabular-nums tracking-tight mt-0.5">{value}</p>
+                    <p className={`text-[11px] font-bold mt-0.5 truncate ${toneCls}`} title={trend.hint}>{trend.text}</p>
+                </div>
             </div>
+            {foot && (
+                <div className="mt-auto flex items-center justify-between gap-2 pt-2.5 border-t border-slate-100 dark:border-slate-800 text-[11px]">
+                    <span className="text-slate-500 dark:text-slate-400 truncate">{foot.label}</span>
+                    <strong className="text-slate-800 dark:text-slate-200 tabular-nums">{foot.value}</strong>
+                </div>
+            )}
+        </div>
+    );
+}
+
+type ComparisonRow = { label: string; current: number; sameDate: number; previousTotal: number; format: (n: number) => string };
+
+/** Este mes (a la fecha) vs. mes anterior: a la misma fecha (para el %) y completo. */
+function MonthComparison({ rows }: { rows: ComparisonRow[] }) {
+    const now = cap(monthName());
+    const prev = cap(prevMonthName());
+    return (
+        <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 overflow-hidden">
+            <div className="grid grid-cols-[minmax(0,1fr)_5.25rem_5.25rem] gap-x-3 px-3 py-2 bg-slate-50 dark:bg-slate-800/50 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                <span />
+                <span className="text-right">{now}</span>
+                <span className="text-right">{prev}</span>
+            </div>
+            {rows.map((r) => {
+                const pct = r.sameDate > 0 ? Math.round(((r.current - r.sameDate) / r.sameDate) * 100) : null;
+                const tone = pct === null ? (r.current > 0 ? 'up' : 'flat') : pct > 0 ? 'up' : pct < 0 ? 'down' : 'flat';
+                const toneCls = tone === 'up'
+                    ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                    : tone === 'down' ? 'bg-orange-500/15 text-orange-700 dark:text-orange-300' : 'bg-slate-500/10 text-slate-600 dark:text-slate-400';
+                const badge = pct === null ? (r.current > 0 ? 'Nuevo' : '—') : pct === 0 ? '=' : `${pct > 0 ? '↑' : '↓'}${Math.abs(pct)}%`;
+                return (
+                    <div key={r.label} className="px-3 py-2.5 border-t border-slate-100 dark:border-slate-800">
+                        <div className="grid grid-cols-[minmax(0,1fr)_5.25rem_5.25rem] items-baseline gap-x-3">
+                            <span className="text-xs font-semibold text-slate-600 dark:text-slate-300 truncate">{r.label}</span>
+                            <span className="text-sm font-black text-[#0A192F] dark:text-white tabular-nums text-right">{r.format(r.current)}</span>
+                            <span className="text-xs font-bold text-slate-500 dark:text-slate-400 tabular-nums text-right">{r.format(r.previousTotal)}</span>
+                        </div>
+                        <div className="mt-1 flex items-center gap-1.5 text-[10px] text-slate-500 dark:text-slate-400">
+                            <span className={`font-bold px-1.5 py-0.5 rounded-md ${toneCls}`}>{badge}</span>
+                            <span className="truncate">vs. {prev} a la misma fecha ({r.format(r.sameDate)})</span>
+                        </div>
+                    </div>
+                );
+            })}
         </div>
     );
 }

@@ -1,4 +1,5 @@
 import { extractCertSpec, renderCertSpecToCanvas } from '@/lib/certImageDraw';
+import { certFormat } from '@/lib/certFormats';
 
 const blobToDataURL = (blob: Blob): Promise<string> =>
     new Promise((resolve, reject) => {
@@ -35,10 +36,14 @@ const inlineImages = async (html: string): Promise<string> => {
     return html;
 };
 
-const saveCanvasAsPdf = async (canvas: HTMLCanvasElement, fileName: string) => {
+const saveCanvasAsPdf = async (canvas: HTMLCanvasElement, fileName: string, aspectRatio?: string) => {
     const { default: JsPDF } = await import('jspdf');
     const w = canvas.width, h = canvas.height;
-    const pdf = new JsPDF({ unit: 'px', format: [w, h], orientation: w >= h ? 'landscape' : 'portrait' });
+    // Formato de papel (Carta / Oficio / A4): la hoja del PDF mide eso en mm; si no, el tamaño de la imagen.
+    const paper = certFormat(aspectRatio).paper;
+    const pdf = paper
+        ? new JsPDF({ unit: 'mm', format: [paper.wMm, paper.hMm], orientation: paper.wMm >= paper.hMm ? 'landscape' : 'portrait' })
+        : new JsPDF({ unit: 'px', format: [w, h], orientation: w >= h ? 'landscape' : 'portrait' });
     pdf.addImage(canvas.toDataURL('image/jpeg', 0.95), 'JPEG', 0, 0, pdf.internal.pageSize.getWidth(), pdf.internal.pageSize.getHeight());
     pdf.save(fileName);
 };
@@ -52,7 +57,7 @@ export const pdfFileName = (name: string) => `${(name || 'documento').replace(/[
 export async function downloadHtmlAsPdf(html: string, fileName: string): Promise<void> {
     const spec = extractCertSpec(html);
     if (spec) {
-        await saveCanvasAsPdf(await renderCertSpecToCanvas(spec, 816, 3), fileName);
+        await saveCanvasAsPdf(await renderCertSpecToCanvas(spec, 816, 3), fileName, spec.aspectRatio);
         return;
     }
 

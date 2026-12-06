@@ -28,6 +28,8 @@ def evo(monkeypatch):
     monkeypatch.setattr(settings, "EVOAPI_WEBHOOK_SECRET_FALLBACK", "")
     monkeypatch.setattr(settings, "EVOAPI_TEST_ALLOWED_TO", f"{FAMILY},56911112222")
     monkeypatch.setattr(settings, "ENVIRONMENT", "development")
+    from app.services import whatsapp_families
+    monkeypatch.setattr(whatsapp_families, "public_base", lambda: None)  # enlaces directos (cada test que mide lo cambia)
     monkeypatch.setattr(wa, "MAX_INBOUND_PER_HOUR", 10_000)  # todos los tests escriben desde el mismo número
     monkeypatch.setattr(evoapi, "active_channel", lambda code: {"phone": BOT, "channel": "shared_pro", "status": "connected"})
     sent = []
@@ -89,7 +91,7 @@ def _inbound(client, text, account_code=None, phone=FAMILY, occurred=None):
 
 def test_offer_crea_codigo_y_enlace(db, setup):
     out = wa.offer(db, setup["tenant"], setup["sub"])
-    assert out["code"].startswith("VZ-") and len(out["code"]) == 8
+    assert out["code"].startswith("VZ-") and len(out["code"]) == 10
     assert out["url"].startswith(f"https://wa.me/{BOT}?text=") and out["code"] in out["url"]
     assert out["assistant_name"] == "Moon"  # PRO: siempre Moon
     assert wa.offer(db, setup["tenant"], setup["sub"])["code"] == out["code"]  # estable
@@ -254,8 +256,12 @@ def test_eventos_viejos_se_borran(db):
     assert db.execute(text("SELECT 1 FROM sys_evoapi_events WHERE event_id = :id"), {"id": eid}).first() is None
 
 
-def test_correo_lleva_el_mismo_enlace_que_la_pantalla_final(db, setup):
-    """El correo invita con el MISMO mensaje (mismo código): es la constancia de que aceptó."""
+def test_correo_lleva_el_mismo_enlace_que_la_pantalla_final(db, setup, monkeypatch):
+    """El correo invita con el MISMO mensaje (mismo código): es la constancia de que aceptó.
+    Con host público pasa por el enlace contado (/api/public/moon/r/...), que redirige a ese
+    mismo wa.me; en local va directo."""
+    from app.services import whatsapp_families as wf
+    monkeypatch.setattr(wf, "public_base", lambda: None)
     screen = wa.offer(db, setup["tenant"], setup["sub"])
     card = wa.email_card(db, setup["tenant"], submission=setup["sub"])
     assert card["url"] == screen["url"] and "Moon" in card["title"] and "Enviar" in card["note"]
@@ -263,6 +269,9 @@ def test_correo_lleva_el_mismo_enlace_que_la_pantalla_final(db, setup):
     from types import SimpleNamespace
     order = SimpleNamespace(tenant_id=setup["tenant"].id, pet_id=setup["pet"].id, pet=setup["pet"])
     assert wa.email_card(db, setup["tenant"], cremation=order)["url"] == screen["url"]
+    monkeypatch.setattr(wf, "public_base", lambda: "https://track.vinzer.test")
+    counted = wa.email_card(db, setup["tenant"], submission=setup["sub"])["url"]
+    assert counted == f"https://track.vinzer.test/api/public/moon/r/{setup['tenant'].slug}/{screen['code']}?src=email"
 
 
 def test_codigo_vencido_se_renueva_sin_cambiar_el_mensaje(db, setup):
@@ -290,3 +299,12 @@ def test_bloque_whatsapp_en_el_html_del_correo():
         "url": "https://wa.me/56992785688?text=Hola", "note": "Se abrirá WhatsApp: solo toca Enviar."})
     assert "Activar los avisos de Duki" in html and "#128C7E" in html
     assert html.index("Hola Ana:") < html.index("Deja que Moon") < html.index("Segundo párrafo")  # tras el saludo
+
+
+def test_formato_codigo_7_y_antiguo_5():
+    """VZ-XXXXXXX (7) desde 30-11-2026; los VZ-XXXXX (5) ya entregados se siguen leyendo."""
+    from app.services.whatsapp_activation import CODE_RE
+    assert CODE_RE.search("Hola, mi código es VZ-7KQ3M9A").group(1) == "7KQ3M9A"
+    assert CODE_RE.search("vz 7kq3m9a").group(1) == "7kq3m9a"
+    assert CODE_RE.search("Código VZ-7K3M9").group(1) == "7K3M9"
+    assert CODE_RE.search("VZ-7K3M9A") is None  # 6 no es un largo válido

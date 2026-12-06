@@ -1,7 +1,7 @@
 """Collage de las últimas mascotas despedidas (Documentos → Diseños para Redes → Collage).
 
 Toma la foto principal de cada mascota con orden ENTREGADA, en un mes o las
-últimas N, y solo si la familia autorizó usarla (crm_pets.photo_consent = true).
+últimas N (con `offset` para llegar a las anteriores: 26 a 50, 51 a 75…), y solo si la familia autorizó usarla (crm_pets.photo_consent = true).
 Las que no se preguntaron (NULL) se devuelven aparte como «pendientes» para que
 el crematorio confirme la autorización; las que dijeron que no (false) se omiten.
 """
@@ -53,8 +53,11 @@ def main_photo(pet) -> Optional[str]:
     return imgs[0] if imgs else None
 
 
-def delivered_photos(db: Session, tenant, *, month: Optional[str] = None, last: Optional[int] = None) -> dict:
-    """{label, mode, photos: [{pet_id, pet_name, url, delivered_at}], pending: [...], declined}."""
+def delivered_photos(db: Session, tenant, *, month: Optional[str] = None, last: Optional[int] = None,
+                     offset: int = 0) -> dict:
+    """{label, mode, photos: [{pet_id, pet_name, url, delivered_at}], pending: [...], declined,
+    total, offset}. `total` = fotos autorizadas del periodo (en «últimas»: todas las entregadas),
+    para que el crematorio elija el bloque (1 a 25, 26 a 50…)."""
     C, S, P = models.Cremation, models.CremationScheduling, models.Pet
     closed = func.coalesce(S.completed_at, C.created_at)
     q = (db.query(C.id, closed.label("closed"), P)
@@ -69,11 +72,14 @@ def delivered_photos(db: Session, tenant, *, month: Optional[str] = None, last: 
         end = datetime(y + (m == 12), m % 12 + 1, 1, tzinfo=tz)
         q = q.filter(closed >= start, closed < end)
         label, mode, limit = month_label(y, m), "month", MAX_MONTH
+        offset = 0
     else:
         limit = max(1, min(int(last or 12), MAX_LAST))
-        label, mode = f"Últimos {limit} angelitos", "last"
+        offset = max(0, int(offset or 0))
+        mode = "last"
 
-    photos, pending, declined, seen = [], [], 0, set()
+    photos, pending, declined, seen, total = [], [], 0, set(), 0
+
     for _cid, closed_at, pet in q.order_by(closed.desc(), C.id.desc()).yield_per(200):
         if pet.id in seen:
             continue
@@ -84,12 +90,17 @@ def delivered_photos(db: Session, tenant, *, month: Optional[str] = None, last: 
         item = {"pet_id": pet.id, "pet_name": pet.name, "url": url,
                 "delivered_at": closed_at.isoformat() if closed_at else None}
         if pet.photo_consent is True:
-            photos.append(item)
-            if len(photos) >= limit:
-                break
+            # Se recorre todo para contar el total; solo se guardan las del bloque pedido.
+            if offset <= total < offset + limit:
+                photos.append(item)
+            total += 1
         elif pet.photo_consent is None:
             if len(pending) < MAX_PENDING:
                 pending.append(item)
         else:
             declined += 1
-    return {"label": label, "mode": mode, "photos": photos, "pending": pending, "declined": declined}
+    if mode == "last":
+        label = (f"Últimos {len(photos)} angelitos" if offset == 0
+                 else f"Angelitos {offset + 1} a {offset + len(photos)}")
+    return {"label": label, "mode": mode, "photos": photos, "pending": pending, "declined": declined,
+            "total": total, "offset": offset}

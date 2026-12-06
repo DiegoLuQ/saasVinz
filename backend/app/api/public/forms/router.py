@@ -21,6 +21,7 @@ from app.core.tenant_context import apply_tenant_rls, apply_bypass_rls
 from app.utils.upload_validation import read_and_validate_image, enforce_max_files, MAX_PUBLIC_FORM_PHOTOS
 
 logger = logging.getLogger(__name__)
+from app.core.config import settings
 from app.utils.sanitize import sanitize_email, validate_email_strict, format_title_case_name
 from app.api.internal.integrations.models import TenantApiKey
 from app.api.internal.integrations.services import tenant_can_use_form_embed
@@ -129,6 +130,12 @@ async def submit_public_form(
 ):
     # 0. Anti-bot: verificar reCAPTCHA v3 (falla-cerrado salvo que no haya clave configurada)
     is_human = await verify_recaptcha(recaptcha_token)
+    # Local/dev (lvh.me): el dominio no suele estar en la site key o el score sale bajo al
+    # probar mucho; igual que contacto/leads, no bloquea fuera de producción.
+    if not is_human and not settings.IS_PRODUCTION:
+        logger.warning("reCAPTCHA del formulario falló (token %s); se permite en %s",
+                       "vacío" if not recaptcha_token else "rechazado", settings.ENVIRONMENT)
+        is_human = True
     if not is_human:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -614,6 +621,16 @@ async def submit_public_form(
                 wa_card = whatsapp_activation.email_card(db, tnt, submission=sub)
     except Exception as e:
         logger.warning("No se pudo preparar el WhatsApp del angelito (registro %s): %s", submission_id, e)
+        db.rollback()
+
+    # Alerta al grupo de WhatsApp del equipo del crematorio (ULTRA, en segundo plano)
+    try:
+        from app.services import whatsapp_group_alerts
+        apply_bypass_rls(db)
+        tnt = db.query(models.Tenant).filter(models.Tenant.id == tenant_id).first()
+        whatsapp_group_alerts.notify_submission(tnt, submission_id)
+    except Exception as e:
+        logger.warning("No se pudo programar la alerta al grupo (registro %s): %s", submission_id, e)
         db.rollback()
 
     # 6. Notificaciones automáticas por correo (Familia y Tenant) en segundo plano

@@ -31,7 +31,10 @@ import {
     CreditCard as CreditCardIcon,
     Sparkles,
     Building2,
-    BarChart3
+    BarChart3,
+    MessagesSquare,
+    MessageCircle,
+    Star,
 } from 'lucide-react';
 import { getSubscriptionInfo, isModuleAllowedWhenLocked } from '@/lib/tenant/subscription';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -42,6 +45,7 @@ import { useSidebar } from '@/app/(tenant)/tenant/context/SidebarContext';
 import { useSessionBootstrap } from '@/hooks/useSessionBootstrap';
 import { useFeatures } from '@/hooks/useFeatures';
 import { recordSidebarClick } from '@/lib/tenant/moduleTelemetry';
+import { featureDefault } from '@/lib/tenant/moduleRoutes';
 
 function cn(...inputs: ClassValue[]) {
     return twMerge(clsx(inputs));
@@ -62,12 +66,17 @@ type NavChild = Omit<NavItem, 'group' | 'children'>;
 
 type NavGroup = 'principal' | 'operacion' | 'clientes' | 'catalogo' | 'configuracion';
 
+// Grupos que se pliegan como acordeón (abierto/cerrado se recuerda en este navegador;
+// mientras no se toque, se abre solo si contiene la página actual).
+const ACCORDION_GROUPS: NavGroup[] = ['clientes', 'catalogo'];
+const GROUPS_KEY = 'vz_sidebar_groups';
+
 // Orden y títulos de los grupos del menú
 const NAV_GROUPS: { key: NavGroup; label: string }[] = [
     { key: 'principal', label: 'Principal' },
     { key: 'operacion', label: 'Operación' },
     { key: 'clientes', label: 'Clientes' },
-    { key: 'catalogo', label: 'Catálogo y documentos' },
+    { key: 'catalogo', label: 'Catálogo y Docs' },
     { key: 'configuracion', label: 'Configuración' },
 ];
 
@@ -77,6 +86,18 @@ const navItems: NavItem[] = [
     { name: 'Clientes', href: '/dashboard/clientes', icon: Users, moduleKey: 'clientes', group: 'clientes' },
     { name: 'Mascotas', href: '/dashboard/mascotas', icon: Dog, moduleKey: 'mascotas', group: 'clientes' },
     { name: 'Convenios', href: '/dashboard/convenios', icon: Building2, moduleKey: 'clientes', featureKey: 'clientes:convenios', group: 'clientes' },
+    {
+        // Seguimiento de lo que reciben las familias (la configuración sigue en Configuración).
+        // Cada hijo tiene su característica de plan; sin hijos visibles el submenú no aparece.
+        name: 'Comunicación con familias',
+        href: '#',
+        group: 'clientes',
+        icon: MessagesSquare,
+        children: [
+            { name: 'WhatsApp con Moon', href: '/dashboard/comunicacion/whatsapp', icon: MessageCircle, moduleKey: 'operaciones', featureKey: 'operaciones:whatsapp_familias', allowedRoles: ['admin', 'recepcion'] },
+            { name: 'Reseñas de Google', href: '/dashboard/comunicacion/resenas', icon: Star, moduleKey: 'operaciones', featureKey: 'configuracion:resena_google', allowedRoles: ['admin', 'recepcion'] },
+        ]
+    },
     { name: 'Catálogo de Servicios', href: '/dashboard/gestion-servicios', icon: Palette, moduleKey: 'servicios', group: 'catalogo' },
     { name: 'Recepción y Pedidos', href: '/dashboard/recepcion-pedidos', icon: Flame, moduleKey: 'ordenes', group: 'operacion' },
     { name: 'Solicitudes de productos', href: '/dashboard/solicitudes-productos', icon: ShoppingCart, moduleKey: 'ordenes', group: 'operacion' },
@@ -138,6 +159,22 @@ export default function Sidebar() {
     const pathname = usePathname();
 
     const [expandedItem, setExpandedItem] = useState<string | null>(null);
+    // Los grupos se dibujan recién con el bootstrap cargado (en el servidor va el esqueleto),
+    // así que leer localStorage al iniciar no descuadra la hidratación.
+    const [groupPref, setGroupPref] = useState<Partial<Record<NavGroup, boolean>>>(() => {
+        if (typeof window === 'undefined') return {};
+        try {
+            const saved = JSON.parse(window.localStorage.getItem(GROUPS_KEY) || '{}');
+            return saved && typeof saved === 'object' ? saved : {};
+        } catch { return {}; }
+    });
+    const toggleGroup = (key: NavGroup, open: boolean) => {
+        setGroupPref(prev => {
+            const next = { ...prev, [key]: !open };
+            try { window.localStorage.setItem(GROUPS_KEY, JSON.stringify(next)); } catch { /* modo privado */ }
+            return next;
+        });
+    };
     const [lockedNotice, setLockedNotice] = useState(false);
 
     // Auto-close drawer when navigating
@@ -180,7 +217,7 @@ export default function Sidebar() {
             || item.allowedRoles.some(r => r.toLowerCase() === userRole);
         if (!roleAllowed) return false;
         if (item.moduleKey && !activeModules.includes(item.moduleKey)) return false;
-        if (item.featureKey && !hasFeature(item.featureKey, true)) return false;
+        if (item.featureKey && !hasFeature(item.featureKey, featureDefault(item.featureKey))) return false;
         return true;
     }).map(item => {
         if (item.children) {
@@ -194,7 +231,7 @@ export default function Sidebar() {
                         || userRole === 'creator'
                         || child.allowedRoles.some(r => r.toLowerCase() === userRole);
                     const moduleAllowed = !child.moduleKey || activeModules.includes(child.moduleKey);
-                    const featureAllowed = !child.featureKey || hasFeature(child.featureKey, true);
+                    const featureAllowed = !child.featureKey || hasFeature(child.featureKey, featureDefault(child.featureKey));
                     return roleAllowed && moduleAllowed && featureAllowed;
                 })
             };
@@ -244,21 +281,22 @@ export default function Sidebar() {
                     collapsed ? "w-[80px]" : "w-[220px]"
                 )}
             >
-                {/* Logo Section */}
-                <div className={cn(
+                {/* Logo Section: clic = volver al inicio del panel */}
+                <Link href="/dashboard" aria-label="Ir al inicio" className={cn(
                     "h-20 shrink-0 flex items-center border-b border-slate-100 dark:border-white/5 transition-all duration-300",
                     collapsed ? "justify-center px-0" : "px-6"
                 )}>
                     {tenant?.logo_url ? (
-                        // Logo del crematorio tal cual: sin fondo ni recorte, así un PNG
-                        // transparente se ve limpio en ambos modos.
-                        <img
-                            src={tenant.logo_url.startsWith('http') ? tenant.logo_url : `${API_URL}${tenant.logo_url}`}
-                            alt={tenant?.short_name || 'Logo'}
-                            className="w-10 h-10 object-contain shrink-0"
-                        />
+                        // Logo del crematorio en círculo (fondo blanco para PNG transparentes).
+                        <span className="w-10 h-10 rounded-full overflow-hidden shrink-0 bg-white ring-1 ring-slate-200 dark:ring-white/10 shadow-sm flex items-center justify-center">
+                            <img
+                                src={tenant.logo_url.startsWith('http') ? tenant.logo_url : `${API_URL}${tenant.logo_url}`}
+                                alt={tenant?.short_name || 'Logo'}
+                                className="w-full h-full object-cover"
+                            />
+                        </span>
                     ) : (
-                        <div className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 shadow-md shadow-emerald-500/20 bg-gradient-to-tr from-[#0EA5E9] to-[#10B981]">
+                        <div className="w-10 h-10 rounded-full flex items-center justify-center shrink-0 shadow-md shadow-emerald-500/20 bg-gradient-to-tr from-[#0EA5E9] to-[#10B981]">
                             <Heart size={18} className="fill-white text-white" />
                         </div>
                     )}
@@ -273,7 +311,7 @@ export default function Sidebar() {
                             </span>
                         </motion.div>
                     )}
-                </div>
+                </Link>
 
                 {/* Nav Items */}
                 {/* min-h-0: sin esto el ítem flex crece al alto de su contenido y el
@@ -299,15 +337,37 @@ export default function Sidebar() {
                     ) : NAV_GROUPS.map((group, gi) => {
                         const groupItems = filteredNavItems.filter((it) => it.group === group.key);
                         if (groupItems.length === 0) return null;
+                        const isAccordion = ACCORDION_GROUPS.includes(group.key);
+                        const inPath = (href?: string) => !!href && href !== '#' && href !== '/dashboard'
+                            && (pathname === href || pathname.startsWith(href + '/'));
+                        const hasActive = groupItems.some(it => inPath(it.href) || !!it.children?.some(c => inPath(c.href)));
+                        // Con el menú en íconos se ven todos (no hay cabecera que tocar)
+                        const groupOpen = collapsed || !isAccordion || (groupPref[group.key] ?? hasActive);
                         return (
                             <div key={group.key} className={cn(gi > 0 && "pt-4")}>
                                 {collapsed ? (
                                     gi > 0 && <div className="mx-3 mb-3 border-t border-slate-200 dark:border-white/10" />
+                                ) : isAccordion ? (
+                                    <button type="button" onClick={() => toggleGroup(group.key, groupOpen)} aria-expanded={groupOpen}
+                                        className="w-full flex items-center justify-between px-3 mb-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white cursor-pointer select-none">
+                                        <span>{group.label}</span>
+                                        <ChevronDown size={13} className={cn("transition-transform duration-200", groupOpen ? "rotate-180" : "")} />
+                                    </button>
                                 ) : (
                                     <p className="px-3 mb-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">
                                         {group.label}
                                     </p>
                                 )}
+                                <AnimatePresence initial={false}>
+                                {groupOpen && (
+                                <motion.div
+                                    key="items"
+                                    initial={{ height: 0, opacity: 0 }}
+                                    animate={{ height: 'auto', opacity: 1 }}
+                                    exit={{ height: 0, opacity: 0 }}
+                                    transition={{ duration: 0.18 }}
+                                    className="overflow-hidden"
+                                >
                                 <div className="space-y-1">
                     {groupItems.map((item) => {
                         const hasChildren = item.children && item.children.length > 0;
@@ -486,6 +546,9 @@ export default function Sidebar() {
                         );
                     })}
                                 </div>
+                                </motion.div>
+                                )}
+                                </AnimatePresence>
                             </div>
                         );
                     })}

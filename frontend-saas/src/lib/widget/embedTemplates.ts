@@ -355,3 +355,39 @@ export function buildFormEmbedFullPage(
 </html>
 `;
 }
+
+export type WidgetSection = 'all' | 'catalog' | 'tracking' | 'pets';
+
+export const WIDGET_SECTION_LABELS: Record<WidgetSection, string> = {
+    all: 'Catálogo + Seguimiento',
+    catalog: 'Solo catálogo',
+    tracking: 'Solo seguimiento',
+    pets: 'Últimas mascotas',
+};
+
+/** Código del script alojado (se actualiza solo) para una sección del widget. */
+export function buildSectionSnippet(
+    key: string,
+    section: WidgetSection,
+    opts: { base?: string; limit?: number; color?: string } = {},
+): string {
+    const base = opts.base || getWidgetBaseUrl();
+    const attrs = [
+        section !== 'all' ? `     data-vinzer-section="${section}"` : null,
+        section === 'pets' ? `     data-vinzer-limit="${opts.limit || 8}"` : null,
+        opts.color && /^#[0-9a-f]{6}$/i.test(opts.color) ? `     data-vinzer-color="${opts.color}"` : null,
+        `     data-vinzer-key="${key}"`,
+        `     data-vinzer-api="${base}"></div>`,
+    ].filter(Boolean);
+    return [
+        `<!-- Widget de Vinzer · ${WIDGET_SECTION_LABELS[section]} -->`,
+        '<div class="vinzer-widget"',
+        ...attrs,
+        `<script src="${base}/widget/v1.js" defer></script>`,
+    ].join('\n');
+}
+
+/** URL del formulario incrustado para la vista previa del panel (no envía ni mide). */
+export function formEmbedPreviewSrc(key: string, base = getWidgetBaseUrl()): string {
+    return `${base}/embed/form?key=${encodeURIComponent(key)}&vz_preview=1`;
+}

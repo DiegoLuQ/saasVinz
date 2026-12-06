@@ -32,6 +32,7 @@ export function GET(request: Request) {
         { path: '/tour' },
         { path: '/comparar-planes' },
         { path: '/diagnostico' },
+        { path: '/crear-cuenta' },
         { path: '/guias' },
         ...GUIAS.map((g) => ({ path: guiaPath(g.slug), lastmod: GUIA_LASTMOD[g.slug] })),
     ];

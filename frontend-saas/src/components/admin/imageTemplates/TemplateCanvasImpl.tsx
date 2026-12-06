@@ -8,7 +8,7 @@ import type {
     CollageLayer, CollagePhoto,
 } from '@/lib/admin/imageTemplates/types';
 import { TEXT_BG_DEFAULTS } from '@/lib/admin/imageTemplates/types';
-import { sampleCollagePhotos } from '@/lib/admin/imageTemplates/constants';
+import { collageLayoutOf, sampleCollagePhotos } from '@/lib/admin/imageTemplates/constants';
 
 /** Valores de los datos: textos por TextBinding y URLs de imagen por ImageBinding. */
 export type Bindings = Partial<Record<TextBinding | ImageBinding, string>>;
@@ -80,12 +80,12 @@ function coverRect(img: HTMLImageElement, w: number, h: number, zoom = 1, offX =
     };
 }
 
-function shapePath(ctx: Konva.Context, shape: PhotoLayer['shape'], w: number, h: number) {
+function shapePath(ctx: Konva.Context, shape: PhotoLayer['shape'], w: number, h: number, rFrac = 0.18) {
     ctx.beginPath();
     if (shape === 'circle') {
         ctx.ellipse(w / 2, h / 2, w / 2, h / 2, 0, 0, Math.PI * 2);
     } else if (shape === 'rounded') {
-        const r = Math.min(w, h) * 0.18;
+        const r = Math.min(w, h) * rFrac;
         ctx.moveTo(r, 0);
         ctx.lineTo(w - r, 0);
         ctx.quadraticCurveTo(w, 0, w, r);
@@ -206,15 +206,19 @@ function PhotoNode({ layer, fill, ...common }: NodeCommon & { layer: PhotoLayer;
 }
 
 /** Una casilla del collage: foto recortada con la forma, borde y resplandor de la capa. */
-function CollageCell({ layer, photo, x, y, w, h, nameH, k, width }: {
+function CollageCell({ layer, photo, x, y, w, h, nameH, k, width, rFrac = 0.18, overlayName = false }: {
     layer: CollageLayer; photo: CollagePhoto | null; x: number; y: number; w: number; h: number;
     nameH: number; k: number; width: number;
+    /** Redondeo de las esquinas (fracción del lado menor). */
+    rFrac?: number;
+    /** Nombre sobre la foto (diseños tipo Layout, sin espacio debajo). */
+    overlayName?: boolean;
 }) {
     const image = useImage(photo?.url);
     const glow = (layer.glow_blur || 0) * k;
     const border = (layer.border_width || 0) * k;
     const isCircle = layer.shape === 'circle';
-    const radius = layer.shape === 'rounded' ? Math.min(w, h) * 0.18 : 0;
+    const radius = layer.shape === 'rounded' ? Math.min(w, h) * rFrac : 0;
     const fontSize = (layer.name_size / 100) * width;
     return (
         <Group x={x} y={y}>
@@ -229,7 +233,7 @@ function CollageCell({ layer, photo, x, y, w, h, nameH, k, width }: {
                         shadowColor={layer.glow_color || '#ffffff'} shadowBlur={glow} shadowOpacity={1} />
                 )
             )}
-            <Group clipFunc={(ctx: Konva.Context) => shapePath(ctx, layer.shape, w, h)}>
+            <Group clipFunc={(ctx: Konva.Context) => shapePath(ctx, layer.shape, w, h, rFrac)}>
                 {image ? (
                     <KImage image={image} {...coverRect(image, w, h)} />
                 ) : (
@@ -239,6 +243,14 @@ function CollageCell({ layer, photo, x, y, w, h, nameH, k, width }: {
                             <Text width={w} height={h} align="center" verticalAlign="middle" text="♥"
                                 fill={layer.border_color || '#ffffff'} opacity={0.5} fontSize={Math.min(w, h) * 0.28} listening={false} />
                         )}
+                    </>
+                )}
+                {overlayName && layer.show_names && photo?.name && (
+                    <>
+                        <Rect y={h - fontSize * 2} width={w} height={fontSize * 2} fill="#000000" opacity={0.35} listening={false} />
+                        <Text y={h - fontSize * 2} width={w} height={fontSize * 2} align="center" verticalAlign="middle" padding={4}
+                            text={photo.name} ellipsis wrap="none" fontFamily={layer.name_font} fontSize={fontSize}
+                            fontStyle="600" fill={layer.name_color} listening={false} />
                     </>
                 )}
                 {border > 0 && (
@@ -265,6 +277,31 @@ function CollageNode({ layer, photos, ...common }: NodeCommon & { layer: Collage
     const k = width / REF_WIDTH;
     const boxW = (layer.width / 100) * width;
     const boxH = (layer.height / 100) * height;
+    const pick = (i: number): CollagePhoto | null => {
+        if (i < photos.length) return photos[i];
+        return layer.fill === 'repeat' && photos.length ? photos[i % photos.length] : null;
+    };
+
+    // Diseño tipo «Layout» de Instagram: casillas de distinto tamaño que llenan toda la caja.
+    const lay = collageLayoutOf(layer);
+    if (lay) {
+        const half = ((layer.gap / 100) * boxW) / 2;
+        const cellLayer = layer.shape === 'circle' ? { ...layer, shape: 'rounded' as const } : layer;
+        return (
+            <LayerGroup layer={layer} w={boxW} h={boxH} {...common}>
+                {common.editable && <Rect width={boxW} height={boxH} stroke="#ffffff40" dash={[4, 4]} />}
+                {lay.cells.map((c, i) => {
+                    const x0 = c.x * boxW + (c.x > 0.001 ? half : 0);
+                    const x1 = (c.x + c.w) * boxW - (c.x + c.w < 0.999 ? half : 0);
+                    const y0 = c.y * boxH + (c.y > 0.001 ? half : 0);
+                    const y1 = (c.y + c.h) * boxH - (c.y + c.h < 0.999 ? half : 0);
+                    return <CollageCell key={i} layer={cellLayer} photo={pick(i)} x={x0} y={y0} w={Math.max(4, x1 - x0)} h={Math.max(4, y1 - y0)}
+                        nameH={0} k={k} width={width} rFrac={0.06} overlayName />;
+                })}
+            </LayerGroup>
+        );
+    }
+
     const cols = Math.max(1, layer.cols);
     const rows = Math.max(1, layer.rows);
     const gap = (layer.gap / 100) * boxW;
@@ -274,10 +311,7 @@ function CollageNode({ layer, photos, ...common }: NodeCommon & { layer: Collage
     // Casillas cuadradas (o la forma que quepa): mismo lado, centradas en su espacio.
     const side = Math.max(4, Math.min(cellW, cellH));
     const slots = cols * rows;
-    const list: (CollagePhoto | null)[] = Array.from({ length: slots }, (_, i) => {
-        if (i < photos.length) return photos[i];
-        return layer.fill === 'repeat' && photos.length ? photos[i % photos.length] : null;
-    });
+    const list: (CollagePhoto | null)[] = Array.from({ length: slots }, (_, i) => pick(i));
     return (
         <LayerGroup layer={layer} w={boxW} h={boxH} {...common}>
             {common.editable && <Rect width={boxW} height={boxH} stroke="#ffffff40" dash={[4, 4]} />}

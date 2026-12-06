@@ -1,9 +1,11 @@
 import type { Metadata } from 'next';
+import { siteUrl } from '@/lib/vinzer/site';
 import CrearCuentaClient from '@/components/vinzer/CrearCuentaClient';
 
 export const metadata: Metadata = {
-    title: 'Crear cuenta gratis | Vinzer',
-    description: 'Crea gratis la cuenta de tu crematorio de mascotas en Vinzer: órdenes, seguimiento para las familias y certificados en un solo lugar.',
+    title: 'Crear cuenta para tu crematorio | Vinzer',
+    description: 'Crea la cuenta de tu crematorio en Vinzer y comienza a organizar tus solicitudes, órdenes y seguimiento de servicios.',
+    alternates: { canonical: siteUrl('/crear-cuenta') },
 };
 
 export default function CrearCuentaPage() {

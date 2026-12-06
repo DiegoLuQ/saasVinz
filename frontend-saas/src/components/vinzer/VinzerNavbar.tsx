@@ -144,7 +144,7 @@ export function VinzerNavbar({
                                 activeSection === 'trazabilidad' && isHomePage
                                     ? isLight ? 'text-[#0284C7]' : 'text-[#19B5FE]'
                                     : isLight
-                                        ? 'text-slate-600 hover:text-slate-900'
+                                        ? 'text-slate-950 hover:text-[#0284C7]'
                                         : 'text-[#C0C0C0] hover:text-white'
                             }`}
                         >
@@ -162,30 +162,12 @@ export function VinzerNavbar({
                                 activeSection === 'como-funciona' && isHomePage
                                     ? isLight ? 'text-[#0284C7]' : 'text-[#19B5FE]'
                                     : isLight
-                                        ? 'text-slate-600 hover:text-slate-900'
+                                        ? 'text-slate-950 hover:text-[#0284C7]'
                                         : 'text-[#C0C0C0] hover:text-white'
                             }`}
                         >
                             Cómo funciona
                             {activeSection === 'como-funciona' && isHomePage && (
-                                <span className={`absolute bottom-0 inset-x-0 h-[2px] ${isLight ? 'bg-[#0284C7]' : 'bg-[#19B5FE]'}`} />
-                            )}
-                        </a>
-
-                        {/* Planes */}
-                        <a
-                            href="#planes"
-                            onClick={(e) => handleLinkClick(e, '#planes')}
-                            className={`relative text-[11px] font-bold tracking-widest uppercase transition-all duration-300 py-1 ${
-                                activeSection === 'planes' && isHomePage
-                                    ? isLight ? 'text-[#0284C7]' : 'text-[#19B5FE]'
-                                    : isLight
-                                        ? 'text-slate-600 hover:text-slate-900'
-                                        : 'text-[#C0C0C0] hover:text-white'
-                            }`}
-                        >
-                            Planes
-                            {activeSection === 'planes' && isHomePage && (
                                 <span className={`absolute bottom-0 inset-x-0 h-[2px] ${isLight ? 'bg-[#0284C7]' : 'bg-[#19B5FE]'}`} />
                             )}
                         </a>
@@ -198,12 +180,30 @@ export function VinzerNavbar({
                                 activeSection === 'proposito' && isHomePage
                                     ? isLight ? 'text-[#0284C7]' : 'text-[#19B5FE]'
                                     : isLight
-                                        ? 'text-slate-600 hover:text-slate-900'
+                                        ? 'text-slate-950 hover:text-[#0284C7]'
                                         : 'text-[#C0C0C0] hover:text-white'
                             }`}
                         >
                             Propósito
                             {activeSection === 'proposito' && isHomePage && (
+                                <span className={`absolute bottom-0 inset-x-0 h-[2px] ${isLight ? 'bg-[#0284C7]' : 'bg-[#19B5FE]'}`} />
+                            )}
+                        </a>
+
+                        {/* Planes */}
+                        <a
+                            href="#planes"
+                            onClick={(e) => handleLinkClick(e, '#planes')}
+                            className={`relative text-[11px] font-bold tracking-widest uppercase transition-all duration-300 py-1 ${
+                                activeSection === 'planes' && isHomePage
+                                    ? isLight ? 'text-[#0284C7]' : 'text-[#19B5FE]'
+                                    : isLight
+                                        ? 'text-slate-950 hover:text-[#0284C7]'
+                                        : 'text-[#C0C0C0] hover:text-white'
+                            }`}
+                        >
+                            Planes
+                            {activeSection === 'planes' && isHomePage && (
                                 <span className={`absolute bottom-0 inset-x-0 h-[2px] ${isLight ? 'bg-[#0284C7]' : 'bg-[#19B5FE]'}`} />
                             )}
                         </a>
@@ -216,7 +216,7 @@ export function VinzerNavbar({
                                 activeSection === 'faqs' && isHomePage
                                     ? isLight ? 'text-[#0284C7]' : 'text-[#19B5FE]'
                                     : isLight
-                                        ? 'text-slate-600 hover:text-slate-900'
+                                        ? 'text-slate-950 hover:text-[#0284C7]'
                                         : 'text-[#C0C0C0] hover:text-white'
                             }`}
                         >
@@ -226,18 +226,18 @@ export function VinzerNavbar({
                             )}
                         </a>
 
-                        {/* Diagnóstico gratuito */}
+                        {/* Tour de la plataforma */}
                         <Link
-                            href="/diagnostico"
+                            href="/tour"
                             className={`relative text-[11px] font-bold tracking-widest uppercase transition-all duration-300 py-1 ${
-                                pathname === '/diagnostico'
+                                pathname === '/tour'
                                     ? isLight ? 'text-[#0284C7]' : 'text-[#19B5FE]'
                                     : isLight
-                                        ? 'text-slate-600 hover:text-slate-900'
+                                        ? 'text-slate-950 hover:text-[#0284C7]'
                                         : 'text-[#C0C0C0] hover:text-white'
                             }`}
                         >
-                            Diagnóstico
+                            Tour
                         </Link>
 
                         {/* DROPDOWN GUÍAS (AL FINAL DEL MENÚ) */}
@@ -256,7 +256,7 @@ export function VinzerNavbar({
                                     pathname.includes('/guias/')
                                         ? isLight ? 'text-[#0284C7]' : 'text-[#19B5FE]'
                                         : isLight
-                                            ? 'text-slate-600 hover:text-slate-900'
+                                            ? 'text-slate-950 hover:text-[#0284C7]'
                                             : 'text-[#C0C0C0] hover:text-white'
                                 }`}
                             >
@@ -451,6 +451,13 @@ export function VinzerNavbar({
                                     Cómo funciona
                                 </a>
                                 <a
+                                    href="#proposito"
+                                    onClick={(e) => handleLinkClick(e, '#proposito')}
+                                    className="text-xl font-bold py-2 border-b border-white/5"
+                                >
+                                    Propósito
+                                </a>
+                                <a
                                     href="#planes"
                                     onClick={(e) => handleLinkClick(e, '#planes')}
                                     className="text-xl font-bold py-2 border-b border-white/5"
@@ -465,11 +472,11 @@ export function VinzerNavbar({
                                     FAQ
                                 </a>
                                 <Link
-                                    href="/diagnostico"
+                                    href="/tour"
                                     onClick={() => setIsMobileMenuOpen(false)}
                                     className="text-xl font-bold py-2 border-b border-white/5"
                                 >
-                                    Diagnóstico
+                                    Tour
                                 </Link>
 
                                 {/* Guías Móvil al final */}

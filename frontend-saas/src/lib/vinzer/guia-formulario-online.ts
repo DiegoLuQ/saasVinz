@@ -18,12 +18,12 @@ export const GUIA_FORMULARIO_SLUG = 'formulario-cremacion-mascotas-online';
 
 export const GUIA_FORMULARIO_SEO = {
     // <= 60 caracteres.
-    title: 'Formulario de Cremación de Mascotas Online | Vinzer',
+    title: 'Formulario online para crematorios de mascotas | Vinzer',
     // ~155 caracteres.
-    description: 'Cómo recibir solicitudes de cremación de mascotas online: un formulario para familias por enlace o en tu sitio web, con fotos, servicios y seguimiento inmediato.',
-    headline: 'Formulario de cremación de mascotas online: cómo recibir solicitudes desde WhatsApp y tu sitio web',
+    description: 'Aprende cómo recibir solicitudes de cremación de mascotas desde tu web, recopilar los datos necesarios y organizar cada solicitud para su gestión.',
+    headline: 'Cómo recibir solicitudes de cremación de mascotas con un formulario online',
     datePublished: '2026-09-26',
-    dateModified: '2026-09-26',
+    dateModified: '2026-12-02',
     keywords: [
         'formulario de cremación de mascotas',
         'solicitud de cremación de mascota online',
@@ -54,7 +54,7 @@ export const GUIA_FORMULARIO_FAQ: GuiaFaq[] = [
     },
     {
         question: '¿Puedo poner el formulario dentro de mi página web?',
-        answer: 'Sí, en el plan ULTRA. Vinzer entrega un fragmento de código para pegar en una página existente o una página HTML completa lista para publicar, por ejemplo en form.tu-crematorio.cl. El formulario solo se muestra en los dominios que autorices y ajusta su alto automáticamente.',
+        answer: 'Sí, en los planes que lo incluyen. Vinzer entrega un fragmento de código para pegar en una página existente o una página HTML completa lista para publicar, por ejemplo en form.tu-crematorio.cl. El formulario solo se muestra en los dominios que autorices y ajusta su alto automáticamente.',
     },
     {
         question: '¿Cómo sabe el crematorio que llegó una solicitud?',

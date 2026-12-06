@@ -133,6 +133,11 @@ export interface CollageLayer {
     name_size: number;
     /** Si hay menos fotos que casillas: repetirlas o dejar casillas decorativas vacías. */
     fill: 'repeat' | 'empty';
+    /**
+     * Diseño tipo «Layout» de Instagram (id de COLLAGE_LAYOUTS): fotos de distinto tamaño que llenan
+     * toda la caja, sin espacio sobrante. Vacío/ausente = grilla cols × rows de casillas iguales.
+     */
+    layout?: string | null;
 }
 
 export interface CollagePhoto {

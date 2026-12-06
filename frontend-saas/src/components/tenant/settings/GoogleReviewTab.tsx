@@ -13,7 +13,6 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, CalendarClock, CheckCircle2, Loader2, Mail, Save, Star, Truck } from 'lucide-react';
 import { apiRequest } from '@/lib/tenant/api';
 import { useToast } from '@/app/(tenant)/tenant/context/ToastContext';
-import { ReviewEmailsList } from './ReviewEmailsList';
 
 interface ReviewConfig {
     enabled: boolean;
@@ -143,8 +142,8 @@ export function GoogleReviewTab() {
                 <ul className="space-y-1.5 text-xs text-muted-foreground">
                     <li className="flex items-start gap-1.5"><CheckCircle2 size={13} className="text-emerald-500 shrink-0 mt-px" /> Se envía una sola vez por orden.</li>
                     <li className="flex items-start gap-1.5"><CheckCircle2 size={13} className="text-emerald-500 shrink-0 mt-px" /> Si la orden se cancela o se reabre antes, no se envía.</li>
-                    <li className="flex items-start gap-1.5"><Mail size={13} className="text-sky-500 shrink-0 mt-px" /> Desde la orden o desde la lista de abajo puedes adelantarla con «Enviar ahora».</li>
-                    <li className="flex items-start gap-1.5"><AlertTriangle size={13} className="text-amber-500 shrink-0 mt-px" /> Si el servidor de correo la rechaza, se reintenta hasta 3 veces y verás el motivo abajo.</li>
+                    <li className="flex items-start gap-1.5"><Mail size={13} className="text-sky-500 shrink-0 mt-px" /> Desde la orden o desde Comunicación con familias → Reseñas de Google puedes adelantarla con «Enviar ahora».</li>
+                    <li className="flex items-start gap-1.5"><AlertTriangle size={13} className="text-amber-500 shrink-0 mt-px" /> Si el servidor de correo la rechaza, se reintenta hasta 3 veces y verás el motivo en Reseñas de Google.</li>
                 </ul>
 
                 <div className="flex items-center justify-end gap-3">
@@ -157,7 +156,15 @@ export function GoogleReviewTab() {
                 </div>
             </div>
 
-            <ReviewEmailsList />
+            {/* La lista de invitaciones vive en el menú: Clientes → Comunicación con familias → Reseñas de Google */}
+            <Link href="/dashboard/comunicacion/resenas"
+                className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 dark:border-white/10 px-5 py-4 hover:bg-slate-50 dark:hover:bg-white/5 transition-colors">
+                <span>
+                    <span className="block text-sm font-bold">Ver invitaciones programadas y enviadas</span>
+                    <span className="block text-xs text-muted-foreground">Quién la recibió, quién abrió Google, errores y «Enviar ahora». En Comunicación con familias → Reseñas de Google.</span>
+                </span>
+                <span className="text-sm font-bold text-primary shrink-0">Abrir →</span>
+            </Link>
         </div>
     );
 }

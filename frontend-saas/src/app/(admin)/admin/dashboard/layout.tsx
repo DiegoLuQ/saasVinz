@@ -1,11 +1,18 @@
 "use client";
 
-import React, { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import React, { Suspense, useEffect, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { Menu, Shield } from 'lucide-react';
 import Sidebar from '@/components/admin/Sidebar';
+import CommandPalette from '@/components/admin/CommandPalette';
 import { hasSession, clearToken } from '@/lib/auth/token';
 import { useAdminSSE } from '@/hooks/useAdminSSE';
+
+/** ?tab= de la URL para el menú (useSearchParams necesita su propio Suspense). */
+function SidebarWithTab(props: Omit<React.ComponentProps<typeof Sidebar>, 'currentTab'>) {
+    const tab = useSearchParams().get('tab');
+    return <Sidebar {...props} currentTab={tab} />;
+}
 
 function SSEMount() {
     useAdminSSE();
@@ -60,13 +67,21 @@ export default function DashboardLayout({
     return (
         <div className="min-h-screen bg-[#061121] flex text-white/90">
             <SSEMount />
-            <Sidebar
-                onLogout={handleLogout}
-                isCollapsed={isCollapsed}
-                setIsCollapsed={handleToggleCollapse}
-                isMobileOpen={isMobileOpen}
-                onMobileClose={() => setIsMobileOpen(false)}
-            />
+            <CommandPalette />
+            {(() => {
+                const sidebarProps = {
+                    onLogout: handleLogout,
+                    isCollapsed,
+                    setIsCollapsed: handleToggleCollapse,
+                    isMobileOpen,
+                    onMobileClose: () => setIsMobileOpen(false),
+                };
+                return (
+                    <Suspense fallback={<Sidebar {...sidebarProps} />}>
+                        <SidebarWithTab {...sidebarProps} />
+                    </Suspense>
+                );
+            })()}
             {/* En <lg el sidebar es un drawer: el contenido ocupa todo el ancho */}
             <div
                 className={`flex-1 transition-[margin] duration-500 ease-in-out ml-0 ${isCollapsed ? 'lg:ml-[80px]' : 'lg:ml-[288px]'} overflow-x-hidden`}

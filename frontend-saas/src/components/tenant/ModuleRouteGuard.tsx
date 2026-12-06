@@ -6,7 +6,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { Lock } from 'lucide-react';
 import { useSessionBootstrap } from '@/hooks/useSessionBootstrap';
 import { useFeatures } from '@/hooks/useFeatures';
-import { featureForPath, homeRouteFor, moduleForPath } from '@/lib/tenant/moduleRoutes';
+import { featureDefault, featureForPath, homeRouteFor, moduleForPath } from '@/lib/tenant/moduleRoutes';
 
 /** Módulos que ningún plan bloquea (igual que PLAN_EXEMPT_MODULES del backend). */
 const PLAN_EXEMPT_MODULES = ['dashboard', 'perfil', 'configuracion'];
@@ -42,7 +42,7 @@ export default function ModuleRouteGuard({ children }: { children: React.ReactNo
     const home = data ? homeRouteFor(activeModules, data.user?.role) : null;
     // Sin el flag configurado en el plan se permite (mismo criterio que el Sidebar).
     const feature = featureForPath(pathname);
-    const featureAllowed = !feature || hasFeature(feature, true);
+    const featureAllowed = !feature || hasFeature(feature, featureDefault(feature));
 
     useEffect(() => {
         if (data && !allowed && !planBlocked && home && home !== pathname) router.replace(home);

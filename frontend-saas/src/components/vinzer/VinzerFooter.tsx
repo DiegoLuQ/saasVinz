@@ -39,7 +39,8 @@ export function VinzerFooter({ theme = 'dark' }: VinzerFooterProps) {
                         </h5>
                         <ul className={`space-y-2.5 text-xs ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>
                             <li><a href="/#producto" className="hover:text-[#0284C7] transition-colors">Producto & Módulos</a></li>
-                            <li><a href="/#trazabilidad" className="hover:text-[#0284C7] transition-colors">Trazabilidad con QR</a></li>
+                            <li><Link href="/tour" className="hover:text-[#0284C7] transition-colors">Tour de la plataforma</Link></li>
+                            <li><a href="/#trazabilidad" className="hover:text-[#0284C7] transition-colors">Trazabilidad</a></li>
                             <li><a href="/#como-funciona" className="hover:text-[#0284C7] transition-colors">Cómo Funciona</a></li>
                             <li><a href="/#planes" className="hover:text-[#0284C7] transition-colors">Planes y Precios</a></li>
                             <li><Link href="/comparar-planes" className="hover:text-[#0284C7] transition-colors">Comparar Planes</Link></li>
@@ -72,7 +73,7 @@ export function VinzerFooter({ theme = 'dark' }: VinzerFooterProps) {
                                 </li>
                             ))}
                             <li><a href="/#faqs" className="hover:text-[#0284C7] transition-colors">Preguntas Frecuentes</a></li>
-                            <li><a href="/#trazabilidad" className="hover:text-[#0284C7] transition-colors">Trazabilidad en Vivo</a></li>
+                            <li><a href="/#seguimiento" className="hover:text-[#0284C7] transition-colors">Seguimiento para familias</a></li>
                         </ul>
                     </div>
 

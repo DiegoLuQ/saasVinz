@@ -1,119 +1,83 @@
 import React from 'react';
 import type { Metadata } from 'next';
 import VinzerLandingClient from '@/components/vinzer/VinzerLandingClient';
-import { fetchPlanHighlights, fetchPublicPlans } from '@/lib/api/plans';
+import { fetchPlanHighlights, fetchPublicPlans, type PublicPlan } from '@/lib/api/plans';
+import { plansOfferSchema } from '@/lib/vinzer/offerSchema';
 import { VINZER_FAQS } from '@/lib/vinzer-faqs';
-import { SITE_URL } from '@/lib/vinzer/site';
+import { DEFAULT_OG_IMAGE, HOME_DESCRIPTION, HOME_TITLE, SITE_URL } from '@/lib/vinzer/site';
 
-// Server-Side Metadata Generation for the main Vinzer landing page
-export async function generateMetadata(): Promise<Metadata> {
+/** Configuración editable de la landing (imágenes, video, galería, WhatsApp, imagen al compartir). */
+async function fetchLandingConfig(): Promise<{ seo?: { ogImage?: string }; [key: string]: unknown } | null> {
     try {
         const baseUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
-        const response = await fetch(`${baseUrl}/api/public/landing-config`, {
-            next: { tags: ['landing-config'] },
-        });
-
-        if (!response.ok) throw new Error('Config fetch failed');
-
-        const data = await response.json();
-        const seo = data.config?.seo || {};
-
-        return {
-            metadataBase: new URL(SITE_URL),
-            title: (seo.title && seo.title !== 'App - Crematorio de Mascotas') ? seo.title : "Vinzer | Software para crematorios de mascotas en Chile",
-            description: (seo.description && seo.description !== 'Gestión integral para crematorios') ? seo.description : "Software para crematorios de mascotas. Gestiona servicios, trazabilidad, evidencias, certificados y seguimiento familiar con Vinzer.",
-            keywords: [
-                'software para crematorios de mascotas',
-                'software para crematorios de mascotas en Chile',
-                'sistema para crematorios de mascotas',
-                'software crematorio mascotas',
-                'gestión crematorio mascotas',
-                'trazabilidad cremación mascotas',
-                'seguimiento cremación mascota',
-                'certificado cremación mascota',
-            ],
-            robots: seo.robots || "index, follow",
-            openGraph: {
-                title: seo.ogTitle || "Vinzer | Software para crematorios de mascotas en Chile",
-                description: seo.ogDescription || "Software para crematorios de mascotas. Gestiona servicios, trazabilidad, evidencias, certificados y seguimiento familiar con Vinzer.",
-                images: seo.ogImage
-                    ? [{ url: seo.ogImage }]
-                    : [{ url: '/images/og-image-vinzer.jpg', width: 1200, height: 630, alt: 'Panel de gestión de Vinzer' }],
-                url: SITE_URL,
-                siteName: 'Vinzer',
-                locale: 'es_CL',
-                type: 'website',
-            },
-            twitter: {
-                card: 'summary_large_image',
-                title: seo.ogTitle || "Vinzer | Software para crematorios de mascotas en Chile",
-                description: seo.ogDescription || "Software para crematorios de mascotas. Gestiona servicios, trazabilidad, evidencias, certificados y seguimiento familiar con Vinzer.",
-                images: seo.ogImage ? [seo.ogImage] : ['/images/og-image-vinzer.jpg'],
-            },
-            alternates: {
-                canonical: seo.canonical || SITE_URL,
-            },
-        };
+        const response = await fetch(`${baseUrl}/api/public/landing-config`, { next: { tags: ['landing-config'] } });
+        if (!response.ok) return null;
+        return (await response.json()).config ?? null;
     } catch (error) {
-        console.error('SEO metadata fetch error on root domain:', error);
-        return {
-            metadataBase: new URL(SITE_URL),
-            title: "Vinzer | Software para crematorios de mascotas en Chile",
-            description: "Software para crematorios de mascotas. Gestiona servicios, trazabilidad, evidencias, certificados y seguimiento familiar con Vinzer.",
-        };
+        console.error('Error fetching landing config on root domain page:', error);
+        return null;
     }
 }
 
-export default async function VinzerLandingPage() {
-    let config = null;
+// Título, descripción y canonical salen del código (lib/vinzer/site.ts); de la base solo la imagen al compartir.
+export async function generateMetadata(): Promise<Metadata> {
+    const config = await fetchLandingConfig();
+    const ogImage = config?.seo?.ogImage || undefined;
+    return {
+        metadataBase: new URL(SITE_URL),
+        title: HOME_TITLE,
+        description: HOME_DESCRIPTION,
+        robots: 'index, follow',
+        openGraph: {
+            title: HOME_TITLE,
+            description: HOME_DESCRIPTION,
+            images: ogImage
+                ? [{ url: ogImage }]
+                : [{ url: DEFAULT_OG_IMAGE, width: 1200, height: 630, alt: 'Panel de gestión de Vinzer' }],
+            url: SITE_URL,
+            siteName: 'Vinzer',
+            locale: 'es_CL',
+            type: 'website',
+        },
+        twitter: {
+            card: 'summary_large_image',
+            title: HOME_TITLE,
+            description: HOME_DESCRIPTION,
+            images: [ogImage || DEFAULT_OG_IMAGE],
+        },
+        alternates: { canonical: SITE_URL },
+    };
+}
 
+export default async function VinzerLandingPage() {
     // Los planes se leen en el servidor para que los precios queden en el HTML
     // (SEO) y salgan de la misma tabla que aplica los topes en el backend.
     const [plans, highlights] = await Promise.all([fetchPublicPlans(), fetchPlanHighlights()]);
 
-    try {
-        const baseUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
-        const response = await fetch(`${baseUrl}/api/public/landing-config`, {
-            next: { tags: ['landing-config'] },
-        });
-
-        if (response.ok) {
-            const data = await response.json();
-            config = data.config;
-        }
-    } catch (error) {
-        console.error('Error fetching landing config on root domain page:', error);
-    }
+    const config = await fetchLandingConfig();
 
     return (
         <>
             {/* Structured Schema JSON-LD can be here */}
-            <VinzerLandingPageSchema />
+            <VinzerLandingPageSchema plans={plans} />
             <VinzerLandingClient initialConfig={config} initialPlans={plans} initialHighlights={highlights} />
         </>
     );
 }
 
-function VinzerLandingPageSchema() {
-    // Definición de Esquema JSON-LD para SoftwareApplication
+function VinzerLandingPageSchema({ plans }: { plans: PublicPlan[] | null }) {
+    // SoftwareApplication. El precio sale de los planes de la base (plansOfferSchema). Sin valoraciones:
+    // solo se podrán agregar cuando existan reseñas reales y visibles en la página (política de Google).
+    const offers = plansOfferSchema(plans);
     const softwareSchema = {
         '@context': 'https://schema.org',
         '@type': 'SoftwareApplication',
         'name': 'Vinzer',
-        'operatingSystem': 'All',
+        'url': SITE_URL,
+        'operatingSystem': 'Web',
         'applicationCategory': 'BusinessApplication',
-        'description': 'Plataforma SaaS multi-tenant para la gestión de crematorios de mascotas. Código de verificación único por servicio, evidencia fotográfica por fase, seguimiento público en tiempo real para las familias y certificados digitales verificables.',
-        'offers': {
-            '@type': 'Offer',
-            'price': '29900',
-            'priceCurrency': 'CLP',
-            'category': 'SaaS'
-        },
-        'aggregateRating': {
-            '@type': 'AggregateRating',
-            'ratingValue': '4.9',
-            'reviewCount': '12'
-        }
+        'description': HOME_DESCRIPTION,
+        ...(offers ? { offers } : {}),
     };
 
     // Definición de Esquema JSON-LD para FAQPage (Rich Snippets).

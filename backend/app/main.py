@@ -266,6 +266,8 @@ from app.api.internal.creator.catalog_funnel.router import router as creator_cat
 app.include_router(creator_catalog_funnel_router, prefix="/api/internal/creator/catalog-funnel", tags=["Creator - KPIs del catálogo"])
 from app.api.internal.creator.diagnostics.router import router as creator_diagnostics_router
 app.include_router(creator_diagnostics_router, prefix="/api/internal/creator/diagnostics", tags=["Creator - Diagnóstico 360"])
+from app.api.internal.creator.market.router import router as creator_market_router
+app.include_router(creator_market_router, prefix="/api/internal/creator/market", tags=["Creator - Estudio de mercado"])
 app.include_router(creator_plans_router, prefix="/api/internal/creator/subscription-plans", tags=["Creator - Planes"])
 app.include_router(creator_subscriptions_router, prefix="/api/internal/creator", tags=["Creator - Subscriptions"])
 app.include_router(creator_notifications_router, prefix="/api/internal/creator/notifications", tags=["Creator - Notificaciones"])
@@ -398,6 +400,8 @@ from app.api.public.tracking.router import router as tracking_router
 app.include_router(tracking_router, prefix="/api/public/tracking", tags=["Público - Seguimiento"])
 from app.api.public.review.router import router as public_review_router
 app.include_router(public_review_router, prefix="/api/public/review", tags=["Público - Reseña Google"])
+from app.api.public.moon.router import router as public_moon_router
+app.include_router(public_moon_router, prefix="/api/public/moon", tags=["Público - Moon WhatsApp"])
 
 from app.api.public.catalog.router import router as public_catalog_router
 app.include_router(public_catalog_router, prefix="/api/public/catalog", tags=["Público - Catálogo"])

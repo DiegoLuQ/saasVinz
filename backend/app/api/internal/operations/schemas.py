@@ -453,6 +453,15 @@ class DashboardStatData(BaseModel):
     new_customers_this_month: int = 0
     new_customers_previous_month: int = 0
     cremations_previous_month: int = 0
+    # Mes anterior completo (día 1 al último día)
+    cremations_previous_month_total: int = 0
+    previous_month_revenue_total: float = 0.0
+    new_pets_previous_month_total: int = 0
+    new_customers_previous_month_total: int = 0
+    # Órdenes de cremación creadas (sin canceladas): este mes, mes anterior a la fecha y completo
+    orders_this_month: int = 0
+    orders_previous_month: int = 0
+    orders_previous_month_total: int = 0
     partner_orders_this_month: int = 0
     pending_commissions_amount: float = 0.0
 
@@ -508,6 +517,9 @@ class DashboardSummarySchema(BaseModel):
     pipeline_counts: DashboardPipelineCounts = DashboardPipelineCounts()
     low_stock_products: List[DashboardLowStockProduct] = []
     active_count: int = 0
+    # Totales reales de las listas (que vienen limitadas: En Proceso 8, Atrasadas 10)
+    recent_cremations_total: int = 0
+    overdue_cremations_total: int = 0
     model_config = {"from_attributes": True}
 
 # Document Schemas

@@ -3,6 +3,7 @@
 import { useEffect, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { hasSession } from '@/lib/auth/token';
+import { MENU_BADGES_KEY } from '@/hooks/useAdminMenuBadges';
 
 const SSE_URL = '/api/internal/creator/notifications/stream';
 const POLL_INTERVAL_MS = 10_000;
@@ -37,6 +38,8 @@ export function useAdminSSE() {
                 try {
                     const notif = JSON.parse(e.data);
                     retriesRef.current = 0;
+                    // Una notificación suele traer un pendiente nuevo (compra, lead, caída): refrescar los contadores del menú
+                    queryClient.invalidateQueries({ queryKey: MENU_BADGES_KEY });
 
                     queryClient.setQueryData<any>(['admin-bootstrap'], (old: any) => {
                         if (!old) return old;

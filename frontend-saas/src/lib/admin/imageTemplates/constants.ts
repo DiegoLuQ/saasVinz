@@ -102,6 +102,55 @@ export function sampleCollagePhotos(n = 40): CollagePhoto[] {
     }));
 }
 
+/** Casilla de un diseño tipo Layout: posición y tamaño en fracción (0–1) de la caja del collage. */
+export interface LayoutCell { x: number; y: number; w: number; h: number }
+
+const T = 1 / 3;
+/**
+ * Diseños tipo «Layout» de Instagram: las fotos llenan toda la caja (sin márgenes ni huecos),
+ * con tamaños distintos. Pensados para 3:4 / 4:5 pero sirven en cualquier formato.
+ */
+export const COLLAGE_LAYOUTS: { id: string; label: string; cells: LayoutCell[] }[] = [
+    { id: 'l2-rows', label: '2 · arriba y abajo', cells: [{ x: 0, y: 0, w: 1, h: 0.5 }, { x: 0, y: 0.5, w: 1, h: 0.5 }] },
+    { id: 'l2-cols', label: '2 · lado a lado', cells: [{ x: 0, y: 0, w: 0.5, h: 1 }, { x: 0.5, y: 0, w: 0.5, h: 1 }] },
+    { id: 'l3-top', label: '3 · una grande arriba', cells: [{ x: 0, y: 0, w: 1, h: 0.6 }, { x: 0, y: 0.6, w: 0.5, h: 0.4 }, { x: 0.5, y: 0.6, w: 0.5, h: 0.4 }] },
+    { id: 'l3-left', label: '3 · una grande a la izquierda', cells: [{ x: 0, y: 0, w: 0.6, h: 1 }, { x: 0.6, y: 0, w: 0.4, h: 0.5 }, { x: 0.6, y: 0.5, w: 0.4, h: 0.5 }] },
+    { id: 'l4-grid', label: '4 · cuadrícula', cells: [{ x: 0, y: 0, w: 0.5, h: 0.5 }, { x: 0.5, y: 0, w: 0.5, h: 0.5 }, { x: 0, y: 0.5, w: 0.5, h: 0.5 }, { x: 0.5, y: 0.5, w: 0.5, h: 0.5 }] },
+    { id: 'l4-top', label: '4 · una grande arriba', cells: [{ x: 0, y: 0, w: 1, h: 0.62 }, { x: 0, y: 0.62, w: T, h: 0.38 }, { x: T, y: 0.62, w: T, h: 0.38 }, { x: 2 * T, y: 0.62, w: T, h: 0.38 }] },
+    { id: 'l4-left', label: '4 · una grande a la izquierda', cells: [{ x: 0, y: 0, w: 0.62, h: 1 }, { x: 0.62, y: 0, w: 0.38, h: T }, { x: 0.62, y: T, w: 0.38, h: T }, { x: 0.62, y: 2 * T, w: 0.38, h: T }] },
+    { id: 'l5-2-3', label: '5 · dos arriba, tres abajo', cells: [
+        { x: 0, y: 0, w: 0.5, h: 0.5 }, { x: 0.5, y: 0, w: 0.5, h: 0.5 },
+        { x: 0, y: 0.5, w: T, h: 0.5 }, { x: T, y: 0.5, w: T, h: 0.5 }, { x: 2 * T, y: 0.5, w: T, h: 0.5 }] },
+    { id: 'l5-top', label: '5 · una grande arriba', cells: [
+        { x: 0, y: 0, w: 1, h: 0.6 },
+        { x: 0, y: 0.6, w: 0.25, h: 0.4 }, { x: 0.25, y: 0.6, w: 0.25, h: 0.4 }, { x: 0.5, y: 0.6, w: 0.25, h: 0.4 }, { x: 0.75, y: 0.6, w: 0.25, h: 0.4 }] },
+    { id: 'l5-left', label: '5 · una grande y cuatro al lado', cells: [
+        { x: 0, y: 0, w: 0.5, h: 1 },
+        { x: 0.5, y: 0, w: 0.25, h: 0.5 }, { x: 0.75, y: 0, w: 0.25, h: 0.5 }, { x: 0.5, y: 0.5, w: 0.25, h: 0.5 }, { x: 0.75, y: 0.5, w: 0.25, h: 0.5 }] },
+    { id: 'l5-center', label: '5 · una ancha al centro', cells: [
+        { x: 0, y: 0, w: 0.5, h: 0.32 }, { x: 0.5, y: 0, w: 0.5, h: 0.32 },
+        { x: 0, y: 0.32, w: 1, h: 0.36 },
+        { x: 0, y: 0.68, w: 0.5, h: 0.32 }, { x: 0.5, y: 0.68, w: 0.5, h: 0.32 }] },
+    { id: 'l5-big-center', label: '5 · una grande y cuatro en las esquinas', cells: [
+        { x: 0, y: 0, w: 0.5, h: 0.25 }, { x: 0.5, y: 0, w: 0.5, h: 0.25 },
+        { x: 0, y: 0.25, w: 1, h: 0.5 },
+        { x: 0, y: 0.75, w: 0.5, h: 0.25 }, { x: 0.5, y: 0.75, w: 0.5, h: 0.25 }] },
+    { id: 'l6-grid', label: '6 · dos columnas', cells: [0, 1, 2].flatMap(r => [0, 1].map(c => ({ x: c * 0.5, y: r * T, w: 0.5, h: T }))) },
+    { id: 'l6-big', label: '6 · una grande y cinco alrededor', cells: [
+        { x: 0, y: 0, w: 2 * T, h: 2 * T }, { x: 2 * T, y: 0, w: T, h: T }, { x: 2 * T, y: T, w: T, h: T },
+        { x: 0, y: 2 * T, w: T, h: T }, { x: T, y: 2 * T, w: T, h: T }, { x: 2 * T, y: 2 * T, w: T, h: T }] },
+];
+
+export function collageLayoutOf(layer: { layout?: string | null }) {
+    return layer.layout ? COLLAGE_LAYOUTS.find(l => l.id === layer.layout) || null : null;
+}
+
+/** Fotos que caben en un collage: casillas del diseño tipo Layout, o columnas × filas. */
+export function collageCapacity(layer: { layout?: string | null; cols: number; rows: number }): number {
+    const lay = collageLayoutOf(layer);
+    return lay ? lay.cells.length : Math.max(1, layer.cols) * Math.max(1, layer.rows);
+}
+
 export const COLLAGE_GRIDS: { cols: number; rows: number }[] = [
     { cols: 3, rows: 2 }, { cols: 3, rows: 3 }, { cols: 4, rows: 3 }, { cols: 3, rows: 4 },
     { cols: 4, rows: 4 }, { cols: 5, rows: 4 }, { cols: 4, rows: 5 }, { cols: 5, rows: 5 },

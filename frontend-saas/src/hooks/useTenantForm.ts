@@ -6,7 +6,7 @@ import { useGoogleReCaptcha } from 'react-google-recaptcha-v3';
 import { compressImages } from '@/lib/clientImageCompressor';
 import { Service } from '@/components/public/ServiceSelectionStep';
 import { saveDraftImages, loadDraftImages, clearDraftImages } from '@/lib/formDraftImages';
-import { changedFields, formSessionId, resetFormSession, sendFormEvent, type FormEventKind } from '@/lib/formEvents';
+import { changedFields, formSessionId, resetFormSession, sendFormEvent, type FormEventKind, isPanelPreview } from '@/lib/formEvents';
 import { MAX_MEMORIAL_PHOTOS } from '@/components/public/ImageUploadStep';
 import { isFuturePartialDate, isValidPartialDate } from '@/lib/petDates';
 import { cleanPhaseOrder, mergeWelcomeModal, phaseName, phrasePhase, planFitsWeight, planPriceForTier, PHASE_DEFAULTS, resolveFormConfig, tierForWeight, type PhaseKey, type PublicFormConfig, type WeightTier } from '@/lib/publicFormConfig';
@@ -35,6 +35,18 @@ export interface Tenant {
     track_form?: boolean;
     /** Cobro de traslado por comuna (lib/transport.ts); null = no se cobra */
     transport?: PublicTransport | null;
+    /** Fondo elegido entre los de Vinzer (components/public/FormBackground.tsx); null = cielo animado */
+    form_background?: PublicFormBackground | null;
+}
+
+export interface PublicFormBackground {
+    id: string;
+    portrait_url: string;
+    landscape_url: string;
+    /** Borde leve de los campos */
+    accent: 'gold' | 'sky' | 'none';
+    /** % del velo de lectura sobre la imagen (0–70) */
+    veil: number;
 }
 
 export interface OwnerData {
@@ -110,7 +122,8 @@ export const INITIAL_PET_DATA: PetData = {
 };
 
 /** Botón «Conoce a tu angelito» de la pantalla final (respuesta de submit-form). */
-export interface AngelWhatsapp { code: string; assistant_name: string; phone: string; url: string }
+/** qr_url = enlace contado para el QR del computador (en local = url directo). */
+export interface AngelWhatsapp { code: string; assistant_name: string; phone: string; url: string; qr_url?: string }
 
 export function useTenantForm(
     slug: string,
@@ -717,6 +730,10 @@ export function useTenantForm(
     // 9. Envío con compresión de imágenes en el cliente
     const handleSubmit = async () => {
         if (!tenant) return;
+        if (isPanelPreview()) {
+            alert('Vista previa del panel: el formulario no se envía.');
+            return;
+        }
         setIsSubmitting(true);
         trackFormEvent('submit_click');
 

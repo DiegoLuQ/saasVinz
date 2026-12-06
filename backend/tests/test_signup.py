@@ -45,7 +45,7 @@ def test_registro_confirmacion_y_crematorio_free(client, db, world, sent_emails)
     assert tenant.signup_source == "self" and tenant.subscription_plan_id == world["free_plan_id"]
     assert tenant.terms_accepted_at is not None
     steps = db.query(models.WorkflowStep).filter(models.WorkflowStep.tenant_id == tenant.id).order_by(models.WorkflowStep.order_index).all()
-    assert len(steps) == 5 and steps[-1].notify_family
+    assert len(steps) == 6 and steps[-1].notify_family and steps[0].name == "Retiro y recepción de la mascota"
     # Regalo de bienvenida: 1 crédito IA en el bolsillo extra, registrado en el historial.
     bal = db.query(models.AiCreditBalance).filter(models.AiCreditBalance.tenant_id == tenant.id).one()
     assert bal.extra_remaining == 1

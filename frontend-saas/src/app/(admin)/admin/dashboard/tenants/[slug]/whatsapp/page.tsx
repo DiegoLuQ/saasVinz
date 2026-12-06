@@ -14,6 +14,7 @@ import { AlertTriangle, CheckCircle2, Loader2, MessageCircle, Pause, Play, QrCod
 import { apiRequest } from '@/lib/admin/api';
 import { formatChileDate, formatChileTime } from '@/lib/dates';
 import SentDataModal from '@/components/admin/whatsapp/SentDataModal';
+import GroupAlertsCard from '@/components/admin/whatsapp/GroupAlertsCard';
 import { channelBadge, formatPhone, MODE_LABEL, type EvoMode, type EvoTenant } from '@/lib/admin/whatsappEvo';
 
 const card = 'bg-white/5 border border-white/10 rounded-2xl p-6 space-y-4';
@@ -221,12 +222,17 @@ export default function TenantWhatsappPage() {
                             </div>
                             <p className="text-xs text-white/40 mt-1.5">
                                 {m === 'shared_pro'
-                                    ? 'Sale desde el número de Vinzer con el texto oficial y la opción BAJA.'
-                                    : 'Sale desde el chip del crematorio, con texto libre editable por el operador.'}
+                                    ? 'Plan PRO. Número de Vinzer: solo avisos de fases a las familias (texto oficial + BAJA). Sin grupos.'
+                                    : 'Plan ULTRA. Un solo número, el chip del crematorio: avisos a las familias (texto libre) y alertas al grupo del equipo. El compartido solo entra como respaldo si el chip se cae.'}
                             </p>
                         </label>
                     ))}
                 </div>
+                {t.suggested_mode === 'dedicated_ultra' && curMode === 'shared_pro' && (
+                    <p className="text-xs text-amber-200 flex gap-2"><AlertTriangle size={14} className="shrink-0 mt-0.5" />
+                        Este crematorio es ULTRA: le corresponde su chip propio. Con el número compartido pierde el texto libre y las alertas al grupo del equipo.
+                    </p>
+                )}
                 <div className="grid sm:grid-cols-2 gap-3">
                     <div>
                         <label className="text-xs uppercase font-bold text-white/40 mb-1 block">Teléfono de atención del crematorio</label>
@@ -335,6 +341,11 @@ export default function TenantWhatsappPage() {
                     )}
                     <p className="text-xs text-white/30">El QR dura unos 60 segundos: genéralo durante la videollamada con el crematorio.</p>
                 </div>
+            )}
+
+            {hasAccount && (t.mode === 'dedicated_ultra' || t.group_alerts?.plan_allows) && (
+                <GroupAlertsCard slug={slug} tenant={t}
+                    onSaved={r => qc.setQueryData(key, (old: EvoTenant | undefined) => ({ ...(old || {}), ...r }))} />
             )}
 
             {msg && <p className={`text-sm ${msg.ok ? 'text-emerald-400' : 'text-rose-400'}`}>{msg.text}</p>}

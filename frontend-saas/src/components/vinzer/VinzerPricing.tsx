@@ -124,7 +124,7 @@ export function VinzerPricing({ theme = 'dark', initialPlans = null, initialHigh
                     </div>
 
                     <h2 className={`text-3xl md:text-5xl font-black leading-tight ${isLight ? 'text-slate-900' : 'text-white'}`}>
-                        Planes
+                        Planes para cada etapa de tu crematorio
                     </h2>
 
                     {/* Garantía transversal. El seguimiento público no está limitado por plan. */}
@@ -436,8 +436,8 @@ function FreePlanBlock({ plan, isLight }: { plan: PublicPlan; isLight: boolean }
                 </h3>
 
                 <p className={`text-sm leading-relaxed max-w-xl ${isLight ? 'text-slate-600' : 'text-[#C0C0C0]'}`}>
-                    {copy.tagline} Sin tarjeta, sin contrato y sin plazo: usas la plataforma completa
-                    con un volumen acotado y subes de plan cuando tu operación lo pida.
+                    {copy.tagline} Comienza sin tarjeta con las herramientas del plan gratuito y sube de plan
+                    cuando tu operación lo pida.
                 </p>
 
                 <ul className={`grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2 text-[11px] pt-1 ${

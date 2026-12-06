@@ -122,7 +122,7 @@ function SectionCard({
                     <div className="w-9 h-9 rounded-xl bg-sky-100 dark:bg-sky-950/40 text-sky-600 dark:text-sky-400 flex items-center justify-center">
                         <Icon size={16} />
                     </div>
-                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+                    <h3 className="form-heading !text-base text-slate-700 dark:text-slate-300">
                         {title}
                     </h3>
                 </div>
@@ -146,7 +146,7 @@ function DataRow({ label, value }: { label: string; value?: string }) {
     if (!value || value === '—') return null;
     return (
         <div className="flex items-start gap-2 py-2">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500 w-32 sm:w-36 shrink-0 pt-0.5">
+            <span className="font-serif italic text-sm text-slate-400 dark:text-slate-500 w-32 sm:w-36 shrink-0 pt-0.5">
                 {label}
             </span>
             <span className="text-sm text-slate-700 dark:text-slate-200 font-normal leading-relaxed">
@@ -606,7 +606,7 @@ export default function SummaryStep({ ownerData, petData, selectedServices, serv
         <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
             {/* Header */}
             <div className="text-center mb-8">
-                <h2 className="text-3xl font-extrabold uppercase italic tracking-tight text-slate-800 dark:text-slate-100 mb-1.5">
+                <h2 className="form-title text-slate-800 dark:text-slate-100 mb-1.5">
                     Revisa tu solicitud
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400 font-normal tracking-wide">

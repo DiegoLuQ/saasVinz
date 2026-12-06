@@ -21,7 +21,6 @@ import { VinzerNavbar } from './VinzerNavbar';
 import { VinzerFooter } from './VinzerFooter';
 import { VinzerGuideTOC, TOCItem } from './VinzerGuideTOC';
 import { VinzerGuideAccordion } from './VinzerGuideAccordion';
-import { VinzerMemorialBanner } from './VinzerMemorialBanner';
 import { useVinzerTheme, formatFecha, SectionTitle } from './guide-shared';
 import { GUIA_SEGUIMIENTO_FAQ, GUIA_SEGUIMIENTO_SEO } from '@/lib/vinzer/guia-seguimiento';
 
@@ -67,7 +66,7 @@ const COMPARATIVA = [
     { tema: 'Tranquilidad de la familia', sin: 'Incertidumbre entre llamadas', con: 'Etapas con fotos, fechas y comentarios' },
     { tema: 'Tiempo del equipo', sin: 'Interrupciones para responder consultas', con: 'Registrar el avance una vez' },
     { tema: 'Compartir con otros familiares', sin: 'Repetir la información a cada uno', con: 'Reenviar el mismo enlace' },
-    { tema: 'Al terminar el servicio', sin: 'Solo la entrega de la urna', con: 'Tarjeta de recuerdo descargable (y homenaje en ULTRA)' },
+    { tema: 'Al terminar el servicio', sin: 'Solo la entrega de la urna', con: 'Tarjeta de recuerdo descargable (y página de homenaje, según el plan)' },
 ];
 
 export function GuiaSeguimientoClient() {
@@ -199,7 +198,7 @@ export function GuiaSeguimientoClient() {
                             </div>
                             <p className="text-sm">
                                 El enlace no requiere cuenta ni contraseña. La página muestra el estado más reciente cada vez que la
-                                familia la abre o la recarga. En el plan ULTRA, una vez entregado el servicio, la página se transforma
+                                familia la abre o la recarga. En los planes que lo incluyen, una vez entregado el servicio, la página se transforma
                                 en un espacio de homenaje a la mascota.
                             </p>
                         </section>
@@ -325,7 +324,6 @@ export function GuiaSeguimientoClient() {
             </main>
 
             <div className="relative z-10">
-                <VinzerMemorialBanner theme={theme} />
             </div>
             <VinzerFooter theme={theme} />
         </div>

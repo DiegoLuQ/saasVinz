@@ -1,5 +1,6 @@
 import React from 'react';
 import type { Metadata } from 'next';
+import { siteUrl } from '@/lib/vinzer/site';
 import Link from 'next/link';
 import { ArrowLeft, Check, Minus, Star } from 'lucide-react';
 import { VinzerLogo } from '@/components/vinzer/VinzerLogo';
@@ -8,12 +9,14 @@ import { planCta, VINZER_WHATSAPP, type PlanCtaKind } from '@/lib/vinzer/planCta
 import { ComparePlansScroller } from '@/components/vinzer/ComparePlansScroller';
 
 export const metadata: Metadata = {
-    title: 'Comparar Planes | Vinzer',
-    description: 'Compara detalladamente las características de los planes Free, Track, Normal, Pro y Ultra de Vinzer. Elige la mejor opción para modernizar tu crematorio.',
+    title: 'Planes de Vinzer | Software para crematorios de mascotas',
+    // Sin nombres de planes: salen de la base y el SuperAdmin puede renombrarlos.
+    description: 'Compara las herramientas de Vinzer para organizar tu crematorio de mascotas. Revisa las funciones disponibles en cada plan y encuentra la opción adecuada para tu operación.',
     robots: {
         index: true,
         follow: true,
-    }
+    },
+    alternates: { canonical: siteUrl('/comparar-planes') },
 };
 
 const WHATSAPP_BASE = VINZER_WHATSAPP;
@@ -140,10 +143,11 @@ export default async function CompararPlanesPage() {
                         <span className="text-[10px] font-bold text-[#E0B84D] uppercase tracking-widest">Comparativa Completa</span>
                     </div>
                     <h1 className="text-3xl md:text-5xl font-heading font-bold text-[#FFFFFF] leading-tight">
-                        Encuentra el plan perfecto para tu crematorio.
+                        Encuentra el plan adecuado para tu crematorio
                     </h1>
                     <p className="text-slate-400 font-medium">
-                        Conoce las diferencias y límites detallados de cada plan. Sin sorpresas, transparencia absoluta.
+                        Conoce las diferencias y límites de cada plan: son los mismos que aplica la plataforma. El plan gratuito
+                        se activa al crear tu cuenta; los planes pagados se contratan con nuestro equipo por WhatsApp.
                     </p>
                     {pct > 0 && discount?.launch && (
                         <p className="text-xs font-semibold text-emerald-300">
@@ -161,6 +165,7 @@ export default async function CompararPlanesPage() {
                     </div>
                 ) : (
                     <>
+                        <h2 className="text-lg md:text-xl font-bold text-[#FFFFFF] mb-4 text-center">Compara las herramientas disponibles</h2>
                         {/* Hint de scroll: en móvil la tabla excede el viewport */}
                         <div className="xl:hidden flex items-center justify-center gap-2 mb-3 text-[10px] font-bold uppercase tracking-widest text-slate-400">
                             Desliza para comparar los {plans.length} planes · PRO al centro
@@ -238,7 +243,7 @@ export default async function CompararPlanesPage() {
                 )}
 
                 <div className="mt-16 bg-[#0b0a24] border border-white/10 rounded-[2rem] p-8 md:p-12 text-center max-w-4xl mx-auto space-y-6">
-                    <h3 className="text-xl md:text-2xl font-black text-[#FFFFFF]">¿Tienes alguna duda sobre qué plan necesitas?</h3>
+                    <h2 className="text-xl md:text-2xl font-black text-[#FFFFFF]">¿Necesitas ayuda para elegir?</h2>
                     <p className="text-xs md:text-sm text-slate-400 max-w-2xl mx-auto leading-relaxed">
                         Si tu crematorio tiene necesidades especiales, requiere más usuarios o mayor cupo mensual, podemos crear una cotización personalizada adaptada a tu escala.
                     </p>

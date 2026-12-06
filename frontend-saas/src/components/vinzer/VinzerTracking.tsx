@@ -72,7 +72,7 @@ export function VinzerTracking({ theme = 'dark' }: VinzerTrackingProps) {
                                     isLight ? 'text-slate-900' : 'text-white'
                                 }`}
                             >
-                                Seguimiento de la cremación
+                                Mantén informadas a las familias
                             </h2>
 
                             {/* Descripción */}

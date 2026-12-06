@@ -6,6 +6,7 @@ from app import schemas
 from app.auth import get_current_creator
 from datetime import datetime
 from app.utils import tz
+from app.services import landing_config
 
 router = APIRouter()
 
@@ -43,19 +44,14 @@ def get_landing_config(
 
     if not config:
         # Return default structure if not found
-        default_config = {
-            "seo": {"title": "SaaS Crematorio", "description": "Gestión integral para crematorios"},
-            "hero": {"h1": "Dignidad y Control", "h2": "en cada proceso.", "subtitle": "Transforma la gestión de tu crematorio."},
-            "theme": "default", # default, warm
-            "plans": [],
-            "features": []
-        }
-        config = models.LandingConfig(key=key, config=default_config, id=0, updated_at=tz.get_now())
+        # Sin configuración guardada: la web usa sus textos e imágenes por defecto (del código).
+        config = models.LandingConfig(key=key, config={}, id=0, updated_at=tz.get_now())
     
     # Inject system plans and saas_whatsapp dynamically
     if isinstance(config.config, dict):
         # Create a copy to avoid mutating session-attached objects unexpectedly
-        config_copy = dict(config.config)
+        # Solo lo editable (imágenes, video, galería, WhatsApp): los textos viven en el código
+        config_copy = landing_config.clean(config.config)
         config_copy["system_plans"] = plans_list
         # Query SaaSConfig for corporate whatsapp number
         saas_config = db.query(models.SaaSConfig).first()
@@ -71,11 +67,12 @@ def update_landing_config(
     current_creator: models.User = Depends(get_current_creator)
 ):
     config = db.query(models.LandingConfig).filter(models.LandingConfig.key == key).first()
+    cleaned = landing_config.clean(config_in.config)
     if config:
-        config.config = config_in.config
+        config.config = cleaned
         config.updated_at = tz.get_now()
     else:
-        config = models.LandingConfig(key=key, config=config_in.config)
+        config = models.LandingConfig(key=key, config=cleaned)
         db.add(config)
     
     db.commit()

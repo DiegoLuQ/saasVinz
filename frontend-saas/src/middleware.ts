@@ -26,6 +26,12 @@ export default async function middleware(req: NextRequest) {
 
     let currentHost: 'admin' | 'app' | 'veterinary' | 'memorial' | 'track' | 'catalogo' | 'partner' | 'invalid' | undefined;
     const isLocal = hostname?.includes('lvh.me') || hostname?.includes('localhost');
+
+    // www.vinzer.cl → vinzer.cl con 301: una sola dirección por página. Con las dos respondiendo 200
+    // Google las trataba como duplicadas y elegía la de www como canónica (Search Console, 2026-12-02).
+    if (!isLocal && hostname === `www.${rootDomainEnv}`) {
+        return NextResponse.redirect(`https://${rootDomainEnv}${url.pathname}${url.search}`, 301);
+    }
     let effectiveRoot = isLocal
         ? (hostname?.includes('lvh.me') ? 'lvh.me:3000' : 'localhost:3000')
         : rootDomainEnv;
@@ -222,7 +228,7 @@ export default async function middleware(req: NextRequest) {
 // para /embed en next.config.ts).
 
 type FormEmbedResult =
-    | { ok: true; tenantSlug: string; allowedDomains: string[] }
+    | { ok: true; tenantSlug: string; allowedDomains: string[]; form: string | null }
     | { ok: false; status: number; message: string };
 
 const FORM_EMBED_TTL_MS = 60_000;
@@ -241,7 +247,7 @@ async function resolveFormEmbed(apiKey: string): Promise<FormEmbedResult> {
         );
         if (res.ok) {
             const data = await res.json();
-            result = { ok: true, tenantSlug: data.tenant_slug, allowedDomains: data.allowed_domains || [] };
+            result = { ok: true, tenantSlug: data.tenant_slug, allowedDomains: data.allowed_domains || [], form: typeof data.form === 'string' ? data.form : null };
         } else {
             const data = await res.json().catch(() => null);
             const detail = typeof data?.detail === 'string' ? data.detail : 'Formulario no disponible.';
@@ -273,6 +279,17 @@ async function handleFormEmbed(req: NextRequest) {
     const result = await resolveFormEmbed(apiKey);
     if (!result.ok) return embedErrorResponse(result.status, result.message);
 
+    // Formulario oficial del crematorio: si no viene en la URL, redirige a la misma con ?form=
+    // (la página lo lee del navegador; un rewrite no cambiaría lo que ve el cliente).
+    const formParam = req.nextUrl.searchParams.get('form');
+    if (!formParam && result.form) {
+        const to = req.nextUrl.clone();
+        to.searchParams.set('form', result.form);
+        const res = NextResponse.redirect(to, 307);
+        res.headers.set('Cache-Control', 'no-store');
+        return res;
+    }
+
     const themeParam = req.nextUrl.searchParams.get('theme');
     const url = req.nextUrl.clone();
     url.pathname = `/public/${encodeURIComponent(result.tenantSlug)}/form`;
@@ -280,12 +297,19 @@ async function handleFormEmbed(req: NextRequest) {
     url.searchParams.set('embed', '1');
     url.searchParams.set('key', apiKey);
     if (themeParam) url.searchParams.set('theme', themeParam);
+    if (formParam) url.searchParams.set('form', formParam);
+    // Vista previa desde el panel de Vinzer: el formulario no envía ni mide (lib/formEvents.ts).
+    if (req.nextUrl.searchParams.get('vz_preview') === '1') url.searchParams.set('vz_preview', '1');
 
     // Host sin esquema: permite http/https según el esquema de la página; `:*`
     // cubre puertos no estándar (útil para pruebas locales).
     const ancestors = result.allowedDomains
         .filter((d) => /^[a-z0-9.-]+$/i.test(d))
         .flatMap((d) => [d, `${d}:*`]);
+
+    // El panel de Vinzer (admin.<dominio>) puede mostrarlo en la vista previa de Widgets.
+    const root = (process.env.NEXT_PUBLIC_ROOT_DOMAIN || '').replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+    if (/^[a-z0-9.:-]+$/i.test(root)) ancestors.push(`https://admin.${root}`);
 
     const isDev = process.env.NODE_ENV !== 'production';
     if (isDev) {

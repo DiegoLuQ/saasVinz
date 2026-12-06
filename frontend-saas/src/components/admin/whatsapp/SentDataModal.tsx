@@ -25,7 +25,7 @@ interface SentData { account_code: string | null; requests: SentRequest[]; messa
 
 const at = (d?: string | null) => (d ? `${formatChileDate(d)} ${formatChileTime(d)}` : null);
 
-function JsonBlock({ value }: { value: unknown }) {
+export function JsonBlock({ value }: { value: unknown }) {
     const [copied, setCopied] = useState(false);
     const text = JSON.stringify(value, null, 2);
     const copy = () => {

@@ -25,7 +25,7 @@ def test_crematorio_no_ve_clientes_de_otro(client, auth):
     assert client.get(f"/api/internal/customers/{created['id']}", headers=auth("b")).status_code == 404
     assert client.patch(f"/api/internal/customers/{created['id']}", headers=auth("b"), json={"name": "Hackeado"}).status_code == 404
     client.delete(f"/api/internal/customers/{created['id']}", headers=auth("b"))
-    assert client.get(f"/api/internal/customers/{created['id']}", headers=auth("a")).json()["name"] == name
+    assert client.get(f"/api/internal/customers/{created['id']}", headers=auth("a")).json()["name"].lower() == name.lower()  # el nombre se guarda capitalizado
 
 
 def test_mascota_no_se_asigna_a_cliente_de_otro(client, auth):

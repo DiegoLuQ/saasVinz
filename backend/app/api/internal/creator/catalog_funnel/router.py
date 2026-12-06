@@ -69,3 +69,37 @@ def tenant_tracking_detail(
     if data is None:
         raise HTTPException(status_code=404, detail="Crematorio no encontrado")
     return data
+
+
+@router.get("/whatsapp")
+def whatsapp_moon_summary(
+    date_from: Optional[date] = Query(None),
+    date_to: Optional[date] = Query(None),
+    db: Session = Depends(get_db),
+    _creator=Depends(get_current_creator),
+):
+    """WhatsApp con Moon: cuántas familias activan los avisos, por crematorio (services/whatsapp_families.py)."""
+    from app.services import whatsapp_families
+
+    apply_bypass_rls(db)
+    end = _start(date_to + timedelta(days=1)) if date_to else None
+    return whatsapp_families.admin_summary(db, _start(date_from), end)
+
+
+@router.get("/tenant/{tenant_id}/whatsapp")
+def whatsapp_moon_tenant(
+    tenant_id: int,
+    date_from: Optional[date] = Query(None),
+    date_to: Optional[date] = Query(None),
+    db: Session = Depends(get_db),
+    _creator=Depends(get_current_creator),
+):
+    """Detalle de WhatsApp con Moon de un crematorio."""
+    from app.services import whatsapp_families
+
+    apply_bypass_rls(db)
+    end = _start(date_to + timedelta(days=1)) if date_to else None
+    data = whatsapp_families.admin_tenant(db, tenant_id, _start(date_from), end)
+    if data is None:
+        raise HTTPException(status_code=404, detail="Crematorio no encontrado")
+    return data

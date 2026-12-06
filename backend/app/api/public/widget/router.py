@@ -34,6 +34,7 @@ from app.api.internal.integrations.models import TenantApiKey
 from app.api.internal.integrations.services import tenant_can_use_widget, tenant_can_use_form_embed
 from app.services.family_notices import _tracking_base
 from app.services.memorial_notifications import _memorial_base_url, slugify
+from app.services.public_form_config import get_weight_tiers, uses_price_table
 
 router = APIRouter()
 
@@ -41,9 +42,17 @@ router = APIRouter()
 # request en el hot path (el dato es informativo, no necesita precisión).
 LAST_USED_THROTTLE_SECONDS = 300
 
-# TTL del catálogo en el navegador/CDN. El catálogo cambia poco y cada page
-# view del sitio del cliente golpea este endpoint.
-CATALOG_MAX_AGE_SECONDS = 300
+# TTL del catálogo en el navegador. Corto para que un plan o producto nuevo se
+# vea en ~1 min con F5; después el navegador revalida con ETag (304 sin cuerpo).
+CATALOG_MAX_AGE_SECONDS = 60
+
+# Límites: por visitante (clave + IP) y un tope por sitio (clave). Antes el límite
+# era solo por clave: todos los visitantes de la web del crematorio compartían
+# 60/min y un sitio con tráfico se quedaba sin catálogo.
+VISITOR_LIMIT = "60/minute"
+SITE_LIMIT = "1200/minute"
+TRACKING_VISITOR_LIMIT = "15/minute"
+TRACKING_SITE_LIMIT = "300/minute"
 
 _MESES_CORTOS = (
     "Ene", "Feb", "Mar", "Abr", "May", "Jun",
@@ -51,13 +60,37 @@ _MESES_CORTOS = (
 )
 
 
+def _request_key(request: Request) -> str:
+    return (request.headers.get("x-api-key") or request.query_params.get("api_key") or "").strip()[:80]
+
+
 def _widget_rate_key(request: Request) -> str:
-    """Rate limit por API key (no solo por IP): un sitio comprometido no debe
-    poder martillar la API; sin key, cae al límite por IP."""
-    key = request.headers.get("x-api-key") or request.query_params.get("api_key")
-    if key:
-        return f"widget:{key.strip()}"
-    return get_client_ip(request)
+    """Límite por visitante: clave + IP (un visitante no agota el cupo del sitio)."""
+    key = _request_key(request)
+    ip = get_client_ip(request)
+    return f"widget:{key}:{ip}" if key else ip
+
+
+def _widget_site_key(request: Request) -> str:
+    """Tope por sitio (clave): frena a quien use la clave pública desde muchas IP."""
+    key = _request_key(request)
+    return f"widgetsite:{key}" if key else get_client_ip(request)
+
+
+def _domain_variants(host: str) -> set[str]:
+    """«mi-crematorio.cl» y «www.mi-crematorio.cl» son el mismo sitio."""
+    host = (host or "").lower()
+    if not host:
+        return set()
+    bare = host[4:] if host.startswith("www.") else host
+    return {bare, f"www.{bare}"}
+
+
+def allowed_hosts(domains) -> set[str]:
+    out: set[str] = set()
+    for d in domains or []:
+        out |= _domain_variants(str(d))
+    return out
 
 
 def _host_from_origin(origin: Optional[str]) -> Optional[str]:
@@ -140,6 +173,9 @@ def validate_widget_key(
     #     su demo), sus claves dejan de funcionar aunque sigan activas.
     if not tenant_can_use_widget(key.tenant):
         raise HTTPException(status_code=403, detail="El plan del crematorio no incluye el widget.")
+    # Crematorio suspendido o inactivo: su widget deja de publicar datos.
+    if key.tenant.status in (models.TenantStatus.inactive, models.TenantStatus.suspended):
+        raise HTTPException(status_code=403, detail="Crematorio no disponible.")
 
     # 2. Validación de Origin contra la whitelist del tenant.
     #    - Si la petición trae Origin/Referer (navegador embebiendo el widget),
@@ -147,7 +183,7 @@ def validate_widget_key(
     #    - Si NO trae Origin (navegación directa, curl, server-to-server), se
     #      permite: no es un escenario de incrustación y el Origin no es
     #      verificable fuera del navegador.
-    allowed = [d.lower() for d in (key.allowed_domains or [])]
+    allowed = allowed_hosts(key.allowed_domains)
     if not allowed:
         # Una clave sin dominios queda inactiva para cualquier cliente
         # (también curl / server-to-server), no solo para navegadores.
@@ -200,30 +236,127 @@ def _catalog_response(request: Request, response: Response, payload: dict):
     return payload
 
 
+def _plans_scope(db: Session, tenant):
+    """Planes que muestra el widget = los del catálogo de planes OFICIAL del crematorio
+    (sus grupos y su tabla de precios). Sin enlace oficial: todos los activos con la General."""
+    from app.services import official_links
+    from app.services.price_lists import effective_for_token
+    tok = official_links._valid_token(db, tenant.id, official_links._config(tenant)["plans_token_id"], "plans")
+    if tok is None:
+        return None, None
+    return (tok.plan_groups or None), effective_for_token(db, tok)
+
+
+def _plan_from_price(db: Session, tenant, plan, price_list, tiers) -> tuple[Optional[float], bool]:
+    """(precio «desde», varía según tamaño). Tabla por plan y peso: el menor precio de los
+    tramos (celda vacía = precio base). Recargo por tramo: base + el menor recargo."""
+    from app.services.price_lists import plan_weight_prices
+    base = float(plan.price or 0)
+    if not tiers:
+        return base, False
+    if uses_price_table(tenant) or price_list is not None:
+        wp = plan_weight_prices(price_list, plan)
+        values = []
+        for t in tiers:
+            v = wp.get(str(t.id))
+            try:
+                values.append(float(v) if v not in (None, "") else base)
+            except (TypeError, ValueError):
+                values.append(base)
+    else:
+        values = [base + float(t.price or 0) for t in tiers]
+    return min(values), len(set(values)) > 1
+
+
 def _serialize_catalog(db: Session, tenant_id: int, request: Optional[Request] = None) -> dict:
-    """Consulta y serializa el catálogo activo de un tenant (campos públicos)."""
+    """Catálogo público del crematorio con las mismas reglas que el catálogo y el formulario:
+    servicios visibles en el formulario, «precio a cotizar», productos con descuento /
+    «a pedido» / agotado / etiqueta, planes del catálogo oficial con su precio «desde».
+    Las claves antiguas (id, nombre, descripcion, precio, imagen, servicios) se mantienen:
+    hay sitios que leen este JSON directamente."""
+    from app.services import official_links
+    from app.services.official_links import official_form_preset
+    from app.services.plan_groups import plan_matches
+    from app.services.plan_features import show_vinzer_brand
+
     tenant = db.query(models.Tenant).filter(models.Tenant.id == tenant_id).first()
+    img = (lambda u: _public_image_url(request, u)) if request else normalize_image_url
 
     services = (
         db.query(models.Service)
-        .filter(models.Service.tenant_id == tenant_id, models.Service.is_active.is_(True))
+        .filter(models.Service.tenant_id == tenant_id, models.Service.is_active.is_(True),
+                models.Service.show_in_form.isnot(False))
+        .order_by(models.Service.name.asc())
         .all()
     )
     products = (
         db.query(models.Product)
         .filter(models.Product.tenant_id == tenant_id, models.Product.is_active.is_(True))
+        .order_by(models.Product.name.asc())
         .all()
     )
+    groups, price_list = _plans_scope(db, tenant) if tenant else (None, None)
     plans = (
         db.query(models.Plan)
-        .options(selectinload(models.Plan.services))
+        .options(selectinload(models.Plan.services), selectinload(models.Plan.products),
+                 selectinload(models.Plan.plan_links))
         .filter(models.Plan.tenant_id == tenant_id, models.Plan.is_active.is_(True))
+        .order_by(models.Plan.sort_order.asc(), models.Plan.price.asc(), models.Plan.name.asc())
         .all()
     )
+    plans = [p for p in plans if plan_matches(p.group_name, groups)]
+    tiers = get_weight_tiers(db, tenant_id, price_list.id if price_list else None) if tenant else []
 
     form_url = None
     if tenant and tenant.slug and tenant.public_token:
         form_url = f"{_frontend_root_url()}/{quote(tenant.slug)}/form?token={quote(tenant.public_token)}"
+        preset = official_form_preset(tenant)
+        if preset:
+            form_url += f"&form={quote(preset)}"
+
+    def service_row(s):
+        on_request = bool(s.price_on_request)
+        return {
+            "id": s.id, "nombre": s.name, "descripcion": s.description,
+            "precio": None if on_request else s.price,
+            "precio_a_cotizar": on_request,
+            "especial": bool(s.is_special),
+            "nota": s.important_note if s.is_special else None,
+            "imagen": img(s.image_url) if s.is_special and s.image_url else None,
+        }
+
+    def product_row(p):
+        base = float(p.sale_price or 0)
+        pct = float(getattr(p, "discount_percentage", 0) or 0)
+        final = round(base * (1 - pct / 100)) if 0 < pct < 100 else base
+        made = bool(p.made_to_order)
+        return {
+            "id": p.id, "nombre": p.name, "descripcion": p.description,
+            "precio": final,
+            "precio_original": base if final != base else None,
+            "descuento": pct if final != base else None,
+            "imagen": img(p.image_url),
+            "etiqueta": (p.badge or "").strip() or None,
+            "nota": p.note,
+            "a_pedido": made,
+            "disponible": made or int(p.stock or 0) > 0,
+        }
+
+    def plan_row(pl):
+        price, varies = _plan_from_price(db, tenant, pl, price_list, tiers)
+        optional = set(pl.optional_service_ids or [])
+        return {
+            "id": pl.id, "nombre": pl.name, "descripcion": pl.description,
+            "precio": price,
+            "desde": varies,
+            "precio_texto": (pl.price_label or "").strip() or None,
+            "destacado": bool(pl.is_featured),
+            "nota": pl.important_note,
+            "peso_maximo": pl.max_weight,
+            "imagen": img(pl.image_url),
+            "servicios": [s.name for s in (pl.services or []) if s.is_active and s.id not in optional],
+            "productos": [pr.name for pr in (pl.products or []) if pr.is_active],
+        }
 
     return {
         "tenant": {
@@ -231,37 +364,18 @@ def _serialize_catalog(db: Session, tenant_id: int, request: Optional[Request] =
             "slug": tenant.slug if tenant else None,
             "phone": (tenant.phone or "").strip() or None if tenant else None,
             "form_url": form_url,
+            "products_url": official_links.products_catalog_url(db, tenant) if tenant else None,
+            "show_vinzer_brand": bool(show_vinzer_brand(tenant)) if tenant else False,
         },
-        "services": [
-            {"id": s.id, "nombre": s.name, "descripcion": s.description, "precio": s.price}
-            for s in services
-        ],
-        "products": [
-            {
-                "id": p.id,
-                "nombre": p.name,
-                "descripcion": p.description,
-                "precio": p.sale_price,
-                "imagen": _public_image_url(request, p.image_url) if request else p.image_url,
-            }
-            for p in products
-        ],
-        "plans": [
-            {
-                "id": pl.id,
-                "nombre": pl.name,
-                "descripcion": pl.description,
-                "precio": pl.price,
-                "imagen": _public_image_url(request, pl.image_url) if request else pl.image_url,
-                "servicios": [s.name for s in (pl.services or [])],
-            }
-            for pl in plans
-        ],
+        "services": [service_row(s) for s in services],
+        "products": [product_row(p) for p in products],
+        "plans": [plan_row(pl) for pl in plans],
     }
 
 
 @router.get("/products-services")
-@limiter.limit("60/minute", key_func=_widget_rate_key)
+@limiter.limit(SITE_LIMIT, key_func=_widget_site_key)
+@limiter.limit(VISITOR_LIMIT, key_func=_widget_rate_key)
 def get_products_services(
     request: Request,
     response: Response,
@@ -273,7 +387,8 @@ def get_products_services(
 
 
 @router.get("/catalog")
-@limiter.limit("60/minute", key_func=_widget_rate_key)
+@limiter.limit(SITE_LIMIT, key_func=_widget_site_key)
+@limiter.limit(VISITOR_LIMIT, key_func=_widget_rate_key)
 def get_catalog_grouped(
     request: Request,
     response: Response,
@@ -304,12 +419,15 @@ def _serialize_recent_pets(
     limit: int = 8,
     request: Optional[Request] = None,
 ) -> dict:
-    """Consulta y serializa las últimas mascotas del tenant para el widget En Memoria."""
+    """Últimas mascotas del tenant para el widget En Memoria (solo con autorización de fotos)."""
+    from app.services.plan_features import show_vinzer_brand
     tenant = db.query(models.Tenant).filter(models.Tenant.id == tenant_id).first()
 
+    # Solo mascotas cuya familia autorizó usar sus fotos (crm_pets.photo_consent = true,
+    # la misma regla del Collage). Sin respuesta (NULL) o «no» = no se publican.
     pets = (
         db.query(models.Pet)
-        .filter(models.Pet.tenant_id == tenant_id)
+        .filter(models.Pet.tenant_id == tenant_id, models.Pet.photo_consent.is_(True))
         .order_by(models.Pet.created_at.desc(), models.Pet.id.desc())
         .limit(limit)
         .all()
@@ -333,25 +451,6 @@ def _serialize_recent_pets(
         for m in memorials:
             memorials_by_pet[m.id_mascota] = m
 
-    # Fallback de fotos desde detalles de la cremación si la mascota no tiene image_url directa
-    cremation_imgs_by_pet: dict[int, str] = {}
-    if pet_ids:
-        cremations = (
-            db.query(models.Cremation)
-            .options(joinedload(models.Cremation.details))
-            .filter(
-                models.Cremation.tenant_id == tenant_id,
-                models.Cremation.pet_id.in_(pet_ids),
-            )
-            .order_by(models.Cremation.created_at.desc())
-            .all()
-        )
-        for c in cremations:
-            if c.pet_id not in cremation_imgs_by_pet and c.details and isinstance(c.details.images, list) and c.details.images:
-                first_img = next((img for img in c.details.images if isinstance(img, str) and img.strip()), None)
-                if first_img:
-                    cremation_imgs_by_pet[c.pet_id] = first_img
-
     items = []
     mem_base = _memorial_base_url()
     tenant_slug = slugify(tenant.slug or tenant.name or "memorial") if tenant else "memorial"
@@ -360,8 +459,6 @@ def _serialize_recent_pets(
         raw_img = p.image_url
         if not raw_img and isinstance(p.images, list) and p.images:
             raw_img = next((i for i in p.images if isinstance(i, str) and i.strip()), None)
-        if not raw_img:
-            raw_img = cremation_imgs_by_pet.get(p.id)
 
         mem = memorials_by_pet.get(p.id)
         if not raw_img and mem:
@@ -372,7 +469,8 @@ def _serialize_recent_pets(
         mem_url = None
         if mem and mem.id_recuerdo:
             pet_slug = slugify(p.name or "mascota")
-            mem_url = f"{mem_base}/memorials/v/{tenant_slug}/{pet_slug}/{mem.id_recuerdo}"
+            mem_url = (f"{mem_base}/{tenant_slug}/{pet_slug}-{mem.short_code}" if getattr(mem, "short_code", None)
+                       else f"{mem_base}/memorials/v/{tenant_slug}/{pet_slug}/{mem.id_recuerdo}")
 
         raw_breed = (p.breed or "").strip()
         clean_breed = None if not raw_breed or raw_breed.upper() == "N/A" else raw_breed
@@ -393,13 +491,15 @@ def _serialize_recent_pets(
             "name": tenant.name if tenant else None,
             "slug": tenant.slug if tenant else None,
         },
+        "show_vinzer_brand": bool(show_vinzer_brand(tenant)) if tenant else False,
         "total": len(items),
         "mascotas": items,
     }
 
 
 @router.get("/recent-pets")
-@limiter.limit("60/minute", key_func=_widget_rate_key)
+@limiter.limit(SITE_LIMIT, key_func=_widget_site_key)
+@limiter.limit(VISITOR_LIMIT, key_func=_widget_rate_key)
 def get_recent_pets(
     request: Request,
     response: Response,
@@ -416,7 +516,8 @@ def get_recent_pets(
 
 
 @router.get("/form-embed/config")
-@limiter.limit("60/minute", key_func=_widget_rate_key)
+@limiter.limit(SITE_LIMIT, key_func=_widget_site_key)
+@limiter.limit(VISITOR_LIMIT, key_func=_widget_rate_key)
 def get_form_embed_config(
     request: Request,
     key: TenantApiKey = Depends(validate_widget_key),
@@ -429,14 +530,20 @@ def get_form_embed_config(
     """
     if not tenant_can_use_form_embed(key.tenant):
         raise HTTPException(status_code=403, detail="El formulario incrustable está disponible solo en el plan ULTRA.")
+    from app.services.official_links import official_form_preset
+
     return {
         "tenant_slug": key.tenant.slug,
-        "allowed_domains": key.allowed_domains or [],
+        # Con y sin «www.»: el iframe carga en ambas versiones del sitio.
+        "allowed_domains": sorted(allowed_hosts(key.allowed_domains)),
+        # Formulario oficial (Configuración → Enlaces oficiales); None = el principal.
+        "form": official_form_preset(key.tenant),
     }
 
 
 @router.get("/tracking/{tracking_code}")
-@limiter.limit("30/minute", key_func=_widget_rate_key)
+@limiter.limit(TRACKING_SITE_LIMIT, key_func=_widget_site_key)
+@limiter.limit(TRACKING_VISITOR_LIMIT, key_func=_widget_rate_key)
 def get_tracking_stub(
     request: Request,
     tracking_code: str,
@@ -448,10 +555,18 @@ def get_tracking_stub(
     por código dentro del tenant de la API key y devuelve estado, etapa real del
     flujo, progreso, foto de la mascota y enlace directo al portal ceremonial.
     """
-    tenant_id = key.tenant_id
+    data = tracking_payload(db, key.tenant_id, tracking_code, request)
+    if data is None:
+        raise HTTPException(status_code=404, detail="No se encontró un seguimiento con ese código.")
+    return data
+
+
+def tracking_payload(db: Session, tenant_id: int, tracking_code: str, request: Optional[Request] = None) -> Optional[dict]:
+    """Datos del seguimiento de una orden o registro del crematorio (None = no existe).
+    Lo usan el widget público y la vista previa del SuperAdmin."""
     code = (tracking_code or "").strip()
     if not code:
-        raise HTTPException(status_code=404, detail="No se encontró un seguimiento con ese código.")
+        return None
 
     tenant = db.query(models.Tenant).filter(models.Tenant.id == tenant_id).first()
     steps = (
@@ -491,10 +606,10 @@ def get_tracking_stub(
         raw_img = (pet.image_url if pet else None)
         if not raw_img and pet and isinstance(pet.images, list) and pet.images:
             raw_img = next((i for i in pet.images if isinstance(i, str) and i.strip()), None)
-        if not raw_img and cremation.details and isinstance(cremation.details.images, list) and cremation.details.images:
-            raw_img = next((i for i in cremation.details.images if isinstance(i, str) and i.strip()), None)
 
-        is_finished = (cremation.status or "").lower() in ("delivered", "entregado", "completado")
+        status_raw = (cremation.status or "").lower()
+        is_finished = status_raw in ("delivered", "entregado", "completado")
+        is_cancelled = status_raw in ("cancelado", "cancelled")
         current_step_id = cremation.technical.step_id if cremation.technical else None
         evidence_step_ids = {ev.step_id for ev in (cremation.evidence or [])}
 
@@ -520,6 +635,8 @@ def get_tracking_stub(
 
         progress = 100 if is_finished else (round((completed_count / total_steps) * 100) if total_steps > 0 else 20)
         status_label = "Servicio Finalizado" if is_finished else "Acompañando el proceso"
+        if is_cancelled:
+            progress, status_label, current_stage_name = 0, "Servicio cancelado", None
 
         token_for_url = (
             cremation.verification_code
@@ -537,7 +654,7 @@ def get_tracking_stub(
             "codigo": code,
             "mascota": pet_name,
             "especie": pet_species,
-            "imagen": _public_image_url(request, raw_img),
+            "imagen": _public_image_url(request, raw_img) if request else normalize_image_url(raw_img),
             "status": status_label,
             "etapa": current_stage_name,
             "progreso": progress,
@@ -576,7 +693,7 @@ def get_tracking_stub(
             "codigo": code,
             "mascota": pet_name,
             "especie": pet_species,
-            "imagen": _public_image_url(request, raw_img),
+            "imagen": _public_image_url(request, raw_img) if request else normalize_image_url(raw_img),
             "status": "Solicitud en recepción",
             "etapa": first_stage,
             "progreso": 10,
@@ -585,7 +702,4 @@ def get_tracking_stub(
             "tracking_url": track_url,
         }
 
-    raise HTTPException(
-        status_code=404,
-        detail="No se encontró un seguimiento con ese código.",
-    )
+    return None

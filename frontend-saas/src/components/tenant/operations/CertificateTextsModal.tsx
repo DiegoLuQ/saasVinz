@@ -1,5 +1,6 @@
 "use client";
 
+import { certPadding } from '@/lib/certFormats';
 import React, { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Calendar, FileText, Loader2, Type } from 'lucide-react';
@@ -97,7 +98,6 @@ export function missingPetDates(data: IssueTemplate | undefined, dates: { birth_
     return [...kinds].filter((k) => !dates[PET_DATE_KEY[k]]);
 }
 
-const ASPECT_PADDING: Record<string, number> = { '16:9': 56.25, '4:3': 75, '3:4': 133.333 };
 
 interface Props {
     isOpen: boolean;
@@ -402,7 +402,7 @@ export default function CertificateTextsModal({ isOpen, onClose, cremationId, pe
                         </div>
 
                         {/* Vista previa */}
-                        <div className="relative w-full shadow-2xl rounded-lg overflow-hidden bg-white self-start" style={{ paddingBottom: `${ASPECT_PADDING[aspect] ?? 56.25}%` }}>
+                        <div className="relative w-full shadow-2xl rounded-lg overflow-hidden bg-white self-start" style={{ paddingBottom: `${certPadding(aspect)}%` }}>
                             {previewHtml ? (
                                 <iframe
                                     title="Vista previa del certificado"

@@ -28,10 +28,10 @@ import { VinzerNavbar } from './VinzerNavbar';
 import { VinzerFooter } from './VinzerFooter';
 import { VinzerGuideTOC, TOCItem } from './VinzerGuideTOC';
 import { VinzerGuideAccordion } from './VinzerGuideAccordion';
-import { VinzerMemorialBanner } from './VinzerMemorialBanner';
 import { GUIA_GESTION_FAQ, GUIA_GESTION_SEO } from '@/lib/vinzer/guia-gestion-operativa';
 
 const TRAZABILIDAD_HREF = '/guias/software-trazabilidad-cadena-custodia-crematorios-mascotas';
+const FORMULARIO_HREF = '/guias/formulario-cremacion-mascotas-online';
 
 const TOC_ITEMS: TOCItem[] = [
     { id: 'resumen', label: 'Resumen rápido' },
@@ -40,7 +40,7 @@ const TOC_ITEMS: TOCItem[] = [
     { id: 'pilar-1', label: '• Recepción sin papel en 4 pestañas', level: 3 },
     { id: 'pilar-2', label: '• Solicitudes online de familias', level: 3 },
     { id: 'pilar-3', label: '• Etapas con evidencia fotográfica', level: 3 },
-    { id: 'pilar-4', label: '• Seguimiento en vivo', level: 3 },
+    { id: 'pilar-4', label: '• Seguimiento en línea', level: 3 },
     { id: 'pilar-5', label: '• Inventario de urnas', level: 3 },
     { id: 'flujo-operativo', label: '3. Flujo operativo de principio a fin' },
     { id: 'tabla-comparativa', label: '4. Excel y WhatsApp vs. Vinzer' },
@@ -59,7 +59,7 @@ const RESUMEN = [
     'Centraliza cada servicio en una orden con datos de la mascota, del tutor, logística, fotos y detalle comercial.',
     'Deja que las familias y las veterinarias aliadas ingresen la solicitud por su cuenta con un formulario online.',
     'Define tus propias etapas de servicio y registra cada avance con fotografía y comentarios.',
-    'Da a cada familia un enlace de seguimiento en vivo y controla el stock de urnas automáticamente.',
+    'Da a cada familia un enlace de seguimiento en línea y controla el stock de urnas automáticamente.',
 ];
 
 const FLUJO_ETAPAS = [
@@ -77,16 +77,16 @@ const COMPARATIVA = [
     { indicador: 'Registro de un servicio', antes: 'Ficha en papel y planilla, datos repetidos', ahora: 'Formulario guiado en 4 pestañas con autoguardado' },
     { indicador: 'Solicitudes de familias', antes: 'Llamadas y mensajes de WhatsApp', ahora: 'Formulario online con fotos, servicios y dedicatoria' },
     { indicador: 'Estado de cada servicio', antes: 'Preguntar al operador de turno', ahora: 'Etapas propias con foto, comentario, fecha y hora' },
-    { indicador: 'Información para la familia', antes: 'Llamadas constantes al crematorio', ahora: 'Enlace público de seguimiento en vivo' },
+    { indicador: 'Información para la familia', antes: 'Llamadas constantes al crematorio', ahora: 'Enlace público de seguimiento en línea' },
     { indicador: 'Stock de urnas', antes: 'Conteo manual y quiebres sorpresa', ahora: 'Descuento automático al agregar el producto a la orden' },
-    { indicador: 'Certificado de cremación', antes: 'Diseño manual en Word', ahora: 'PDF generado desde plantilla (desde el plan NORMAL)' },
+    { indicador: 'Certificado de cremación', antes: 'Diseño manual en Word', ahora: 'PDF generado desde plantilla, con folio' },
 ];
 
 const BENEFICIOS_NEGOCIO = [
     { icon: Layers, title: 'Mayor organización', desc: 'Toda la operación diaria ordenada en un solo panel sin hojas sueltas ni planillas duplicadas.' },
     { icon: ShieldCheck, title: 'Mejor control operativo', desc: 'Trazabilidad clara de quién realizó cada avance, en qué horario y con qué evidencia.' },
     { icon: BarChart3, title: 'Información centralizada', desc: 'Historial de clientes, mascotas, clínicas veterinarias y órdenes accesible por rol.' },
-    { icon: Smartphone, title: 'Mejor experiencia familiar', desc: 'Transparencia serena para las familias con seguimiento en vivo y menos llamadas de consulta.' },
+    { icon: Smartphone, title: 'Mejor experiencia familiar', desc: 'Transparencia serena para las familias con seguimiento en línea y menos llamadas de consulta.' },
     { icon: Building2, title: 'Mayor profesionalización', desc: 'Imagen sólida frente a tutores y clínicas veterinarias aliadas desde el primer contacto.' },
     { icon: Users, title: 'Comunicación entre áreas', desc: 'Recepción, conductores y operadores de planta trabajan sincronizados sobre la misma orden.' },
 ];
@@ -323,7 +323,11 @@ export function GuiaGestionOperativaClient() {
                                     mascota, los servicios que elige, fotografías y una dedicatoria. El crematorio comparte un enlace
                                     temporal o permanente, y cada veterinaria aliada tiene su propio enlace para derivar servicios.
                                 </p>
-                                <p>En el plan ULTRA, el mismo formulario se puede incrustar en el sitio web del crematorio.</p>
+                                <p>
+                                    En los planes que lo incluyen, el mismo formulario se puede incrustar en el sitio web del crematorio.
+                                    Más detalles en la guía del{' '}
+                                    <Link href={FORMULARIO_HREF} className={linkCls}>formulario de cremación online</Link>.
+                                </p>
                             </Pilar>
 
                             <Pilar isLight={isLight} id="pilar-3" tag="Pilar 03 • Planta" tagColor="text-amber-500" icon={<Camera size={18} />} title="Etapas del servicio con evidencia fotográfica">
@@ -334,7 +338,7 @@ export function GuiaGestionOperativaClient() {
                                 </p>
                             </Pilar>
 
-                            <Pilar isLight={isLight} id="pilar-4" tag="Pilar 04 • Familias" tagColor="text-sky-500" icon={<Smartphone size={18} />} title="Seguimiento en vivo para la familia">
+                            <Pilar isLight={isLight} id="pilar-4" tag="Pilar 04 • Familias" tagColor="text-sky-500" icon={<Smartphone size={18} />} title="Seguimiento en línea para la familia">
                                 <p>
                                     Cada orden tiene un enlace público de seguimiento. La familia ve en qué etapa está el servicio de su mascota,
                                     con la fotografía y los comentarios de cada avance, sin crear cuentas ni contraseñas. Menos llamadas para
@@ -545,7 +549,6 @@ export function GuiaGestionOperativaClient() {
             </main>
 
             <div className="relative z-10">
-                <VinzerMemorialBanner theme={theme} />
             </div>
 
             <VinzerFooter theme={theme} />

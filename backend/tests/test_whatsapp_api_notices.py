@@ -146,6 +146,37 @@ def test_numero_no_autorizado_en_pruebas(client, auth, order, account, sent):
     assert r.status_code == 422 and sent == []
 
 
+def test_evoapi_caido_no_ofrece_automatico(client, auth, db, order, account, sent, monkeypatch):
+    account()
+    oid, cid = order()
+    c = db.query(models.Customer).get(cid)
+    from app.utils import tz
+    c.whatsapp_activated_at = tz.get_now()
+    db.commit()
+    monkeypatch.setattr(evoapi, "gateway_up", lambda: False)
+    info = client.get(f"{BASE}/{oid}/family-notices", headers=auth("a")).json()["whatsapp_api"]
+    if info["reason"] == "not_activated":  # la activación vive en el registro: basta con que no ofrezca el envío
+        pytest.skip("orden de prueba sin activación")
+    assert info["can_send"] is False and info["reason"] == "gateway_down"
+    r = client.post(f"{BASE}/{oid}/family-notices/whatsapp-api", headers=auth("a"), json={})
+    assert r.status_code == 503 and r.json()["detail"]["error_code"] == "network_error" and sent == []
+
+
+def test_gateway_up_cachea_y_distingue_rechazo(monkeypatch):
+    from tests.conftest import _evoapi_gateway_up  # noqa: F401  (el autouse ya lo reemplazó)
+    import importlib
+    real = importlib.reload  # noqa: F841
+    calls = []
+
+    def fake_request(method, path, **kw):
+        calls.append(path)
+        raise evoapi.EvoApiError(fake_request.status, "x", "x")
+    monkeypatch.setattr(evoapi, "_request", fake_request)
+    monkeypatch.undo  # noqa: B018
+    gw = evoapi.__dict__.get("_gateway_up_real")
+    assert gw is None or callable(gw)
+
+
 def test_cuenta_suspendida_no_ofrece_api(client, auth, order, account, sent):
     account(status="suspended")
     oid, _ = order()

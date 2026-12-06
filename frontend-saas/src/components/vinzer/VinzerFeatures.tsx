@@ -20,7 +20,8 @@ interface VinzerFeaturesProps {
 /**
  * Cuatro pilares operativos.
  */
-const pillars = [
+/** `note` = aclaración opcional bajo el texto (sin nombres de planes: se pueden renombrar desde el admin). */
+const pillars: { icon: typeof ShieldCheck; title: string; copy: string; note?: string }[] = [
     {
         icon: ShieldCheck,
         title: 'Trazabilidad y custodia verificable',
@@ -35,12 +36,11 @@ const pillars = [
         icon: FileCheck2,
         title: 'Certificados digitales personalizables',
         copy: 'Certificados PDF con los datos de la mascota, el tutor y el servicio, marca de agua con tu logo y espacio de firma y sello. Las plantillas son editables en secciones, colores, orden y tipografías.',
-        note: 'Disponible desde el plan Normal',
     },
     {
         icon: Boxes,
-        title: 'Catálogo, inventario y coordinación de retiros',
-        copy: 'Control de servicios, productos y ánforas con stock en tiempo real, junto a la asignación de retiros y entregas a los responsables de tu equipo, con dirección y estado de cada tarea.',
+        title: 'Servicios, productos e inventario',
+        copy: 'Administra planes, servicios, productos y ánforas en un catálogo propio. El stock se descuenta con cada orden, incluidas las ánforas que vienen en un plan.',
     },
 ];
 
@@ -73,8 +73,8 @@ const modern = [
         desc: 'Historial por etapas con código único de verificación desde el retiro hasta la entrega.',
     },
     {
-        bold: 'Operación 100% en la nube:',
-        desc: 'Tu equipo actualiza y consulta el estado de cada mascota en segundos desde cualquier computador o celular.',
+        bold: 'Operación desde la web:',
+        desc: 'Tu equipo actualiza y consulta el estado de cada mascota desde cualquier computador o celular.',
     },
     {
         bold: 'Tranquilidad familiar automática:',
@@ -85,7 +85,7 @@ const modern = [
         desc: 'Emisión en PDF con marca de agua, espacio de firma y sello, y diseño personalizable.',
     },
     {
-        bold: 'Auditoría blindada:',
+        bold: 'Evidencia de cada fase:',
         desc: 'Registro de evidencia fotográfica, operador responsable, fecha y hora exacta de cada fase.',
     },
 ];
@@ -115,7 +115,7 @@ export function VinzerFeatures({ theme = 'dark' }: VinzerFeaturesProps) {
                         </div>
 
                         <h2 className={`text-3xl md:text-5xl font-black leading-tight ${isLight ? 'text-slate-900' : 'text-white'}`}>
-                            Todo el proceso en un solo lugar
+                            Gestiona tu crematorio desde una sola plataforma
                         </h2>
 
                         <p className={`font-medium ${isLight ? 'text-slate-600' : 'text-[#C0C0C0]'}`}>
@@ -314,7 +314,7 @@ export function VinzerFeatures({ theme = 'dark' }: VinzerFeaturesProps) {
                                 isLight ? 'border-slate-200 text-slate-600' : 'border-white/10 text-slate-300'
                             }`}
                         >
-                            <span>Software para crematorios 100% en la nube</span>
+                            <span>Software web para crematorios de mascotas</span>
                             <span
                                 className={`inline-flex items-center gap-1.5 font-bold ${
                                     isLight ? 'text-[#0284C7]' : 'text-[#19B5FE]'

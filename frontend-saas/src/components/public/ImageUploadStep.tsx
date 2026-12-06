@@ -164,7 +164,7 @@ export default function ImageUploadStep({ images, setImages, petName }: Props) {
                         <Camera size={15} />
                     </div>
                     <div>
-                        <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">
+                        <h3 className="form-heading !text-base text-slate-800 dark:text-slate-200">
                             Portarretratos del Homenaje
                         </h3>
                         <p className="text-xs text-slate-400 dark:text-slate-500 font-normal">
@@ -295,7 +295,7 @@ export default function ImageUploadStep({ images, setImages, petName }: Props) {
                             >
                                 <div className="p-6 border-b border-slate-100 dark:border-slate-800 flex justify-between items-center bg-slate-50/50 dark:bg-slate-950/50">
                                     <div>
-                                        <h3 className="text-lg font-black text-slate-800 dark:text-slate-100 flex items-center gap-2 uppercase italic tracking-tight">
+                                        <h3 className="form-heading text-slate-800 dark:text-slate-100 flex items-center gap-2">
                                             <Crop size={18} className="text-amber-500" /> Enmarcar Recuerdo
                                         </h3>
                                         <p className="text-[10px] text-slate-400 dark:text-slate-500 font-medium">

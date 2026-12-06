@@ -46,6 +46,7 @@ import PlanWeightPriceTable, { type PlanWeightRow } from './PlanWeightPriceTable
 import PriceListsSection, { PRICE_LIST_STATUS, type PriceList } from './PriceListsSection';
 import TierIconField from './TierIconField';
 import TransportSection from './TransportSection';
+import FormBackgroundPicker from './FormBackgroundPicker';
 import {
     formatCLP,
     MAX_FIELD_LABEL,
@@ -185,7 +186,7 @@ const SECTIONS: { id: SectionId; name: string; hint: string; icon: React.Element
     { id: 'enlaces', name: 'Mis Formularios', hint: 'Principal, plantillas y a medida', icon: FileText },
     { id: 'fases', name: 'Pasos y Campos', hint: 'Estructura del formulario base', icon: Layers },
     { id: 'pesos', name: 'Pesos y Tarifas', hint: 'Rangos, precios y traslados', icon: Scale },
-    { id: 'bienvenida', name: 'Bienvenida y Avisos', hint: 'Mensaje inicial, video y plazo', icon: HeartHandshake },
+    { id: 'bienvenida', name: 'Bienvenida y Avisos', hint: 'Fondo, mensaje inicial, video y plazo', icon: HeartHandshake },
 ];
 
 interface PhaseMeta {
@@ -1967,6 +1968,9 @@ export function PublicFormTab() {
                 {/* ============================================================== */}
                 {section === 'bienvenida' && (
                     <section className="space-y-6">
+                        {/* 0. Fondo del formulario (guarda aparte; ULTRA) */}
+                        <FormBackgroundPicker forms={customForms.map(cf => ({ id: cf.id, name: cf.name }))} />
+
                         {/* 1. Mensaje de Bienvenida / Condolencias (Modal Inicial) */}
                         <div className="p-5 sm:p-6 rounded-3xl border border-indigo-200 dark:border-indigo-500/30 bg-indigo-50/50 dark:bg-indigo-950/20 space-y-4 shadow-xs">
                             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">

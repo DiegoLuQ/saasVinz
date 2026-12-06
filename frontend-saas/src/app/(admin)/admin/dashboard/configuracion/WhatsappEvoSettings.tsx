@@ -15,7 +15,9 @@ import { formatChileDate, formatChileTime } from '@/lib/dates';
 import { channelBadge, MODE_LABEL, type EvoOverview, type EvoTenant } from '@/lib/admin/whatsappEvo';
 import EvoConnectionCard from './EvoConnectionCard';
 import EvoStatusCard from './EvoStatusCard';
+import EvoDeliveryCard from './EvoDeliveryCard';
 import EvoAccordion from './EvoAccordion';
+import PushEventsCatalog from './PushEventsCatalog';
 
 const KEY = ['creator-whatsapp-overview'];
 
@@ -126,8 +128,9 @@ export default function WhatsappEvoSettings() {
         <div className="space-y-4">
             <EvoStatusCard />
             <EvoConnectionCard onSaved={() => qc.invalidateQueries({ queryKey: KEY })} />
+            <EvoDeliveryCard onSaved={() => qc.invalidateQueries({ queryKey: KEY })} />
 
-            <EvoAccordion id="integration" icon={<MessageCircle size={18} />} title="Estado de la integración"
+            <EvoAccordion id="integration" help="integration" icon={<MessageCircle size={18} />} title="Estado de la integración"
                 defaultOpen={checksOk < 4}
                 subtitle="Claves, webhooks, gateway y recuperación de eventos"
                 badge={<span className={`text-[10px] uppercase font-bold px-2.5 py-1 rounded-full whitespace-nowrap ${checksOk === 4 ? 'text-emerald-400 bg-emerald-500/10' : 'text-amber-300 bg-amber-500/10'}`}>{checksOk}/4 OK</span>}
@@ -151,17 +154,17 @@ export default function WhatsappEvoSettings() {
                     <div>Recuperación de eventos: {when(data.recovered_at)}</div>
                 </div>
 
-                {data.environment === 'test' && (
+                {data.delivery?.mode === 'test' && (
                     <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-200 flex gap-2">
                         <AlertTriangle size={16} className="shrink-0 mt-0.5" />
                         <span>
-                            Ambiente de pruebas: solo se envía a {data.test_allowed_to.length ? data.test_allowed_to.join(', ') : 'nadie'} (lista EVOAPI_TEST_ALLOWED_TO del servidor; en producción no aplica).
+                            Modo prueba: solo se envía a {data.test_allowed_to.length ? data.test_allowed_to.join(', ') : 'nadie'}. Se cambia en «Modo de envío».
                         </span>
                     </div>
                 )}
             </EvoAccordion>
 
-            <EvoAccordion id="shared" icon={<Phone size={18} />} title="Número compartido (PRO)"
+            <EvoAccordion id="shared" help="shared" icon={<Phone size={18} />} title="Número compartido (PRO)"
                 subtitle={`Canal activo: ${active || '—'} · cambio manual al respaldo`}
                 badge={data.shared_channel?.status ? (
                     <span className={`text-[10px] uppercase font-bold px-2.5 py-1 rounded-full whitespace-nowrap ${channelBadge(data.shared_channel.status).cls}`}>
@@ -206,7 +209,9 @@ export default function WhatsappEvoSettings() {
                 {msg && <p className={`text-sm ${msg.ok ? 'text-emerald-400' : 'text-rose-400'}`}>{msg.text}</p>}
             </EvoAccordion>
 
-            <EvoAccordion id="tenants" icon={<Building2 size={18} />} title="Crematorios" defaultOpen
+            <PushEventsCatalog />
+
+            <EvoAccordion id="tenants" help="tenants" icon={<Building2 size={18} />} title="Crematorios" defaultOpen
                 subtitle={`${withAccount.length} con cuenta · ${pending.length} sin cuenta${chipDownCount ? ` · ${chipDownCount} con chip desconectado` : ''}`}
                 badge={chipDownCount ? <span className="text-[10px] uppercase font-bold px-2.5 py-1 rounded-full whitespace-nowrap text-rose-400 bg-rose-500/10">{chipDownCount} chip caído</span> : undefined}>
                 <div className="flex flex-wrap items-center justify-end gap-3">

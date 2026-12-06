@@ -16,7 +16,8 @@ import {
     Wand2,
     Link2,
     Star,
-    Palette
+    Palette,
+    Store,
 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -41,6 +42,7 @@ import { AutoDocumentsTab } from '@/components/tenant/settings/AutoDocumentsTab'
 import { OfficialLinksTab } from '@/components/tenant/settings/OfficialLinksTab';
 import { GoogleReviewTab } from '@/components/tenant/settings/GoogleReviewTab';
 import { TrackingDesignTab } from '@/components/tenant/settings/TrackingDesignTab';
+import { CatalogOnlineTab } from '@/components/tenant/settings/CatalogOnlineTab';
 
 export default function SettingsPage() {
     const [activeTab, setActiveTab] = useState('general');
@@ -110,6 +112,7 @@ export default function SettingsPage() {
                 { id: 'flujo', name: 'Flujo Operativo', hint: 'Etapas del servicio', icon: Activity },
                 { id: 'formulario', name: 'Formulario y Pesos', hint: 'Formulario público y tramos', icon: ClipboardList },
                 { id: 'enlaces', name: 'Enlaces oficiales', hint: 'Formulario y catálogos oficiales', icon: Link2 },
+                { id: 'catalogo', name: 'Catálogo online', hint: 'Textos y diseño del catálogo', icon: Store },
                 { id: 'resenas', name: 'Reseñas en Google', hint: 'Invitación tras la entrega', icon: Star },
                 { id: 'diseno-seguimiento', name: 'Diseño de Seguimiento', hint: 'Plantilla para familias', icon: Palette },
                 // Página aparte (solo lectura): estado del WhatsApp automático que configura Vinzer
@@ -277,6 +280,7 @@ export default function SettingsPage() {
 
                         {currentTab === 'documentos-auto' && <AutoDocumentsTab />}
                         {currentTab === 'enlaces' && <OfficialLinksTab />}
+                        {currentTab === 'catalogo' && <CatalogOnlineTab />}
                         {currentTab === 'resenas' && <GoogleReviewTab />}
                         {currentTab === 'diseno-seguimiento' && (
                             <TrackingDesignTab onNavigateToBilling={() => setActiveTab('facturacion')} />

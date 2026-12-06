@@ -15,7 +15,7 @@ export default function StepIndicator({ currentStep, steps, isDark, maxVisitedSt
     const effectiveMax = Math.max(maxVisitedStep, currentStep);
 
     return (
-        <div className="w-full mb-8">
+        <div className="w-full mb-5 sm:mb-8">
             <div className="flex justify-between items-center relative">
                 {/* Progress Bar Background */}
                 <div className="absolute left-0 top-1/2 -translate-y-1/2 w-full h-1 bg-slate-200 dark:bg-slate-800 -z-10 rounded-full" />
@@ -60,7 +60,8 @@ export default function StepIndicator({ currentStep, steps, isDark, maxVisitedSt
                                     <span className="text-xs font-bold">{stepNumber}</span>
                                 )}
                             </motion.div>
-                            <span className={`mt-2.5 text-[11px] uppercase tracking-wider font-semibold transition-colors duration-300 ${
+                            {/* En celular solo los círculos: el nombre del paso va en la línea «Paso N de M · …» de abajo */}
+                            <span className={`hidden sm:block mt-2.5 font-serif italic text-[13px] font-medium whitespace-nowrap transition-colors duration-300 ${
                                 isActive 
                                     ? "text-emerald-600 dark:text-emerald-400" 
                                     : isCompleted 

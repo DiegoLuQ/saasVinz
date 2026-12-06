@@ -19,12 +19,12 @@ export const GUIA_SEGUIMIENTO_SLUG = 'seguimiento-cremacion-mascotas-en-linea';
 
 export const GUIA_SEGUIMIENTO_SEO = {
     // <= 60 caracteres.
-    title: 'Seguimiento de Cremación de Mascotas en Línea | Vinzer',
+    title: 'Seguimiento online de cremación de mascotas para familias | Vinzer',
     // ~155 caracteres.
-    description: 'Cómo dar a las familias un seguimiento en línea de la cremación de su mascota: enlace privado, etapas con fotos, búsqueda por código y menos llamadas.',
-    headline: 'Seguimiento de la cremación de mascotas en línea: cómo informar a las familias y reducir las llamadas',
+    description: 'Conoce cómo ofrecer a las familias un enlace privado para consultar las etapas de una cremación de mascotas y recibir información del avance del servicio.',
+    headline: 'Cómo ofrecer seguimiento online de una cremación de mascotas',
     datePublished: '2026-09-26',
-    dateModified: '2026-09-26',
+    dateModified: '2026-12-02',
     keywords: [
         'seguimiento de cremación de mascotas',
         'seguimiento cremación mascota en línea',
@@ -63,6 +63,6 @@ export const GUIA_SEGUIMIENTO_FAQ: GuiaFaq[] = [
     },
     {
         question: '¿Qué ve la familia cuando el servicio termina?',
-        answer: 'El seguimiento muestra el servicio como finalizado y la familia puede descargar una tarjeta de recuerdo con su dedicatoria. En el plan ULTRA, la página se transforma en un espacio de homenaje a la mascota una vez entregado el servicio.',
+        answer: 'El seguimiento muestra el servicio como finalizado y la familia puede descargar una tarjeta de recuerdo con su dedicatoria. En los planes que lo incluyen, la página se transforma en un espacio de homenaje a la mascota una vez entregado el servicio.',
     },
 ];

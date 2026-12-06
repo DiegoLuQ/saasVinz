@@ -102,7 +102,7 @@ export default function MemoryStep({
                 <div className="inline-flex items-center justify-center w-11 h-11 rounded-2xl bg-gradient-to-tr from-amber-100 to-rose-100 dark:from-amber-950/40 dark:to-rose-950/40 text-rose-500 dark:text-rose-400 mb-2 shadow-sm border border-rose-200/50 dark:border-rose-900/30">
                     <Heart size={20} fill="currentColor" />
                 </div>
-                <h2 className="text-3xl font-extrabold uppercase italic tracking-tight text-slate-800 dark:text-slate-100 mb-1">
+                <h2 className="form-title text-slate-800 dark:text-slate-100 mb-1">
                     Espacio de Recuerdos
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400 font-normal tracking-wide">
@@ -133,7 +133,7 @@ export default function MemoryStep({
                                     <Feather size={15} />
                                 </div>
                                 <div>
-                                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">
+                                    <h3 className="form-heading !text-base text-slate-800 dark:text-slate-200">
                                         Carta de Despedida
                                     </h3>
                                     <p className="text-xs text-slate-400 dark:text-slate-500 font-normal">

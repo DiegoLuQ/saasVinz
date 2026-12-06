@@ -39,6 +39,16 @@ NAME_FALLBACK: dict[str, set[str]] = {
     # WhatsApp automático vía EvoAPI (services/evoapi.py): PRO = número compartido de
     # Vinzer, ULTRA = chip propio. El resto sigue con wa.me manual.
     "operaciones:whatsapp_api": {"PRO", "ULTRA"},
+    # Operaciones → «WhatsApp familias»: quién aceptó los avisos con Moon (services/whatsapp_families.py)
+    "operaciones:whatsapp_familias": {"PRO", "ULTRA"},
+    # Alerta al grupo de WhatsApp del equipo al llegar un formulario (services/whatsapp_group_alerts.py):
+    # sale desde el chip propio, por eso solo ULTRA.
+    "operaciones:whatsapp_grupo": {"ULTRA"},
+    # Fondo del formulario de las familias elegido entre los de Vinzer (services/form_backgrounds.py)
+    "configuracion:fondo_formulario": {"ULTRA"},
+    # Diseño del catálogo de planes: tema que asigna Vinzer + textos de portada y sellos
+    # del crematorio (services/catalog_themes.py)
+    "configuracion:tema_catalogo": {"PRO", "ULTRA"},
 }
 
 

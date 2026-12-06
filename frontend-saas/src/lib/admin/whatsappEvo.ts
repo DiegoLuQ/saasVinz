@@ -25,11 +25,123 @@ export interface EvoTenant {
     assistant_name?: string;
     /** Último envío del Flujo Operativo a EvoAPI (PUT /v1/accounts/{code}/workflow) */
     workflow?: { synced_at: string | null; stages: number | null; error: string | null; attempted_at: string | null };
+    /** Alerta al grupo del equipo al llegar un formulario (solo ULTRA) */
+    group_alerts?: EvoGroupAlerts;
     configured?: boolean;
     /** Número que envía y al que escribe la familia (GET /v1/channels/active) */
     sender?: { phone: string | null; channel: string | null; channel_name?: string | null; status: string | null } | null;
     /** WhatsApp conectados en EvoAPI */
     active_numbers?: { phone: string; channel_name: string | null; active_shared: boolean }[];
+}
+
+/** Por qué no sale un evento (null = sale). Backend: whatsapp_group_alerts.blocked_reason */
+export type GroupBlock = 'not_configured' | 'not_in_plan' | 'needs_dedicated' | 'no_group' | 'event_soon'
+    | 'event_off' | 'disabled' | 'event_disabled' | 'test_mode';
+
+/** accepted = EvoAPI lo recibió; sent/delivered/read/failed llegan por webhook */
+export type GroupDelivery = 'accepted' | 'sent' | 'delivered' | 'read' | 'failed';
+
+export interface GroupAlertLast {
+    at: string; event: string; test: boolean; ref: number | null; ok: boolean;
+    error: string | null; message_id: string | null; group_jid: string | null; attempts: number | null;
+    group?: string | null; alert_key?: string | null; delivery?: GroupDelivery;
+}
+
+export const GROUP_DELIVERY_LABEL: Record<GroupDelivery, string> = {
+    accepted: 'Aceptado por EvoAPI',
+    sent: 'Publicado en el grupo',
+    delivered: 'Entregado ✓✓',
+    read: 'Leído ✓✓',
+    failed: 'Falló',
+};
+
+/** Conexión de un evento con su grupo. Backend: whatsapp_group_alerts.route_health */
+export interface GroupHealth {
+    state: 'none' | 'ok' | 'warn' | 'bad' | 'unknown';
+    reason: string | null;
+    error?: string | null;
+    group_name?: string | null;
+}
+
+export const GROUP_HEALTH_LABEL: Record<string, string> = {
+    no_group: 'Sin grupo',
+    not_configured: 'EvoAPI no está configurado',
+    not_in_plan: 'El plan no lo incluye',
+    needs_dedicated: 'Necesita chip propio activo',
+    chip_disconnected: 'Chip desconectado: no saldrá',
+    evoapi_unreachable: 'Sin verificar: EvoAPI no respondió',
+    group_missing: 'El chip ya no está en ese grupo',
+    not_admin_announce: 'Grupo «solo anuncios» y el chip no es admin: no podrá publicar',
+    send_rejected: 'EvoAPI rechazó el último envío',
+};
+
+export interface GroupPreview {
+    event: string; name: string; status: 'active' | 'soon';
+    source: 'latest' | 'sample';
+    ref: { id: number; code: string | null; at: string | null } | null;
+    method: string; endpoint: string; idempotency_key: string; headers: string[];
+    payload: Record<string, unknown>;
+    blocked: GroupBlock | null; can_test: boolean;
+}
+
+/** Backend: app/services/whatsapp_group_alerts.py `status()` */
+export interface EvoGroupAlerts {
+    enabled: boolean;
+    /** Grupo destino (group_code de EvoAPI) por evento; null = no se envía */
+    routes: Record<string, string | null>;
+    plan_allows: boolean;
+    /** Bloqueo de la cuenta (plan, chip…), sin mirar eventos */
+    blocked: GroupBlock | null;
+    /** Último envío por evento */
+    last: Record<string, GroupAlertLast>;
+    /** Últimos envíos, el más reciente primero */
+    history: GroupAlertLast[];
+    /** Ruta rota por un rechazo de EvoAPI (chip fuera del grupo…) */
+    broken: Record<string, { group: string; error: string; at: string }>;
+    catalog: {
+        key: string; name: string; status: 'active' | 'soon'; global_enabled: boolean;
+        group_code: string | null; blocked: GroupBlock | null; can_test: boolean;
+        broken: { group: string; error: string; at: string } | null;
+    }[];
+}
+
+/** Backend: GET /api/internal/creator/whatsapp/tenants/{slug}/groups (EvoAPI /v1/accounts/{code}/groups) */
+export interface EvoGroup {
+    group_code: string;
+    name: string;
+    jid: string | null;
+    invite_url: string | null;
+    announce_only: boolean;
+    participants: number | null;
+    /** El chip es administrador del grupo */
+    is_admin: boolean | null;
+}
+
+export const GROUP_BLOCK_LABEL: Record<GroupBlock, string> = {
+    not_configured: 'EvoAPI no está configurado',
+    not_in_plan: 'El plan no incluye la alerta al grupo',
+    needs_dedicated: 'Necesita la cuenta con chip propio (ULTRA) activa',
+    no_group: 'Sin grupo: no se envía',
+    event_soon: 'Próximamente: Vinzer aún no lo envía',
+    event_off: 'Apagado en toda la plataforma',
+    disabled: 'Alertas desactivadas en este crematorio',
+    event_disabled: 'No marcado para este crematorio',
+    test_mode: 'Modo de envío «Prueba»: solo funciona «Probar» (se puede cambiar en Configuración → Alertas PUSH)',
+};
+
+/** Backend: GET /api/internal/creator/whatsapp/push-events */
+export interface PushEventsCatalog {
+    endpoint: string;
+    method: string;
+    send_mode: string;
+    headers: string[];
+    /** En «Modo de envío: Prueba» las alertas a grupos igual salen */
+    send_in_test_mode: boolean;
+    delivery_mode: 'live' | 'test';
+    events: {
+        key: string; name: string; description: string; trigger: string; idempotency: string;
+        status: 'active' | 'soon'; enabled: boolean; example: Record<string, unknown>;
+    }[];
 }
 
 export interface EvoOverview {
@@ -38,6 +150,7 @@ export interface EvoOverview {
     webhook_secret_configured: boolean;
     environment: 'production' | 'test';
     test_allowed_to: string[];
+    delivery?: { mode: 'live' | 'test'; numbers: string[]; source: 'admin' | 'env' };
     base_url: string | null;
     webhook_url: string;
     health: { status?: string; active_shared_channel?: string; channels?: { name: string; state?: string; phone?: string }[] } | null;

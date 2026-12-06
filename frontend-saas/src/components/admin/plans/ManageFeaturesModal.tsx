@@ -208,6 +208,18 @@ export const FEATURES_REGISTRY: Record<string, ModuleDef> = {
                         description: 'Los avisos de etapa salen solos por WhatsApp (número compartido de Vinzer o chip propio). Además el SuperAdmin debe crear la cuenta del crematorio. Sin marcar = wa.me manual.',
                         defaultFor: (code) => ['PRO', 'ULTRA'].includes(code.trim().toUpperCase()),
                     },
+                    {
+                        key: 'operaciones:whatsapp_familias',
+                        label: 'WhatsApp familias (medición)',
+                        description: 'Sección «WhatsApp familias»: quiénes aceptaron los avisos con Moon, quiénes no («No, gracias») y por dónde llegaron. Útil junto al WhatsApp automático.',
+                        defaultFor: (code) => ['PRO', 'ULTRA'].includes(code.trim().toUpperCase()),
+                    },
+                    {
+                        key: 'operaciones:whatsapp_grupo',
+                        label: 'Alerta al grupo de WhatsApp del equipo',
+                        description: 'Cada formulario web publica una tarjeta en el grupo de WhatsApp del crematorio. Sale desde el chip propio: requiere cuenta ULTRA y que el SuperAdmin guarde el código del grupo.',
+                        defaultFor: (code) => code.trim().toUpperCase() === 'ULTRA',
+                    },
                 ],
             },
         ],
@@ -281,6 +293,20 @@ export const FEATURES_REGISTRY: Record<string, ModuleDef> = {
                         description: 'Quita «con tecnología de Vinzer» del seguimiento, el formulario, el catálogo y los correos a las familias. Apagado = publicidad gratis para Vinzer',
                         // Por defecto solo FREE muestra la marca (igual que el backend, plan_features.NAME_FALLBACK).
                         defaultFor: (code) => code.trim().toUpperCase() !== 'FREE',
+                    },
+                    {
+                        key: 'configuracion:fondo_formulario',
+                        label: 'Fondo del formulario',
+                        description: 'Elegir la imagen de fondo del formulario de las familias entre los fondos de Vinzer (Admin → Configuración → Fondos del formulario). Apagado = cielo animado',
+                        // Por defecto solo ULTRA (igual que el backend, plan_features.NAME_FALLBACK).
+                        defaultFor: (code) => code.trim().toUpperCase() === 'ULTRA',
+                    },
+                    {
+                        key: 'configuracion:tema_catalogo',
+                        label: 'Diseño del catálogo',
+                        description: 'Tema de portada y diseño de planes del catálogo de planes (lo asigna Vinzer en la ficha → Marca) y textos de portada + sellos editables por el crematorio. Apagado = diseño de siempre',
+                        // Por defecto PRO y ULTRA (igual que el backend, plan_features.NAME_FALLBACK).
+                        defaultFor: (code) => ['PRO', 'ULTRA'].includes(code.trim().toUpperCase()),
                     },
                 ],
             },

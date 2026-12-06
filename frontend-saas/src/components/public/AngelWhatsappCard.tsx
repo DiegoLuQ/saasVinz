@@ -3,11 +3,14 @@
 /**
  * Pantalla final del formulario → la ÚNICA acción principal cuando el crematorio tiene
  * WhatsApp automático: la familia abre WhatsApp con el mensaje ya escrito (incluye su
- * código VZ-XXXXX) y el angelito (asistente automático vía EvoAPI) le avisará cada etapa.
+ * código VZ-XXXXXXX) y el angelito (asistente automático vía EvoAPI) le avisará cada etapa.
  * Orden de la pantalla (pensado para una familia en duelo): acogida → esta tarjeta →
  * código / próximos pasos / plazo → recuerdo de la mascota → video / tiendita. El enlace de
  * seguimiento va aquí dentro como respaldo («¿Prefieres no usar WhatsApp?»); lo elegido y el
  * total van plegados para no poner el precio en primer plano. Backend: services/whatsapp_activation.py.
+ * Medición (services/whatsapp_families.py): el botón avisa el clic (`/api/public/moon/.../click`),
+ * el QR pasa por el enlace contado (`qr_url`) y «No, gracias» queda registrado (`.../decline`);
+ * Operaciones → «WhatsApp familias» y los KPIs del SuperAdmin lo muestran.
  */
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
@@ -17,6 +20,8 @@ import type { AngelWhatsapp } from '@/hooks/useTenantForm';
 
 interface Props {
     angel: AngelWhatsapp;
+    /** Slug del crematorio (para registrar el clic y «No, gracias») */
+    slug?: string;
     petName: string;
     /** Ya no se muestra (la acogida de arriba nombra al crematorio) */
     tenantName?: string;
@@ -31,10 +36,25 @@ interface Props {
 
 const WA_ICON = 'M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51l-.57-.01c-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.71.306 1.263.489 1.694.625.712.227 1.36.195 1.872.118.571-.085 1.758-.719 2.006-1.413.247-.694.247-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z';
 
-export default function AngelWhatsappCard({ angel, petName, items, total, trackUrl, onOpen }: Props) {
+function moonPost(slug: string | undefined, code: string, action: 'click' | 'decline') {
+    if (!slug) return;
+    try {
+        fetch(`/api/public/moon/${encodeURIComponent(slug)}/${encodeURIComponent(code)}/${action}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: action === 'click' ? JSON.stringify({ source: 'screen' }) : undefined,
+            keepalive: true,
+        }).catch(() => { /* medir nunca molesta a la familia */ });
+    } catch { /* sin fetch */ }
+}
+
+export default function AngelWhatsappCard({ angel, slug, petName, items, total, trackUrl, onOpen }: Props) {
     const pet = petName || 'tu compañero';
     const [copied, setCopied] = useState(false);
+    const [declined, setDeclined] = useState(false);
     const strong = 'text-slate-800 dark:text-slate-100';
+    const open = () => { moonPost(slug, angel.code, 'click'); onOpen?.(); };
+    const decline = () => { moonPost(slug, angel.code, 'decline'); setDeclined(true); };
 
     return (
         <motion.div
@@ -50,16 +70,28 @@ export default function AngelWhatsappCard({ angel, petName, items, total, trackU
                 Te avisará por WhatsApp en cada etapa, hasta que {pet} vuelva a casa.
             </p>
 
+            {declined ? (
+                <div className="mt-5 rounded-2xl bg-white/70 dark:bg-slate-950/50 border border-slate-200/70 dark:border-slate-800 px-4 py-4 text-center">
+                    <p className="text-sm text-slate-600 dark:text-slate-300">
+                        Entendido. No te escribiremos por WhatsApp.
+                        {trackUrl ? <> Puedes seguir el camino de {pet} con el enlace de abajo.</> : null}
+                    </p>
+                    <button type="button" onClick={() => setDeclined(false)}
+                        className="mt-2 text-xs text-slate-500 dark:text-slate-400 underline underline-offset-2 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer">
+                        Cambié de opinión: quiero los avisos
+                    </button>
+                </div>
+            ) : (<>
             {/* Desktop: casi nadie tiene WhatsApp en el computador → QR para el celular
                 (abre el MISMO mensaje con el código) y el botón queda como alternativa */}
             <div className="hidden lg:flex flex-col items-center mt-5">
                 <div className="p-3 rounded-2xl bg-white border border-slate-200 shadow-sm">
-                    <QRCodeSVG value={angel.url} size={168} level="M" marginSize={1} />
+                    <QRCodeSVG value={angel.qr_url || angel.url} size={168} level="M" marginSize={1} />
                 </div>
                 <p className="mt-3 text-sm font-bold text-slate-700 dark:text-slate-200 text-center">
                     Escanéalo con tu celular y toca <span className="text-[#128C7E] dark:text-emerald-400">Enviar</span>
                 </p>
-                <a href={angel.url} onClick={onOpen} target="_blank" rel="noopener noreferrer"
+                <a href={angel.url} onClick={open} target="_blank" rel="noopener noreferrer"
                     className="mt-2 text-xs text-slate-500 dark:text-slate-400 underline underline-offset-2 hover:text-slate-700 dark:hover:text-slate-200">
                     ¿Tienes WhatsApp en este computador? Abrir aquí
                 </a>
@@ -68,7 +100,7 @@ export default function AngelWhatsappCard({ angel, petName, items, total, trackU
             <div className="lg:hidden">
                 <a
                     href={angel.url}
-                    onClick={onOpen}
+                    onClick={open}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="mt-5 w-full inline-flex items-center justify-center gap-2.5 py-4 px-5 bg-[#128C7E] hover:bg-[#0E7468] text-white font-black text-sm rounded-2xl transition-all hover:scale-[1.02] active:scale-[0.98] shadow-lg shadow-[#128C7E]/30 cursor-pointer"
@@ -80,6 +112,14 @@ export default function AngelWhatsappCard({ angel, petName, items, total, trackU
                     Se abrirá WhatsApp: solo toca <b className={strong}>Enviar</b>.
                 </p>
             </div>
+
+            <div className="mt-3 text-center">
+                <button type="button" onClick={decline}
+                    className="text-xs text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300 underline underline-offset-2 cursor-pointer">
+                    No, gracias. Prefiero no recibir avisos por WhatsApp
+                </button>
+            </div>
+            </>)}
 
             {items.length > 0 && (
                 <details className="group mt-4 rounded-2xl bg-white/70 dark:bg-slate-950/50 border border-slate-200/70 dark:border-slate-800">

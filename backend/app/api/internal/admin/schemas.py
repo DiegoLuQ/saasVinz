@@ -147,7 +147,7 @@ TenantSubscriptionResponse = TenantSubscriptionInDB
 # Tenant Schemas
 class TenantBase(BaseModel):
     name: str
-    short_name: Optional[str] = Field(None, max_length=10)
+    short_name: Optional[str] = Field(None, max_length=18)
     rut: Optional[str] = None
     plan: Optional[str] = "FREE"
     subscription_plan_id: Optional[int] = None
@@ -176,7 +176,7 @@ class TenantUpdate(BaseModel):
     name: Optional[str] = None
     timezone: Optional[str] = None
     rut: Optional[str] = None
-    short_name: Optional[str] = Field(None, max_length=10)
+    short_name: Optional[str] = Field(None, max_length=18)
     email: Optional[EmailStr] = None
     phone: Optional[str] = None
     address: Optional[str] = None

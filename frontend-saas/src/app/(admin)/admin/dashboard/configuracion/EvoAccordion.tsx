@@ -7,9 +7,12 @@
  */
 import React, { useId, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
+import { EvoHelpButton, EvoHelpPanel, type EvoHelpId } from './EvoHelp';
 
-export default function EvoAccordion({ id, icon, title, subtitle, badge, actions, defaultOpen = false, children }: {
+export default function EvoAccordion({ id, icon, title, subtitle, badge, actions, defaultOpen = false, help, children }: {
     id: string;
+    /** Botón «?» con la explicación de la sección (textos en EvoHelp.tsx) */
+    help?: EvoHelpId;
     icon?: React.ReactNode;
     title: string;
     subtitle?: React.ReactNode;
@@ -28,6 +31,7 @@ export default function EvoAccordion({ id, icon, title, subtitle, badge, actions
         return defaultOpen;
     });
     const panelId = useId();
+    const [helpOpen, setHelpOpen] = useState(false);
 
     const toggle = () => {
         setOpen(o => {
@@ -49,11 +53,14 @@ export default function EvoAccordion({ id, icon, title, subtitle, badge, actions
                 </button>
                 {badge}
                 {actions}
+                {help && <EvoHelpButton open={helpOpen} onToggle={() => setHelpOpen(o => !o)} />}
                 <button type="button" onClick={toggle} aria-label={open ? 'Contraer' : 'Expandir'}
                     className="shrink-0 p-1.5 rounded-lg text-white/40 hover:text-white hover:bg-white/5">
                     <ChevronDown size={18} className={`transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
                 </button>
             </div>
+            {/* La ayuda se ve aunque la sección esté cerrada */}
+            {help && helpOpen && <div className="px-5 pb-4"><EvoHelpPanel id={help} onClose={() => setHelpOpen(false)} /></div>}
             <div id={panelId} className={`grid transition-[grid-template-rows] duration-200 ease-out ${open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}>
                 <div className="overflow-hidden">
                     <div className="px-5 pb-5 pt-5 space-y-5 border-t border-white/5">{children}</div>

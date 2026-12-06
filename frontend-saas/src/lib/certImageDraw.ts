@@ -1,3 +1,4 @@
+import { certPadding } from '@/lib/certFormats';
 // Dibujo de un certificado basado en imagen (certificadoImg) en un <canvas>,
 // con todos los efectos (borde sólido/degradado, halo, feather) que html2canvas
 // no soporta. Consume un "spec" con los items ya resueltos (mismo que embebe el
@@ -36,7 +37,6 @@ export interface CertDrawSpec {
     items: CertDrawItem[];
 }
 
-const ASPECT_RATIO: Record<string, number> = { '16:9': 9 / 16, '4:3': 3 / 4, '3:4': 4 / 3 };
 
 const imgFromSrc = (src: string): Promise<HTMLImageElement> =>
     new Promise((resolve, reject) => {
@@ -74,7 +74,7 @@ export async function loadImageSmart(src: string): Promise<HTMLImageElement> {
  */
 export async function renderCertSpecToCanvas(spec: CertDrawSpec, baseWidth = 816, scale = 3): Promise<HTMLCanvasElement> {
     const W = Math.round(baseWidth * scale);
-    const ratio = ASPECT_RATIO[spec.aspectRatio] ?? 9 / 16;
+    const ratio = certPadding(spec.aspectRatio) / 100;
     const H = Math.round(W * ratio);
 
     const canvas = document.createElement('canvas');

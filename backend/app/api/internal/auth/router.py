@@ -607,6 +607,7 @@ def get_bootstrap(
         dashboard_summary.stats.monthly_revenue = 0.0
         dashboard_summary.stats.pending_revenue = 0.0
         dashboard_summary.stats.previous_month_revenue = 0.0
+        dashboard_summary.stats.previous_month_revenue_total = 0.0
 
     # Notificaciones según audiencia (dueño / órdenes / todos) y estado por usuario
     audiences = notif_audience.user_audiences(db, user, active_modules=None if owner else active_keys)

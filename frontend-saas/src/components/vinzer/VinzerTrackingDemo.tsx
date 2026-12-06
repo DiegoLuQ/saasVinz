@@ -125,14 +125,14 @@ export function VinzerTrackingDemo({ theme = 'dark' }: VinzerTrackingDemoProps) 
                         isLight ? 'text-slate-900' : 'text-white'
                     }`}
                 >
-                    Evidencia digital
+                    Cada etapa del servicio, con trazabilidad
                 </h2>
                 <p
                     className={`text-sm sm:text-base font-medium max-w-2xl mx-auto ${
                         isLight ? 'text-slate-600' : 'text-slate-300'
                     }`}
                 >
-                    Línea de custodia y seguimiento paso a paso: haz clic en cada etapa para ver cómo se registra la información, los operadores responsables y la evidencia digital que recibe la familia.
+                    Haz clic en cada etapa para ver cómo se registran las fotos, las notas y el operador responsable, y lo que recibe la familia en su seguimiento.
                 </p>
             </div>
 
@@ -248,7 +248,7 @@ export function VinzerTrackingDemo({ theme = 'dark' }: VinzerTrackingDemoProps) 
                                 isLight ? 'text-slate-500' : 'text-slate-400'
                             }`}
                         >
-                            Línea de custodia individual garantizada
+                            Seguimiento individual con las etapas y evidencias registradas
                         </p>
                     </div>
                     <div

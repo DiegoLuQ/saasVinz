@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { ArrowRight, BookOpen, ChevronDown, HelpCircle, LifeBuoy, Mail, MessageCircle, Search, X } from 'lucide-react';
 import { useSessionBootstrap } from '@/hooks/useSessionBootstrap';
 import { useFeatures } from '@/hooks/useFeatures';
-import { featureForPath, moduleForPath } from '@/lib/tenant/moduleRoutes';
+import { featureDefault, featureForPath, moduleForPath } from '@/lib/tenant/moduleRoutes';
 import { usePlatformInfo, whatsappLink } from '@/lib/platformInfo';
 import { FAQ_CATEGORIES, FAQS, GUIDES, type Faq, type FaqCategory, type HelpLink } from '@/lib/tenant/helpContent';
 
@@ -69,9 +69,9 @@ export default function AyudaPage() {
             const mod = moduleForPath(path);
             if (mod && !activeModules.includes(mod)) return false;
             const feat = featureForPath(path);
-            if (feat && !hasFeature(feat, true)) return false;
+            if (feat && !hasFeature(feat, featureDefault(feat))) return false;
         }
-        return !item.feature || hasFeature(item.feature, true);
+        return !item.feature || hasFeature(item.feature, featureDefault(item.feature));
     };
 
     const guides = GUIDES.map(g => ({ ...g, steps: g.steps.filter(applies) })).filter(g => g.steps.length > 0);

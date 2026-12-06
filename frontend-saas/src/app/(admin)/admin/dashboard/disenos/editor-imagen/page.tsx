@@ -1,5 +1,6 @@
 "use client";
 
+import { PAPER_KEYS, SCREEN_FORMATS, certFormat, certPadding, certRatio, paperFormatId, type CertPaper } from '@/lib/certFormats';
 import React, { useEffect, useState, useRef, Suspense } from 'react';
 import { TemplateDestinationPicker, DEFAULT_DESTINATION, destinationFromTemplate, destinationError, type TemplateDestination } from '@/components/admin/templates/TemplateDestinationPicker';
 import { useSearchParams, useRouter } from 'next/navigation';
@@ -130,16 +131,6 @@ interface DesignElement {
 const FIELD_Z = 50;
 
 // --- Constantes ------------------------------------------------------------
-const ASPECT_PADDING: Record<string, number> = {
-    '16:9': 56.25,
-    '4:3': 75,
-    '3:4': 133.333,
-};
-const ASPECT_NUM: Record<string, number> = {
-    '16:9': 16 / 9,
-    '4:3': 4 / 3,
-    '3:4': 3 / 4,
-};
 
 const FONT_OPTIONS = [
     { value: 'Georgia, serif', label: 'Georgia' },
@@ -362,7 +353,8 @@ function EditorImagenContent() {
     const [isDefault, setIsDefault] = useState(false);
     // Global (todos) o exclusiva de un crematorio (solo el admin la edita)
     const [destination, setDestination] = useState<TemplateDestination>(DEFAULT_DESTINATION);
-    const [aspectRatio, setAspectRatio] = useState<'16:9' | '4:3' | '3:4'>('16:9');
+    const [aspectRatio, setAspectRatio] = useState<string>('16:9');
+    const fmt = certFormat(aspectRatio);
     const [fields, setFields] = useState<DesignField[]>([]);
     const [selectedId, setSelectedId] = useState<string | null>(null);
 
@@ -417,7 +409,7 @@ function EditorImagenContent() {
                 setDestination(destinationFromTemplate(t));
                 setSavedBgUrl(t.background_logo_url || null);
                 const sc = t.sections_config || {};
-                setAspectRatio((sc.aspect_ratio as any) || '16:9');
+                setAspectRatio(String(sc.aspect_ratio || '16:9'));
                 setFields(Array.isArray(sc.fields) ? sc.fields : []);
                 setElements(Array.isArray(sc.elements) ? sc.elements : []);
             } catch (err: any) {
@@ -877,7 +869,7 @@ function EditorImagenContent() {
                                 ref={canvasRef}
                                 className="relative w-full select-none shadow-2xl rounded-lg overflow-hidden"
                                 style={{
-                                    paddingBottom: `${ASPECT_PADDING[aspectRatio]}%`,
+                                    paddingBottom: `${certPadding(aspectRatio)}%`,
                                     backgroundImage: `url('${bgUrlToShow}')`,
                                     backgroundSize: 'cover',
                                     backgroundPosition: 'center',
@@ -983,7 +975,7 @@ function EditorImagenContent() {
                             <div className="h-[400px] flex flex-col items-center justify-center text-center border-2 border-dashed border-white/10 rounded-2xl">
                                 <ImageIcon size={48} className="text-white/10 mb-4" />
                                 <h3 className="text-white font-black mb-2">Sube una imagen de fondo</h3>
-                                <p className="text-white/30 text-sm mb-6 max-w-sm">Elige una imagen en proporción {aspectRatio}. Luego podrás arrastrar los campos encima.</p>
+                                <p className="text-white/30 text-sm mb-6 max-w-sm">Elige una imagen en proporción {fmt.paper ? `${fmt.label} (${fmt.paper.wMm} × ${fmt.paper.hMm} mm)` : fmt.label}. Luego podrás arrastrar los campos encima.</p>
                                 <div className="flex flex-wrap items-center justify-center gap-3">
                                     <label className="cursor-pointer bg-primary hover:bg-primary/90 text-white text-xs font-black uppercase py-3 px-6 rounded-xl shadow-lg shadow-primary/20 transition-all flex items-center gap-2">
                                         <Upload size={16} /> Subir Imagen
@@ -1025,18 +1017,41 @@ function EditorImagenContent() {
                             />
                         </div>
                         <div className="space-y-2">
-                            <label className="block text-[10px] font-black uppercase tracking-[0.15em] text-white/30">Proporción</label>
-                            <div className="flex p-1 bg-black/40 rounded-xl border border-white/5">
-                                {(['16:9', '4:3', '3:4'] as const).map((r) => (
-                                    <button
-                                        key={r}
-                                        onClick={() => setAspectRatio(r)}
-                                        className={`flex-1 py-2 text-[11px] font-black rounded-lg transition-all ${aspectRatio === r ? 'bg-primary text-white' : 'text-white/30 hover:text-white/60'}`}
-                                    >
-                                        {r}
-                                    </button>
-                                ))}
+                            <label className="block text-[10px] font-black uppercase tracking-[0.15em] text-white/30">Formato</label>
+                            <div className="flex p-1 bg-black/40 rounded-xl border border-white/5" role="radiogroup" aria-label="Tipo de formato">
+                                {([['screen', 'Libre'], ...PAPER_KEYS.map(k => [k, certFormat(paperFormatId(k, 'v')).paper!.name])] as [string, string][]).map(([k, l]) => {
+                                    const active = k === 'screen' ? !fmt.paper : fmt.paper?.key === k;
+                                    return (
+                                        <button key={k} type="button" role="radio" aria-checked={active}
+                                            onClick={() => setAspectRatio(k === 'screen' ? '16:9' : paperFormatId(k as CertPaper, aspectRatio.endsWith('-h') || ['16:9', '4:3'].includes(aspectRatio) ? 'h' : 'v'))}
+                                            className={`flex-1 py-2 text-[11px] font-black rounded-lg transition-all ${active ? 'bg-primary text-white' : 'text-white/30 hover:text-white/60'}`}>
+                                            {l}
+                                        </button>
+                                    );
+                                })}
                             </div>
+                            <div className="flex p-1 bg-black/40 rounded-xl border border-white/5" role="radiogroup" aria-label={fmt.paper ? 'Orientación' : 'Proporción'}>
+                                {fmt.paper
+                                    ? ([['h', 'Horizontal'], ['v', 'Vertical']] as const).map(([o, l]) => (
+                                        <button key={o} type="button" role="radio" aria-checked={aspectRatio.endsWith(`-${o}`)}
+                                            onClick={() => setAspectRatio(paperFormatId(fmt.paper!.key, o))}
+                                            className={`flex-1 py-2 text-[11px] font-black rounded-lg transition-all ${aspectRatio.endsWith(`-${o}`) ? 'bg-primary text-white' : 'text-white/30 hover:text-white/60'}`}>
+                                            {l}
+                                        </button>
+                                    ))
+                                    : SCREEN_FORMATS.map((f) => (
+                                        <button key={f.id} type="button" role="radio" aria-checked={aspectRatio === f.id}
+                                            onClick={() => setAspectRatio(f.id)}
+                                            className={`flex-1 py-2 text-[11px] font-black rounded-lg transition-all ${aspectRatio === f.id ? 'bg-primary text-white' : 'text-white/30 hover:text-white/60'}`}>
+                                            {f.label}
+                                        </button>
+                                    ))}
+                            </div>
+                            <p className="text-[10px] text-white/30 leading-relaxed">
+                                {fmt.paper
+                                    ? `Se imprime y descarga en hoja ${fmt.paper.name} (${fmt.paper.wMm} × ${fmt.paper.hMm} mm) sin bordes. Usa un fondo de buena resolución (≈ ${Math.round(fmt.paper.wMm / 25.4 * 200)} × ${Math.round(fmt.paper.hMm / 25.4 * 200)} px).`
+                                    : 'Libre: se imprime en A4 ajustado (3:4 vertical; 16:9 y 4:3 horizontal).'}
+                            </p>
                         </div>
                         <div className="flex items-center gap-3">
                             <label className="cursor-pointer flex-1 bg-white/5 hover:bg-white/10 text-white text-[11px] font-black uppercase py-3 px-4 rounded-xl transition-all flex items-center justify-center gap-2 border border-white/5">
@@ -1513,12 +1528,12 @@ function EditorImagenContent() {
             {cropImage && (
                 <ImageCropper
                     image={cropImage}
-                    aspect={ASPECT_NUM[aspectRatio]}
+                    aspect={certRatio(aspectRatio)}
                     cropShape="rect"
                     showAspectSelector={false}
                     onCancel={() => setCropImage(null)}
                     onCropComplete={handleCropComplete}
-                    title={`Recortar fondo (${aspectRatio})`}
+                    title={`Recortar fondo (${fmt.label})`}
                 />
             )}
 
@@ -1529,7 +1544,7 @@ function EditorImagenContent() {
                 onClose={() => setBgLibraryOpen(false)}
                 onSelect={(item) => handleBgFromLibrary(item.url)}
                 onPickFile={openCropper}
-                uploadHint={`Se recorta a ${aspectRatio} y se sube al guardar.`}
+                uploadHint={`Se recorta a ${fmt.label} y se sube al guardar.`}
             />
 
             {/* Selector de elementos (subir / biblioteca) */}

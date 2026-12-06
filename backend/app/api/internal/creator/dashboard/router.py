@@ -321,6 +321,16 @@ async def get_creator_dashboard(
         tenants=tenants_data
     )
 
+@router.get("/menu-badges")
+def get_menu_badges(
+    _: models.User = Depends(get_current_creator),
+    db: Session = Depends(get_db),
+):
+    """Contadores de pendientes del menú del SuperAdmin (services/admin_badges.py). Liviano: el menú lo pide cada minuto."""
+    from app.services import admin_badges
+    return admin_badges.counts(db)
+
+
 @router.get("/dashboard/bootstrap", response_model=schemas.CreatorBootstrapResponse)
 async def get_creator_bootstrap(
     current_creator: models.User = Depends(get_current_creator),
@@ -609,6 +619,7 @@ async def create_tenant(
         plan=tenant_data.plan,
         subscription_plan_id=tenant_data.subscription_plan_id,
         pending_reason=tenant_data.pending_reason,
+        seed_workflow=True,
     )
     db.commit()
     db.refresh(new_tenant)

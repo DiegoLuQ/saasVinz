@@ -33,6 +33,8 @@ class TenantPublicInfo(BaseModel):
     track_form: bool = False
     # Cobro de traslado por comuna (services/transport.public_config); None = sin cobro
     transport: dict | None = None
+    # Fondo del formulario (services/form_backgrounds.py); None = cielo animado
+    form_background: dict | None = None
 
     class Config:
         from_attributes = True
@@ -59,6 +61,8 @@ def get_tenant_by_slug(slug: str, token: str | None = None, form: str | None = N
     from app.services.form_funnel import is_official
     info.track_form = is_official(tenant, form)
     info.form_config = form_config
+    from app.services.form_backgrounds import resolve as _resolve_bg
+    info.form_background = _resolve_bg(db, tenant, form)
     from app.services import transport as _transport
     info.transport = _transport.public_config(_transport.config_of(tenant))
     # Con la tabla por plan los tramos no llevan recargo (el precio va en cada plan).

@@ -13,7 +13,7 @@ const steps = [
         category: 'ADMISIÓN',
         role: 'Recepción',
         icon: FileText,
-        description: 'Registra al tutor, la mascota y genera el código único de trazabilidad y custodia en 1 minuto.',
+        description: 'Registra al tutor y la mascota, y obtén el código único de la orden para seguir cada etapa del servicio.',
         highlight: 'Código único de trazabilidad',
     },
     {

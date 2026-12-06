@@ -145,7 +145,7 @@ export default function OwnerInfoStep({ data, updateData, errors, tenantSlug, hi
     const addressFields = (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
             <div className="sm:col-span-2">
-                <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400 ml-1 mb-2">Calle y Número{fieldSuffix(f.address)}</label>
+                <label className="form-label">Calle y Número{fieldSuffix(f.address)}</label>
                 <input
                     type="text"
                     value={data.address}
@@ -157,7 +157,7 @@ export default function OwnerInfoStep({ data, updateData, errors, tenantSlug, hi
                 {errors.address && <p className="text-[10px] text-red-500 mt-2 font-bold uppercase tracking-tight ml-2">! {errors.address}</p>}
             </div>
             <div>
-                <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400 ml-1 mb-2">Región{f.address.required ? ' *' : ''}</label>
+                <label className="form-label">Región{f.address.required ? ' *' : ''}</label>
                 <div className="relative">
                     <select
                         value={data.region || ''}
@@ -175,7 +175,7 @@ export default function OwnerInfoStep({ data, updateData, errors, tenantSlug, hi
                 </div>
             </div>
             <div>
-                <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400 ml-1 mb-2">Comuna (Opcional)</label>
+                <label className="form-label">Comuna (Opcional)</label>
                 {availableCommunes.length > 0 ? (
                     <div className="relative">
                         <select
@@ -258,7 +258,7 @@ export default function OwnerInfoStep({ data, updateData, errors, tenantSlug, hi
     return (
         <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
             <div className="text-center mb-10">
-                <h2 className="text-3xl font-extrabold uppercase italic tracking-tight text-slate-800 dark:text-slate-100 mb-1.5">
+                <h2 className="form-title text-slate-800 dark:text-slate-100 mb-1.5">
                     Información de la Familia
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400 font-normal tracking-wide">
@@ -268,7 +268,7 @@ export default function OwnerInfoStep({ data, updateData, errors, tenantSlug, hi
 
             <div className="form-card space-y-5">
                 <div>
-                    <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400 ml-1 mb-2">Nombre Completo *</label>
+                    <label className="form-label">Nombre Completo *</label>
                     <input
                         type="text"
                         value={data.fullName}
@@ -285,7 +285,7 @@ export default function OwnerInfoStep({ data, updateData, errors, tenantSlug, hi
                     <div className={`grid grid-cols-1 gap-5 ${f.rut.visible && f.email.visible ? 'sm:grid-cols-2' : ''}`}>
                         {f.rut.visible && (
                             <div>
-                                <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400 ml-1 mb-2">{fieldLabel(f.rut, 'RUT')}{fieldSuffix(f.rut)}</label>
+                                <label className="form-label">{fieldLabel(f.rut, 'RUT')}{fieldSuffix(f.rut)}</label>
                                 <input
                                     type="text"
                                     value={data.rut || ''}
@@ -299,7 +299,7 @@ export default function OwnerInfoStep({ data, updateData, errors, tenantSlug, hi
                         )}
                         {f.email.visible && (
                             <div>
-                                <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400 ml-1 mb-2">{fieldLabel(f.email, 'Email')}{fieldSuffix(f.email)}</label>
+                                <label className="form-label">{fieldLabel(f.email, 'Email')}{fieldSuffix(f.email)}</label>
                                 <input
                                     // type="text" + inputMode="email": con type="email" el navegador
                                     // altera los caracteres no ASCII (ñ, tildes) antes de que los limpiemos.
@@ -338,7 +338,7 @@ export default function OwnerInfoStep({ data, updateData, errors, tenantSlug, hi
 
 
                 <div>
-                    <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400 ml-1 mb-2">Teléfono *</label>
+                    <label className="form-label">Teléfono *</label>
                     <div className="flex gap-2">
                         <div className="relative w-32 shrink-0">
                             <select
@@ -372,7 +372,7 @@ export default function OwnerInfoStep({ data, updateData, errors, tenantSlug, hi
                 {/* Preferencia de contacto */}
                 {f.contactPreference.visible && (
                 <div className="pt-2">
-                    <label className="block text-xs font-semibold text-slate-400 dark:text-slate-500 ml-1 mb-3">{fieldLabel(f.contactPreference, '¿Cómo prefieres que te contactemos?')}{f.contactPreference.required ? ' *' : ''}</label>
+                    <label className="form-label !mb-3">{fieldLabel(f.contactPreference, '¿Cómo prefieres que te contactemos?')}{f.contactPreference.required ? ' *' : ''}</label>
                     <div className="grid grid-cols-3 gap-3">
                         {CONTACT_OPTIONS.map(opt => {
                             const isSelected = data.contactPreference === opt.value;
@@ -408,7 +408,7 @@ export default function OwnerInfoStep({ data, updateData, errors, tenantSlug, hi
                             <Sparkles size={16} className="text-amber-600 dark:text-amber-400" />
                         </div>
                         <div>
-                            <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">{sameAddress ? 'Dirección de Retiro y Entrega' : fieldLabel(f.pickup, 'Lugar de Retiro')}</h3>
+                            <h3 className="form-heading text-slate-800 dark:text-slate-100">{sameAddress ? 'Dirección de Retiro y Entrega' : fieldLabel(f.pickup, 'Lugar de Retiro')}</h3>
                             <p className="text-[10px] text-slate-400 dark:text-slate-500">
                                 {sameAddress ? 'Retiramos a tu mascota y entregamos las cenizas aquí' : '¿Dónde se encuentra ahora tu mascota?'}
                             </p>
@@ -439,7 +439,7 @@ export default function OwnerInfoStep({ data, updateData, errors, tenantSlug, hi
                     ) : (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
                         <div className="sm:col-span-2">
-                            <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400 ml-1 mb-2">{fieldLabel(f.pickup, 'Dirección o Lugar de Retiro')}{fieldSuffix(f.pickup)}</label>
+                            <label className="form-label">{fieldLabel(f.pickup, 'Dirección o Lugar de Retiro')}{fieldSuffix(f.pickup)}</label>
                             <input
                                 type="text"
                                 value={data.veterinary || ''}
@@ -451,7 +451,7 @@ export default function OwnerInfoStep({ data, updateData, errors, tenantSlug, hi
                             {errors.veterinary && <p className="text-[10px] text-red-500 mt-2 font-bold uppercase tracking-tight ml-2">! {errors.veterinary}</p>}
                         </div>
                         <div>
-                            <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400 ml-1 mb-2">Región de Retiro</label>
+                            <label className="form-label">Región de Retiro</label>
                             <div className="relative">
                                 <select
                                     value={data.pickupRegion || data.region || ''}
@@ -469,7 +469,7 @@ export default function OwnerInfoStep({ data, updateData, errors, tenantSlug, hi
                             </div>
                         </div>
                         <div>
-                            <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400 ml-1 mb-2">Comuna de Retiro (Opcional)</label>
+                            <label className="form-label">Comuna de Retiro (Opcional)</label>
                             {availablePickupCommunes.length > 0 ? (
                                 <div className="relative">
                                     <select
@@ -510,7 +510,7 @@ export default function OwnerInfoStep({ data, updateData, errors, tenantSlug, hi
                             <MapPin size={16} className="text-emerald-600 dark:text-emerald-400" />
                         </div>
                         <div>
-                            <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">{fieldLabel(f.address, 'Dirección de Entrega')}</h3>
+                            <h3 className="form-heading text-slate-800 dark:text-slate-100">{fieldLabel(f.address, 'Dirección de Entrega')}</h3>
                             <p className="text-[10px] text-slate-400 dark:text-slate-500">¿Dónde llevaremos las cenizas?</p>
                         </div>
                     </div>
@@ -521,7 +521,7 @@ export default function OwnerInfoStep({ data, updateData, errors, tenantSlug, hi
 
                 {SHOW_SERVICE_CODE && !hideServiceCode && (
                     <div className="pt-4 border-t border-slate-50 dark:border-slate-800/50">
-                        <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400 ml-1 mb-2">Código de Servicio (Opcional)</label>
+                        <label className="form-label">Código de Servicio (Opcional)</label>
                         <input
                             type="text"
                             value={data.service_code || ''}
@@ -535,7 +535,7 @@ export default function OwnerInfoStep({ data, updateData, errors, tenantSlug, hi
 
                 {f.comments.visible && (
                 <div className={showDeliveryAddress ? 'pt-4 border-t border-slate-50 dark:border-slate-800/50' : ''}>
-                    <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400 ml-1 mb-2">{fieldLabel(f.comments, 'Comentarios / Referencias')}{fieldSuffix(f.comments)}</label>
+                    <label className="form-label">{fieldLabel(f.comments, 'Comentarios / Referencias')}{fieldSuffix(f.comments)}</label>
                     <textarea
                         value={data.comments || ''}
                         onChange={(e) => updateData({ comments: e.target.value.slice(0, 250) })}
@@ -568,7 +568,7 @@ function TransportNotice({ transport, data }: { transport?: PublicTransport | nu
                 <div className="p-2 bg-sky-50 dark:bg-sky-950/30 rounded-lg">
                     <Truck size={16} className="text-sky-600 dark:text-sky-400" />
                 </div>
-                <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">Traslado</h3>
+                <h3 className="form-heading text-slate-800 dark:text-slate-100">Traslado</h3>
             </div>
             <div className="flex justify-between gap-3 text-sm">
                 <span className="min-w-0 text-slate-700 dark:text-slate-300">{places.charAt(0).toUpperCase() + places.slice(1)}</span>

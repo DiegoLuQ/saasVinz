@@ -440,6 +440,7 @@ def report(db: Session, date_from: datetime | None, date_to: datetime | None, te
            tracking_stage: str = "in_progress") -> dict:
     """KPIs del catálogo de planes para el SuperAdmin (RLS en bypass)."""
     ev_f, sub_f, tok_f = [], [], [CatalogShareToken.catalog_type == "plans"]
+    demo_ids: set[int] = set()
     mem_total_f, mem_period_f = [], []
     if date_from:
         ev_f.append(CatalogEvent.created_at >= date_from)
@@ -455,6 +456,15 @@ def report(db: Session, date_from: datetime | None, date_to: datetime | None, te
         tok_f.append(CatalogShareToken.tenant_id == tenant_id)
         mem_total_f.append(mem_models.Memorial.id_tenant == tenant_id)
         mem_period_f.append(mem_models.Memorial.id_tenant == tenant_id)
+    else:
+        # El crematorio de demostración no cuenta en el reporte global
+        demo_ids = {i for (i,) in db.query(models.Tenant.id).filter(models.Tenant.environment == "demo").all()}
+        demo = db.query(models.Tenant.id).filter(models.Tenant.environment == "demo").scalar_subquery()
+        ev_f.append(CatalogEvent.tenant_id.not_in(demo))
+        sub_f.append(models.FormSubmission.tenant_id.not_in(demo))
+        tok_f.append(CatalogShareToken.tenant_id.not_in(demo))
+        mem_total_f.append(mem_models.Memorial.id_tenant.not_in(demo))
+        mem_period_f.append(mem_models.Memorial.id_tenant.not_in(demo))
 
     totals = _funnel(_event_counts(db, ev_f), _submission_counts(db, sub_f))
     totals.update(_all_forms(_submission_counts(db, sub_f, catalog_only=False)))
@@ -463,6 +473,7 @@ def report(db: Session, date_from: datetime | None, date_to: datetime | None, te
     tenants = {
         t.id: t
         for t in db.query(models.Tenant).options(joinedload(models.Tenant.subscription_plan)).all()
+        if tenant_id or t.environment != "demo"
     }
     links_total = dict(
         db.query(CatalogShareToken.tenant_id, func.count(CatalogShareToken.id))
@@ -518,6 +529,8 @@ def report(db: Session, date_from: datetime | None, date_to: datetime | None, te
     by_tenant = []
     for tid in all_tids:
         t = tenants.get(tid)
+        if t is None and not tenant_id and tid in demo_ids:
+            continue  # crematorio de demostración
         m_tot = int(mem_total_by_tenant.get(tid, 0) or 0)
         m_per = int(mem_period_by_tenant.get(tid, 0) or 0)
         lv_p = lv_period.get(tid, {})

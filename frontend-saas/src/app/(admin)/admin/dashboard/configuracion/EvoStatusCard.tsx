@@ -4,11 +4,12 @@
  * «Estado de EvoAPI»: ¿el gateway está ON? Llama a GET /api/internal/creator/whatsapp/status
  * (= GET /v1/health con la conexión guardada, mide cuánto tarda). Solo al abrir y con el botón.
  */
-import React from 'react';
+import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Activity, Loader2 } from 'lucide-react';
 import { apiRequest } from '@/lib/admin/api';
 import { formatChileTime } from '@/lib/dates';
+import { EvoHelpButton, EvoHelpPanel } from './EvoHelp';
 
 interface EvoStatus {
     state: 'on' | 'off' | 'error' | 'not_configured';
@@ -28,6 +29,7 @@ const LOOK: Record<EvoStatus['state'], { label: string; dot: string; pill: strin
 };
 
 export default function EvoStatusCard() {
+    const [helpOpen, setHelpOpen] = useState(false);
     const { data, isFetching, refetch, error } = useQuery<EvoStatus>({
         queryKey: ['creator-whatsapp-status'],
         queryFn: () => apiRequest('/api/internal/creator/whatsapp/status'),
@@ -64,11 +66,15 @@ export default function EvoStatusCard() {
                         )}
                     </div>
                 </div>
-                <button type="button" onClick={() => refetch()} disabled={isFetching}
-                    className="flex items-center gap-2 px-4 py-2 rounded-xl bg-primary text-white text-sm font-bold hover:opacity-90 disabled:opacity-50">
-                    <Activity size={15} /> Verificar ahora
-                </button>
+                <div className="flex items-center gap-2">
+                    <EvoHelpButton open={helpOpen} onToggle={() => setHelpOpen(o => !o)} />
+                    <button type="button" onClick={() => refetch()} disabled={isFetching}
+                        className="flex items-center gap-2 px-4 py-2 rounded-xl bg-primary text-white text-sm font-bold hover:opacity-90 disabled:opacity-50">
+                        <Activity size={15} /> Verificar ahora
+                    </button>
+                </div>
             </div>
+            {helpOpen && <div className="mt-4"><EvoHelpPanel id="status" onClose={() => setHelpOpen(false)} /></div>}
             {data?.state === 'on' && !!data.channels?.length && (
                 <div className="flex flex-wrap gap-2 mt-4">
                     {data.channels.map(c => (

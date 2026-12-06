@@ -161,10 +161,10 @@ export default function DiagnosticoClient() {
                             <Clock size={12} /> Gratis · 10, 15 o 20 preguntas · desde 3 minutos
                         </span>
                         <h1 className="text-3xl sm:text-4xl lg:text-5xl font-black tracking-tight leading-tight">
-                            ¿Qué tan optimizado está tu <span className="text-[#19B5FE]">crematorio de mascotas</span>?
+                            Evalúa la gestión de tu <span className="text-[#19B5FE]">crematorio de mascotas</span>
                         </h1>
                         <p className="text-slate-300 text-sm sm:text-base leading-relaxed max-w-lg">
-                            Haz el Diagnóstico 360° y descubre al instante qué tienes bien y qué te falta para atender mejor a las familias y conseguir más servicios.
+                            Haz el Diagnóstico 360° y descubre al instante qué tienes bien y qué te falta para atender mejor a las familias y ordenar tu operación.
                         </p>
                         <ul className="space-y-3">
                             {PERKS.map(({ icon: Icon, text }) => (

@@ -134,6 +134,9 @@ def order_status(db: Session, cremation) -> dict:
         reason = "not_activated"
     elif not evoapi.recipient_allowed(phone):
         reason = "test_not_allowed"
+    elif not evoapi.gateway_up():
+        # EvoAPI caído: no se ofrece el automático (el modal propone WhatsApp manual)
+        reason = "gateway_down"
     cfg = evoapi.tenant_config(tenant)
     return {
         "available": True,
@@ -199,8 +202,9 @@ def send(db: Session, cremation, step_id: int | None, message: str | None, send_
     status = order_status(db, cremation)
     if not status["can_send"]:
         code = {"no_phone": "invalid_number", "opted_out": "contact_opted_out", "not_activated": "not_activated",
-                "test_not_allowed": "recipient_not_allowed_in_test"}[status["reason"]]
-        raise SendError(409 if code == "contact_opted_out" else 422, code, ERROR_MESSAGES[code])
+                "test_not_allowed": "recipient_not_allowed_in_test", "gateway_down": "network_error"}[status["reason"]]
+        raise SendError(409 if code == "contact_opted_out" else 503 if code == "network_error" else 422,
+                        code, ERROR_MESSAGES[code])
 
     step = _step(db, cremation, step_id)
     finished = _is_finished(cremation, finish)
@@ -321,7 +325,7 @@ def tenant_overview(db: Session, tenant) -> dict:
         },
         "opted_out_customers": opted_out,
         # Número asignado: desde aquí salen los avisos y a este escribe la familia
-        "sender_phone": ((evoapi.active_channel(tenant.evoapi_account_code) or {}).get("phone")
+        "sender_phone": ((evoapi.moon_channel(tenant) or {}).get("phone")
                          if tenant.evoapi_account_code and mode else None),
         "assistant_name": _assistant(tenant),
     }

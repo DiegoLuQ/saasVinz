@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 from datetime import datetime, timedelta
 
 from sqlalchemy import func, text
@@ -61,6 +62,33 @@ def _tenant_for(db: Session, account_code: str | None, data: dict) -> models.Ten
     if isinstance(ref, str) and ref.startswith("tenant_") and ref[7:].isdigit():
         return db.query(models.Tenant).filter(models.Tenant.id == int(ref[7:])).first()
     return None
+
+
+SHARED_CHANNELS = {"vinzer_pro_shared", "vinzer_pro_backup"}
+
+
+def _compact(value: str | None) -> str:
+    return re.sub(r"[^a-z0-9]", "", (value or "").lower())
+
+
+def _tenant_by_channel(db: Session, channel: str | None) -> models.Tenant | None:
+    """channel.status del chip ULTRA llega a veces sin account_code (solo `channel`, p. ej.
+    `vinzer_ultra_vinzerpet`). Se busca la cuenta dedicada por el nombre del canal: el que
+    EvoAPI ya usó (`evo_channel`), el que Vinzer guardó (`channel_name`) o el slug del
+    crematorio dentro del nombre. Solo si hay UNA coincidencia (nunca el canal compartido)."""
+    if not channel or channel in SHARED_CHANNELS:
+        return None
+    target = _compact(channel)
+    hits = []
+    for t in db.query(models.Tenant).filter(models.Tenant.evoapi_account_code.isnot(None)).all():
+        cfg = t.evoapi_config if isinstance(t.evoapi_config, dict) else {}
+        if cfg.get("mode") != evoapi.MODE_DEDICATED:
+            continue
+        names = {_compact(cfg.get("evo_channel")), _compact(cfg.get("channel_name"))} - {""}
+        slug = _compact(t.slug)
+        if target in names or (slug and target in (f"vinzerultra{slug}", f"ultra{slug}", f"{slug}ultra")):
+            hits.append(t)
+    return hits[0] if len(hits) == 1 else None
 
 
 # --- message.* ---------------------------------------------------------------------
@@ -158,6 +186,12 @@ def _apply_channel(db: Session, tenant: models.Tenant | None, account_code: str 
                 "previous_channel": data.get("previous_channel"), "reason": data.get("reason"),
                 "checked_at": (occurred or tz.get_now()).isoformat()}
     if not account_code and not tenant:
+        channel = data.get("channel")
+        if channel and channel not in SHARED_CHANNELS:
+            # Un chip que no es del número compartido y no se pudo asociar a un crematorio: nunca
+            # pisa el estado del compartido (pasó con vinzer_ultra_vinzerpet, «DESCONECTADO» falso)
+            logger.warning("channel.status de un canal desconocido sin account_code: %s (%s)", channel, status)
+            return "unknown_channel"
         cfg = db.query(models.SaaSConfig).first()
         if cfg:
             state = dict(cfg.evoapi_state or {})
@@ -176,6 +210,8 @@ def _apply_channel(db: Session, tenant: models.Tenant | None, account_code: str 
     if cfg.get("mode") == evoapi.MODE_DEDICATED:
         cfg["channel"] = {"status": status, "phone": snapshot["phone"] or (cfg.get("channel") or {}).get("phone"),
                           "checked_at": snapshot["checked_at"]}
+        if data.get("channel"):  # nombre real del canal en EvoAPI (puede diferir de channel_name)
+            cfg["evo_channel"] = str(data["channel"])[:80]
         tenant.evoapi_config = cfg
         if status in DISCONNECTED:
             _admin_alert(db, f"Chip WhatsApp desconectado: {tenant.name}",
@@ -199,6 +235,10 @@ def handle_event(db: Session, envelope: dict, source: str = "webhook") -> tuple[
     account_code = envelope.get("account_code") or data.get("account_code")
     occurred = _parse_dt(envelope.get("occurred_at"))
     tenant = _tenant_for(db, account_code, data)
+    if tenant is None and not account_code and event_type == "channel.status":
+        tenant = _tenant_by_channel(db, data.get("channel"))
+        if tenant is not None:
+            account_code = tenant.evoapi_account_code  # es el chip de ese crematorio, no el compartido
 
     inserted = db.execute(text("""
         INSERT INTO sys_evoapi_events (event_id, event_type, account_code, tenant_id, payload, source, occurred_at, received_at)
@@ -210,14 +250,19 @@ def handle_event(db: Session, envelope: dict, source: str = "webhook") -> tuple[
         return False, "duplicate"
 
     tid = tenant.id if tenant else None
-    if event_type.startswith("message.") and event_type != "message.inbound":
+    meta = data.get("metadata") if isinstance(data.get("metadata"), dict) else {}
+    if event_type.startswith("message.") and event_type != "message.inbound" and meta.get("kind") == "staff_alert":
+        # Alerta al grupo del equipo (no es un aviso a la familia)
+        from app.services import whatsapp_group_alerts
+        result = whatsapp_group_alerts.apply_webhook(db, tenant, event_type, data)
+    elif event_type.startswith("message.") and event_type != "message.inbound":
         result = _apply_message(db, tid, event_type, data)
     elif event_type in ("contact.opted_out", "contact.opted_in"):
         result = _apply_contact(db, tid, event_type, data, occurred)
     elif event_type == "channel.status":
         result = _apply_channel(db, tenant, account_code, data, occurred)
     elif event_type in ("message.inbound", "contact.subscribed"):
-        # La familia escribió al angelito (código VZ-XXXXX del formulario). EvoAPI puede
+        # La familia escribió al angelito (código VZ-XXXXXXX del formulario). EvoAPI puede
         # avisarlo como contact.subscribed (con subscription_code) sin reenviar el mensaje.
         from app.services import whatsapp_activation
         handler = (whatsapp_activation.handle_subscribed if event_type == "contact.subscribed"
@@ -233,7 +278,7 @@ def handle_event(db: Session, envelope: dict, source: str = "webhook") -> tuple[
     if not tenant and account_code and "unknown_account" not in result:
         result = f"{result}|unknown_account"
     db.execute(text("UPDATE sys_evoapi_events SET processed_at = now(), error = :e WHERE event_id = :id"),
-               {"e": None if result in ("ok", "stored", "shared", "tenant") or result.startswith(("customers:", "inbound:")) else result[:300],
+               {"e": None if result in ("ok", "stored", "shared", "tenant", "staff_alert") or result.startswith(("customers:", "inbound:")) else result[:300],
                 "id": event_id})
     return True, result
 

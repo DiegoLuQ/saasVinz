@@ -64,9 +64,20 @@ export function resetFormSession(slug: string, form: string | null): void {
     try { localStorage.removeItem(key(slug, form)); } catch { /* storage bloqueado */ }
 }
 
+/** Vista previa del formulario dentro del panel de Vinzer (Admin → Widgets): iframe con
+ *  `vz_preview=1`. No registra métricas ni envía registros. */
+export function isPanelPreview(): boolean {
+    if (typeof window === 'undefined') return false;
+    try {
+        return window.self !== window.top && new URLSearchParams(window.location.search).get('vz_preview') === '1';
+    } catch {
+        return false;
+    }
+}
+
 /** Envía el evento sin bloquear; nunca rompe el formulario. */
 export function sendFormEvent(slug: string, sessionId: string, kind: FormEventKind, detail?: string | null, form?: string | null): void {
-    if (typeof window === 'undefined' || !slug || !sessionId) return;
+    if (typeof window === 'undefined' || !slug || !sessionId || isPanelPreview()) return;
     const body = JSON.stringify({ session_id: sessionId, kind, detail: detail ? detail.slice(0, 60) : null, form: form || null });
     try {
         fetch(`/api/public/tenant/${encodeURIComponent(slug)}/form-events`, {

@@ -5,9 +5,12 @@
 #  - PostgreSQL: servicio PROPIO del compose (contenedor vinzer_postgres, con
 #    volumen persistente). El backend se auto-provisiona contra él (rol de la
 #    app + migraciones) al arrancar — ver entrypoint.sh / provision_db.sh.
-#  - Red: web_private_red_webapps (externa, la del reverse-proxy) para lo que
-#    debe ser alcanzable desde fuera; db_internal (interna, la crea el compose)
-#    para el tráfico backend/pgadmin ↔ postgres, que NO se expone al exterior.
+#  - Red: vinzer_network (externa, la del reverse-proxy; EXTERNAL_NETWORK) para lo
+#    que debe ser alcanzable desde fuera; vinzer_db_internal (la crea este compose,
+#    nombre fijo) para backend/pgadmin ↔ postgres/redis, que NO se expone al exterior.
+#  - EvoAPI tiene su propio Postgres/Redis (DOCKERS/evoapi); solo comparte con
+#    Vinzer la red del proxy (el gateway llama a http://vinzer_backend:8000).
+#  - VPS de 8 GB: los topes de memoria de abajo están pensados para ese tamaño.
 #  Todos los valores provienen del .env de la raíz.
 # =============================================================================
 
@@ -25,18 +28,18 @@ services:
     container_name: vinzer_postgres
     restart: unless-stopped
     logging: *default-logging
-    # Topes de memoria (VPS de 2 GB): un proceso pesado de otro contenedor no
-    # debe dejar sin memoria a la base de datos, ni al revés.
-    mem_limit: 512m
-    # Ajustado al tope de 512 MB: caché de 128 MB, poca memoria por consulta y máximo 50
-    # conexiones (backend usa ≤ 20 + respaldos/pgAdmin).
+    # Tope de memoria: un proceso pesado de otro contenedor no debe dejar sin
+    # memoria a la base de datos, ni al revés. Solo Vinzer usa esta instancia.
+    mem_limit: 2g
+    # Caché de 512 MB (~25 % del tope), 8 MB por operación de orden/hash y máximo
+    # 100 conexiones (backend ≤ 20 por proceso + respaldos/pgAdmin + holgura).
     command: >
       postgres
-      -c shared_buffers=128MB
-      -c effective_cache_size=256MB
-      -c work_mem=4MB
-      -c maintenance_work_mem=32MB
-      -c max_connections=50
+      -c shared_buffers=512MB
+      -c effective_cache_size=1536MB
+      -c work_mem=8MB
+      -c maintenance_work_mem=128MB
+      -c max_connections=100
     environment:
       - POSTGRES_USER=${POSTGRES_USER}
       - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
@@ -66,7 +69,7 @@ services:
     restart: unless-stopped
     logging: *default-logging
     # Holgado: ffmpeg (video de bienvenida), imágenes IA y pg_dump corren aquí.
-    mem_limit: 900m
+    mem_limit: 1536m
     expose:
       - "8000"
     # Fuente ÚNICA de config: el .env de la raíz (secretos del backend incluidos).
@@ -108,8 +111,8 @@ services:
     container_name: vinzer_redis
     restart: unless-stopped
     logging: *default-logging
-    mem_limit: 160m
-    command: redis-server --maxmemory 128mb --maxmemory-policy allkeys-lru
+    mem_limit: 320m
+    command: redis-server --maxmemory 256mb --maxmemory-policy allkeys-lru
     expose:
       - "6379"
     # Solo en la red interna: Redis no tiene contraseña y no debe ser alcanzable
@@ -141,12 +144,12 @@ services:
     container_name: vinzer_frontend
     restart: unless-stopped
     logging: *default-logging
-    mem_limit: 512m
+    mem_limit: 1g
     expose:
       - "3000"
     environment:
-      # Node libera memoria antes de chocar con el tope de 512 MB del contenedor
-      - NODE_OPTIONS=--max-old-space-size=384
+      # Node libera memoria antes de chocar con el tope de 1 GB del contenedor
+      - NODE_OPTIONS=--max-old-space-size=768
       # El front sirve el landing (raíz) y los subdominios app/admin/memorial/track/catalogo.
       - VIRTUAL_HOST=${DOMAIN_MAIN},www.${DOMAIN_MAIN},${DOMAIN_APP},${DOMAIN_ADMIN},${DOMAIN_MEMORIALS},${DOMAIN_TRACK},${DOMAIN_CATALOG:-catalogo.${DOMAIN_MAIN}}
       - VIRTUAL_PORT=3000
@@ -170,7 +173,9 @@ services:
     environment:
       - PGADMIN_DEFAULT_EMAIL=${PGADMIN_DEFAULT_EMAIL}
       - PGADMIN_DEFAULT_PASSWORD=${PGADMIN_DEFAULT_PASSWORD}
-      - PGADMIN_CONFIG_SERVER_MODE=False
+      # True = pide usuario y contraseña. NUNCA False: pgAdmin está publicado en
+      # DOMAIN_PGADMIN y en modo escritorio entra cualquiera sin login.
+      - PGADMIN_CONFIG_SERVER_MODE=True
       # Necesario detrás de un reverse proxy con TLS para evitar redirecciones a http:
       - PGADMIN_CONFIG_PROXY_X_FOR_COUNT=1
       - PGADMIN_CONFIG_PROXY_X_PROTO_COUNT=1
@@ -197,8 +202,10 @@ networks:
   # La red la administra el reverse-proxy existente; aquí se referencia como externa.
   web:
     external: true
-    name: ${EXTERNAL_NETWORK}
-  # Red privada creada por este compose: solo backend/pgadmin/postgres la
+    name: ${EXTERNAL_NETWORK:-vinzer_network}
+  # Red privada creada por este compose: solo backend/pgadmin/postgres/redis la
   # comparten. No es alcanzable desde el reverse-proxy ni desde fuera del host.
+  # Nombre fijo para no depender del nombre de la carpeta del proyecto.
   db_internal:
+    name: vinzer_db_internal
     driver: bridge

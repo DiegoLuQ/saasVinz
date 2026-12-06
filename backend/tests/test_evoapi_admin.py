@@ -186,6 +186,28 @@ def test_conexion_solo_superadmin_y_url_valida(client, auth, clean_connection):
     assert r.status_code == 400
 
 
+def test_modo_de_envio_desde_el_admin_manda_sobre_env(client, auth, monkeypatch, clean_connection):
+    url = f"{BASE}/delivery"
+    monkeypatch.setattr(settings, "EVOAPI_TEST_ALLOWED_TO", "56982395940")
+    assert client.get(url, headers=auth("a")).status_code in (401, 403)
+    d = client.get(url, headers=auth("creator")).json()
+    assert d["source"] == "env" and d["mode"] == "test" and d["numbers"] == ["56982395940"]
+    assert not evoapi.recipient_allowed("56931738491")
+    # Prueba con la lista del admin (el .env deja de mandar)
+    r = client.put(url, headers=auth("creator"), json={"mode": "test", "numbers": ["+56 9 3173 8491", "931738491", ""]})
+    assert r.status_code == 200, r.text
+    assert r.json()["source"] == "admin" and r.json()["numbers"] == ["56931738491"]
+    assert evoapi.recipient_allowed("56931738491") and not evoapi.recipient_allowed("56982395940")
+    assert client.put(url, headers=auth("creator"), json={"mode": "test", "numbers": ["123"]}).status_code == 400
+    # Guardar la conexión no borra el modo de envío
+    client.put(f"{BASE}/connection", headers=auth("creator"), json={"base_url": "https://evo.ejemplo.cl", "api_key": "evo_live_abc123456789"})
+    assert evoapi.delivery()["numbers"] == ["56931738491"]
+    # Producción = a todas las familias
+    client.put(url, headers=auth("creator"), json={"mode": "live", "numbers": []})
+    assert evoapi.recipient_allowed("56911111111")
+    assert client.get(f"{BASE}/overview", headers=auth("creator")).json()["delivery"]["mode"] == "live"
+
+
 def test_detalle_liviano_no_llama_a_evoapi(client, auth, monkeypatch):
     def boom(*a, **k):
         raise AssertionError("no debe llamar a EvoAPI")

@@ -6,6 +6,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useToast } from '@/app/(tenant)/tenant/context/ToastContext';
 import { useTenantDetail } from '@/hooks/useTenantDetail';
 import TenantBrandingTab from '@/components/admin/tenant-detail/TenantBrandingTab';
+import TenantCatalogThemeCard from '@/components/admin/tenant-detail/TenantCatalogThemeCard';
 
 export default function TenantBrandingPage() {
     const params = useParams();
@@ -20,6 +21,7 @@ export default function TenantBrandingPage() {
     };
 
     return (
+        <div className="space-y-6">
         <TenantBrandingTab
             tenantSlug={tenantSlug}
             tenantId={data?.tenant?.id}
@@ -29,5 +31,7 @@ export default function TenantBrandingPage() {
             onVideoUpdated={handleUpdated}
             onShowToast={(text, type) => showToast(text, type || 'success')}
         />
+        <TenantCatalogThemeCard tenantSlug={tenantSlug} />
+        </div>
     );
 }

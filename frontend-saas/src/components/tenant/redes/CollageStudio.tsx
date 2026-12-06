@@ -9,7 +9,7 @@ import {
 
 import TemplateCanvas, { type Bindings } from '@/components/admin/imageTemplates/TemplateCanvas';
 import TemplatePreviewThumb from '@/components/admin/imageTemplates/TemplatePreviewThumb';
-import { ASPECT_RATIOS, EXPORT_WIDTH } from '@/lib/admin/imageTemplates/constants';
+import { ASPECT_RATIOS, EXPORT_WIDTH, collageCapacity } from '@/lib/admin/imageTemplates/constants';
 import type { AspectRatio, CollageLayer, CollagePhoto, ImageTemplate } from '@/lib/admin/imageTemplates/types';
 import { apiRequest, getImageUrl } from '@/lib/tenant/api';
 import {
@@ -44,7 +44,7 @@ function joinNames(names: string[]): string {
 
 function capacityOf(t: ImageTemplate | null): number {
     const l = t?.definition.layers.find((x): x is CollageLayer => x.type === 'collage');
-    return l ? Math.max(1, l.cols * l.rows) : 0;
+    return l ? collageCapacity(l) : 0;
 }
 
 /**
@@ -72,6 +72,8 @@ export default function CollageStudio() {
     const [month, setMonth] = useState(months[0].value);
     const [lastN, setLastN] = useState<number | null>(null);
     const last = lastN ?? (capacity || 12);
+    // Bloque de «últimas»: 0 = las más recientes, luego las anteriores (26 a 50…)
+    const [offset, setOffset] = useState(0);
     const [ratio, setRatio] = useState<AspectRatio | null>(null);
     const [phrase, setPhrase] = useState('');
     // Fotos quitadas y orden manual (por pet_id), se reinician al cambiar de periodo.
@@ -82,10 +84,11 @@ export default function CollageStudio() {
     const [authorizingAll, setAuthorizingAll] = useState(false);
     const [exporting, setExporting] = useState(false);
 
-    const periodKey = mode === 'month' ? `m:${month}` : `l:${last}`;
+    const periodKey = mode === 'month' ? `m:${month}` : `l:${last}:${offset}`;
     const { data, isFetching, error } = useQuery({
         queryKey: ['tenant', 'collage-photos', periodKey],
-        queryFn: () => getCollagePhotos(mode === 'month' ? { month } : { last }),
+        queryFn: () => getCollagePhotos(mode === 'month' ? { month } : { last, offset }),
+        placeholderData: (prev) => prev,
     });
     const { data: tenantData } = useQuery({ queryKey: ['tenant', 'render-data', 'none'], queryFn: () => getRenderData(null) });
 
@@ -174,7 +177,7 @@ export default function CollageStudio() {
             registerTemplateUse(template.id).catch(() => { });
             // Queda registrado (receta, sin imagen) para las estadísticas de uso de la plantilla.
             saveCollage(template.id, {
-                ratio: activeRatio, mode, period: mode === 'month' ? month : String(last), label,
+                ratio: activeRatio, mode, period: mode === 'month' ? month : (offset ? `${last}+${offset}` : String(last)), label,
                 phrase: phrase || template.default_phrase || '',
                 photos: used.map(p => ({ pet_id: p.pet_id, url: p.url, name: p.pet_name })),
             }).catch(() => { });
@@ -244,11 +247,32 @@ export default function CollageStudio() {
                             {months.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}
                         </select>
                     ) : (
-                        <select value={last} onChange={(e) => setLastN(Number(e.target.value))} className={inputCls}>
-                            {[...new Set([...LAST_OPTIONS, capacity].filter(Boolean))].sort((a, b) => a - b).map(n => (
-                                <option key={n} value={n}>Últimas {n} mascotas entregadas</option>
-                            ))}
-                        </select>
+                        <>
+                            <select value={last} onChange={(e) => { setLastN(Number(e.target.value)); setOffset(0); }} className={inputCls}>
+                                {[...new Set([...LAST_OPTIONS, capacity].filter(Boolean))].sort((a, b) => a - b).map(n => (
+                                    <option key={n} value={n}>{n} mascotas por collage</option>
+                                ))}
+                            </select>
+                            {(data?.total || 0) > last && (
+                                <div>
+                                    <label className={labelCls}>Cuáles</label>
+                                    <select value={offset} onChange={(e) => setOffset(Number(e.target.value))} className={inputCls}>
+                                        {Array.from({ length: Math.ceil((data?.total || 0) / last) }, (_, i) => {
+                                            const from = i * last + 1;
+                                            const to = Math.min((i + 1) * last, data?.total || 0);
+                                            return (
+                                                <option key={i} value={i * last}>
+                                                    {from} a {to}{i === 0 ? ' (las más recientes)' : ''}
+                                                </option>
+                                            );
+                                        })}
+                                    </select>
+                                    <p className="mt-1 text-[11px] text-slate-500">
+                                        Tienes <b>{data?.total}</b> fotos autorizadas de mascotas entregadas: elige el grupo para armar los siguientes collages.
+                                    </p>
+                                </div>
+                            )}
+                        </>
                     )}
                     <div>
                         <label className={labelCls}>Frase (opcional)</label>

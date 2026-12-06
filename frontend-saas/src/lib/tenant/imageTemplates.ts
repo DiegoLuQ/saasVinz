@@ -80,6 +80,9 @@ export interface CollagePhotosResult {
     pending: CollageItem[];
     /** Familias que no autorizaron. */
     declined: number;
+    /** Fotos autorizadas en total (en «últimas»: todas las entregadas) y desde cuál empieza este bloque. */
+    total?: number;
+    offset?: number;
 }
 
 /** Registra un collage descargado (sin imagen: solo su receta). Cuenta como uso de la plantilla. */
@@ -90,8 +93,8 @@ export function saveCollage(templateId: number, body: {
     return apiRequest(`${BASE}/${templateId}/collages`, { method: 'POST', body });
 }
 
-export function getCollagePhotos(params: { month?: string; last?: number }): Promise<CollagePhotosResult> {
-    const qs = params.month ? `month=${params.month}` : `last=${params.last ?? 12}`;
+export function getCollagePhotos(params: { month?: string; last?: number; offset?: number }): Promise<CollagePhotosResult> {
+    const qs = params.month ? `month=${params.month}` : `last=${params.last ?? 12}&offset=${params.offset ?? 0}`;
     return apiRequest(`${BASE}/collage/photos?${qs}`);
 }
 

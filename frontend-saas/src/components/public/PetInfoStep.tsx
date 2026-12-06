@@ -44,7 +44,7 @@ const LEGACY_WEIGHT_RANGES: { value: NonNullable<PetData['weightRange']>; label:
     { value: 'giant', label: 'Gigante', range: '45+ kg' },
 ];
 
-const LABEL = 'block text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider px-1 mb-2';
+const LABEL = 'form-label';
 const ERROR = 'text-[11px] text-red-500 mt-2 font-semibold uppercase tracking-tight ml-2';
 const errClass = (has?: string) => (has ? 'border-red-500/50 focus:ring-red-500/10' : '');
 
@@ -107,7 +107,7 @@ export default function PetInfoStep({ data, updateData, errors, formConfig = DEF
     return (
         <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
             <div className="text-center mb-10">
-                <h2 className="text-3xl font-extrabold uppercase italic tracking-tight text-slate-800 dark:text-slate-100 mb-1.5">
+                <h2 className="form-title text-slate-800 dark:text-slate-100 mb-1.5">
                     Información del Angelito
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400 font-normal tracking-wide">
@@ -118,13 +118,13 @@ export default function PetInfoStep({ data, updateData, errors, formConfig = DEF
             <div className="space-y-4">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                        <label className={LABEL}>Nombre *</label>
+                        <label className="form-label">Nombre del Angelito *</label>
                         <input
                             type="text"
                             value={data.name}
                             onChange={(e) => updateData({ name: formatTitleCaseName(e.target.value).slice(0, 50) })}
                             onBlur={(e) => updateData({ name: formatTitleCaseName(e.target.value.trim()).slice(0, 50) })}
-                            className={`input-emotional ${errClass(errors.name)}`}
+                            className={`input-emotional font-serif text-lg leading-6 tracking-wide ${errClass(errors.name)}`}
                             placeholder="Ej: Max"
                             maxLength={50}
                         />
@@ -184,7 +184,7 @@ export default function PetInfoStep({ data, updateData, errors, formConfig = DEF
                 {f.weight.visible && (
                 <div>
                     <div className="flex items-center justify-between mb-2 px-1">
-                        <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">{fieldLabel(f.weight, 'Tamaño / Peso')}{fieldSuffix(f.weight)}</label>
+                        <label className="form-label !mb-0 !px-0">{fieldLabel(f.weight, 'Tamaño / Peso')}{fieldSuffix(f.weight)}</label>
                         {!showConfirmedCard && (
                             <button
                                 type="button"

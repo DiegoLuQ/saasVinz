@@ -12,9 +12,11 @@ secreto del webhook) se carga en Admin → Configuración → WhatsApp automáti
 cifrada en `sys_saas_config.evoapi_connection`; nunca llega al navegador. Las variables
 `EVOAPI_*` de `.env` solo se usan si nunca se guardó una conexión (tests / instalaciones viejas).
 
-Protección de pruebas: fuera de producción solo se envía a los números de
-`EVOAPI_TEST_ALLOWED_TO`; sin lista no se envía a nadie (falla cerrado). Es
-independiente de la whitelist que también tiene EvoAPI.
+Modo de envío (Admin → WhatsApp automático → «Modo de envío», `evoapi_connection.delivery`
+= {mode: live|test, numbers: [...]}): «Producción» envía a todas las familias; «Prueba» solo a
+los números de la lista (vacía = a nadie, falla cerrado). Si nunca se guardó, rige lo de antes:
+producción = a todos, otro ambiente = `EVOAPI_TEST_ALLOWED_TO`. Es independiente de la
+whitelist que también tiene EvoAPI.
 """
 from __future__ import annotations
 
@@ -87,9 +89,15 @@ def _load_connection() -> dict:
         raw = None
     finally:
         db.close()
+    delivery = clean_delivery(raw.get("delivery")) if isinstance(raw, dict) else None
+    # Eventos PUSH encendidos en toda la plataforma (whatsapp_group_alerts); None = por defecto
+    push_events = raw.get("push_events") if isinstance(raw, dict) and isinstance(raw.get("push_events"), dict) else None
+    # Ajustes de las alertas PUSH (p. ej. enviarlas también en «Modo de envío: Prueba»)
+    push_settings = raw.get("push_settings") if isinstance(raw, dict) and isinstance(raw.get("push_settings"), dict) else None
     if not isinstance(raw, dict) or not raw.get("base_url"):
-        return _env_connection()
-    out = {"base_url": str(raw.get("base_url") or "").strip(), "source": "db"}
+        return {**_env_connection(), "delivery": delivery, "push_events": push_events, "push_settings": push_settings}
+    out = {"base_url": str(raw.get("base_url") or "").strip(), "source": "db", "delivery": delivery,
+           "push_events": push_events, "push_settings": push_settings}
     for f in SECRET_FIELDS:
         out[f] = (secrets_box.decrypt(raw.get(f)) or "").strip() if raw.get(f) else ""
     return out
@@ -102,13 +110,17 @@ def connection() -> dict:
     if not (_conn_cache and now - _conn_cache[0] < _CONN_TTL):
         _conn_cache = (now, _load_connection())
     conn = _conn_cache[1]
-    return _env_connection() if conn.get("source") == "env" else conn
+    if conn.get("source") == "env":
+        return {**_env_connection(), "delivery": conn.get("delivery"), "push_events": conn.get("push_events"),
+                "push_settings": conn.get("push_settings")}
+    return conn
 
 
 def reset_connection_cache() -> None:
     global _conn_cache
     _conn_cache = None
     _ACTIVE_CACHE.clear()
+    reset_gateway_cache()
 
 
 def configured() -> bool:
@@ -120,17 +132,48 @@ def admin_configured() -> bool:
     return configured() and bool(connection()["admin_key"])
 
 
-def _test_allowed() -> set[str]:
+MAX_TEST_NUMBERS = 20
+
+
+def clean_delivery(raw: Any) -> dict | None:
+    """Modo de envío guardado desde el admin; None = nunca se guardó (rige `.env`)."""
+    if not isinstance(raw, dict) or raw.get("mode") not in ("live", "test"):
+        return None
+    numbers: list[str] = []
+    for x in raw.get("numbers") or []:
+        p = normalize_phone(str(x))
+        if p and p not in numbers:
+            numbers.append(p)
+    return {"mode": raw["mode"], "numbers": numbers[:MAX_TEST_NUMBERS],
+            "updated_at": raw.get("updated_at"), "updated_by": raw.get("updated_by")}
+
+
+def delivery() -> dict:
+    """Modo de envío vigente: {mode, numbers, source: admin|env}."""
+    saved = connection().get("delivery")
+    if saved:
+        return {**saved, "source": "admin"}
+    if settings.IS_PRODUCTION:
+        return {"mode": "live", "numbers": [], "source": "env"}
+    return {"mode": "test", "numbers": sorted(_env_test_allowed()), "source": "env"}
+
+
+def _env_test_allowed() -> set[str]:
     return {p for p in (normalize_phone(x) for x in settings.EVOAPI_TEST_ALLOWED_TO.split(",")) if p}
 
 
+def _test_allowed() -> set[str]:
+    return set(delivery()["numbers"])
+
+
 def recipient_allowed(phone: str | None) -> bool:
-    """Fuera de producción solo a la lista de pruebas (vacía = a nadie)."""
+    """«Producción» = a todos; «Prueba» = solo a la lista (vacía = a nadie)."""
     if not phone:
         return False
-    if settings.IS_PRODUCTION:
+    d = delivery()
+    if d["mode"] == "live":
         return True
-    return phone in _test_allowed()
+    return normalize_phone(phone) in set(d["numbers"])
 
 
 def normalize_phone(raw: str | None) -> str | None:
@@ -248,6 +291,35 @@ def health() -> dict:
     return _request("GET", "/v1/health")[1]
 
 
+# ¿El gateway responde? Lo consultan las pantallas de aviso (modal «Avanzar de etapa»):
+# timeout corto y caché breve para no demorar cada apertura ni golpear a EvoAPI.
+GATEWAY_CHECK_TIMEOUT = 3.0
+_GATEWAY_TTL_UP = 30.0
+_GATEWAY_TTL_DOWN = 10.0
+_gateway_cache: tuple[float, bool] | None = None
+
+
+def gateway_up() -> bool:
+    """False solo si EvoAPI no responde (red / caído). Una respuesta 4xx/5xx cuenta como
+    «responde» (igual que la vigilancia de evoapi_health): el envío mostrará el error real."""
+    global _gateway_cache
+    now = time.monotonic()
+    if _gateway_cache and now - _gateway_cache[0] < (_GATEWAY_TTL_UP if _gateway_cache[1] else _GATEWAY_TTL_DOWN):
+        return _gateway_cache[1]
+    try:
+        _request("GET", "/v1/health", timeout=GATEWAY_CHECK_TIMEOUT)
+        up = True
+    except EvoApiError as e:
+        up = bool(e.status)
+    _gateway_cache = (now, up)
+    return up
+
+
+def reset_gateway_cache() -> None:
+    global _gateway_cache
+    _gateway_cache = None
+
+
 # --- Cuentas (SuperAdmin) -------------------------------------------------------
 
 def account_body(tenant, *, mode: str, fallback_to_shared: bool, channel_name: str | None,
@@ -297,6 +369,35 @@ def get_account(account_code: str) -> dict:
 
 
 # El canal (QR / estado / desvincular) se autentica con la API key (Bearer), no con la admin key.
+def list_groups(account_code: str) -> list[dict]:
+    """GET /v1/accounts/{code}/groups → grupos de WhatsApp de la cuenta (chip ULTRA), para las
+    alertas PUSH a grupos: [{group_code, name, jid, invite_url, announce_only, participants, is_admin}].
+
+    EvoAPI documentó dos formatos: con `group_code` (+ invite_url, announce_only) o solo con
+    `jid` (+ subject, participants, is_admin). Se aceptan ambos; sin `group_code` el
+    identificador del grupo es su JID (…@g.us)."""
+    _, data = _request("GET", f"/v1/accounts/{account_code}/groups",
+                       headers={"x-api-key": connection()["api_key"]}, timeout=8.0)
+    out = []
+    for g in data.get("groups") or []:
+        if not isinstance(g, dict):
+            continue
+        code = str(g.get("group_code") or g.get("jid") or "").strip()
+        if not code:
+            continue
+        participants = g.get("participants")
+        out.append({
+            "group_code": code,
+            "name": str(g.get("name") or g.get("subject") or code)[:120],
+            "jid": g.get("jid"),
+            "invite_url": g.get("invite_url"),
+            "announce_only": bool(g.get("announce_only")),
+            "participants": participants if isinstance(participants, int) else None,
+            "is_admin": g.get("is_admin") if isinstance(g.get("is_admin"), bool) else None,
+        })
+    return out
+
+
 def channel_connect(account_code: str) -> dict:
     return _request("POST", f"/v1/accounts/{account_code}/channel/connect", timeout=30.0)[1]
 
@@ -416,6 +517,48 @@ def active_channel(account_code: str) -> dict | None:
            "channel_name": data.get("channel_name")}
     _ACTIVE_CACHE[account_code] = (time.monotonic(), out)
     return out
+
+
+_MOON_CACHE: dict[str, tuple[float, dict | None]] = {}
+
+
+def moon_channel(tenant) -> dict | None:
+    """Número de Moon (el que envía y al que escribe la familia) para ese crematorio.
+
+    Regla: el chip es SIEMPRE del SaaS (compartido o ULTRA creado por Vinzer/EvoAPI) y nunca
+    es el teléfono oficial del crematorio (`tenant_phone` / `sys_tenants.phone`). Si
+    `/v1/channels/active` devuelve el teléfono del crematorio (pasó con vinzer-pet), se toma
+    el número real del canal desde `/v1/health`; sin uno válido = None (no se ofrece un
+    número equivocado a la familia)."""
+    import time
+    code = getattr(tenant, "evoapi_account_code", None)
+    if not code:
+        return None
+    ch = active_channel(code)
+    if not ch:
+        return None
+    cfg = tenant_config(tenant)
+    own = {p for p in (normalize_phone(cfg.get("tenant_phone")), normalize_phone(getattr(tenant, "phone", None))) if p}
+    if ch["phone"] not in own:
+        return ch
+    hit = _MOON_CACHE.get(code)
+    if hit and time.monotonic() - hit[0] < ACTIVE_TTL:
+        return hit[1]
+    raw = tenant.evoapi_config if isinstance(tenant.evoapi_config, dict) else {}
+    names = {n for n in (ch.get("channel_name"), raw.get("channel_name"), raw.get("evo_channel")) if n}
+    fixed = None
+    try:
+        for c in health().get("channels") or []:
+            phone = normalize_phone(c.get("phone"))
+            if c.get("name") in names and phone and phone not in own:
+                fixed = {**ch, "phone": phone, "corrected": True}
+                break
+    except EvoApiError as e:
+        logger.warning("No se pudo verificar el número de Moon de %s: %s", code, e.message)
+    logger.warning("EvoAPI devolvió el teléfono del crematorio como número de Moon (%s): %s", code,
+                   f"se usa {fixed['phone']} de /v1/health" if fixed else "sin número válido, no se ofrece")
+    _MOON_CACHE[code] = (time.monotonic(), fixed)
+    return fixed
 
 
 def active_numbers() -> list[dict]:

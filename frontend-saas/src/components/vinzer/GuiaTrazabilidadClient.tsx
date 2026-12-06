@@ -26,7 +26,6 @@ import { VinzerNavbar } from './VinzerNavbar';
 import { VinzerFooter } from './VinzerFooter';
 import { VinzerGuideTOC, TOCItem } from './VinzerGuideTOC';
 import { VinzerGuideAccordion } from './VinzerGuideAccordion';
-import { VinzerMemorialBanner } from './VinzerMemorialBanner';
 import { GUIA_TRAZABILIDAD_FAQ, GUIA_TRAZABILIDAD_SEO } from '@/lib/vinzer/guia-trazabilidad';
 
 const GESTION_HREF = '/guias/sistema-gestion-operativa-automatizacion-crematorio-mascotas';
@@ -102,11 +101,11 @@ const ETAPAS: Etapa[] = [
         id: 'etapa-4', n: '04', tag: 'Entrega', icon: <FileCheck2 size={18} />,
         title: 'Entrega de cenizas y certificado de cremación',
         planta: 'Rotula la urna con el mismo código del servicio y entrégala junto al certificado. Registra la entrega como la última etapa.',
-        vinzer: 'Desde el plan NORMAL, Vinzer genera el certificado de cremación en PDF a partir de una plantilla con el diseño del crematorio. Además puedes crear un memorial online para la familia.',
+        vinzer: 'Vinzer genera el certificado de cremación en PDF a partir de una plantilla con el diseño del crematorio y un folio propio, según el plan contratado.',
     },
     {
         id: 'etapa-5', n: '05', tag: 'Familia', icon: <Smartphone size={18} />,
-        title: 'Seguimiento en vivo para la familia',
+        title: 'Seguimiento en línea para la familia',
         planta: 'Informa a la familia desde el inicio cómo puede seguir el proceso. Menos incertidumbre significa menos llamadas y más confianza.',
         vinzer: 'La familia abre su enlace de seguimiento sin cuenta ni contraseña y ve las etapas, cuál está en curso y las fotografías y comentarios de cada avance. También puede buscar su servicio con el código de 10 caracteres.',
     },
@@ -257,7 +256,7 @@ export function GuiaTrazabilidadClient() {
                         <div className="relative z-10 max-w-[280px] sm:max-w-[320px] md:max-w-[340px] drop-shadow-2xl">
                             <Image
                                 src="/images/MockupVinzer_comprimido.webp"
-                                alt="Seguimiento en vivo de la cremación de una mascota en el celular de la familia"
+                                alt="Seguimiento en línea de la cremación de una mascota en el celular de la familia"
                                 width={360}
                                 height={720}
                                 priority
@@ -269,7 +268,7 @@ export function GuiaTrazabilidadClient() {
                                 }`}
                             >
                                 <Smartphone size={13} className="text-[#19B5FE]" />
-                                Seguimiento en vivo para la familia
+                                Seguimiento en línea para la familia
                             </div>
                         </div>
                     </div>
@@ -408,7 +407,7 @@ export function GuiaTrazabilidadClient() {
                             <div className={`w-10 h-10 rounded-full flex items-center justify-center mx-auto ${isLight ? 'bg-sky-50 text-[#0284C7]' : 'bg-[#19B5FE]/10 text-[#19B5FE]'}`}>
                                 <CheckCircle2 size={20} />
                             </div>
-                            <h3 className={`text-sm font-bold ${strong}`}>¿Quieres ver el seguimiento en vivo?</h3>
+                            <h3 className={`text-sm font-bold ${strong}`}>¿Quieres ver el seguimiento en línea?</h3>
                             <p className={`text-xs leading-relaxed ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
                                 Te mostramos en una demo cómo se registra cada etapa y qué ve la familia en su celular.
                             </p>
@@ -426,7 +425,6 @@ export function GuiaTrazabilidadClient() {
             </main>
 
             <div className="relative z-10">
-                <VinzerMemorialBanner theme={theme} />
             </div>
 
             <VinzerFooter theme={theme} />

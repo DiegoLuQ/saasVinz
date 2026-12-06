@@ -64,6 +64,15 @@ export interface DashboardSummary {
         new_customers_this_month?: number;
         new_customers_previous_month?: number;
         cremations_previous_month?: number;
+        /** Mes anterior completo (día 1 al último día) */
+        cremations_previous_month_total?: number;
+        previous_month_revenue_total?: number;
+        new_pets_previous_month_total?: number;
+        new_customers_previous_month_total?: number;
+        /** Órdenes de cremación creadas (sin canceladas) */
+        orders_this_month?: number;
+        orders_previous_month?: number;
+        orders_previous_month_total?: number;
         partner_orders_this_month?: number;
         pending_commissions_amount?: number;
     };
@@ -79,6 +88,9 @@ export interface DashboardSummary {
     /** Productos con stock crítico (<= 3) */
     low_stock_products?: DashboardLowStockProduct[];
     active_count: number;
+    /** Totales reales (las listas vienen limitadas: En Proceso 8, Atrasadas 10) */
+    recent_cremations_total?: number;
+    overdue_cremations_total?: number;
 }
 
 // Query propia (no el bootstrap): refrescar el dashboard no debe recargar

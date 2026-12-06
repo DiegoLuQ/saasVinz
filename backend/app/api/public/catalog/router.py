@@ -123,7 +123,11 @@ def get_public_catalog(
         from app.services.price_lists import effective_for_token
         price_list = effective_for_token(db, share_token)  # promoción del enlace (None = General)
         price_table = uses_price_table(tenant) or price_list is not None
+        from app.services import catalog_themes as _ct
+        theme = _ct.public_theme(db, tenant)
         return schemas.PublicCatalogResponse(
+            theme=theme,
+            hero=_ct.hero_of(tenant) if theme else None,
             catalog_type="plans",
             is_expired=False,
             **tenant_info,

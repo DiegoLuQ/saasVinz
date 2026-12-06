@@ -19,7 +19,7 @@ import {
     createImageTemplate, getAiMeta, getImageTemplate, testAiImage, testAiText, updateImageTemplate, uploadTemplateAsset,
 } from '@/lib/admin/imageTemplates/api';
 import {
-    ASPECT_RATIOS, COLLAGE_FIELD_GROUP, COLLAGE_GRIDS, FONT_FAMILIES, MAX_AI_TEXT_CHARS, PHOTO_SLOTS, PROMPT_PLACEHOLDERS,
+    ASPECT_RATIOS, COLLAGE_FIELD_GROUP, COLLAGE_GRIDS, COLLAGE_LAYOUTS, collageLayoutOf, FONT_FAMILIES, MAX_AI_TEXT_CHARS, PHOTO_SLOTS, PROMPT_PLACEHOLDERS,
     SAMPLE_PHOTO_URL, TEMPLATE_FONTS_URL, TEXT_BINDINGS, dataGroupsFor, loremOf, nearestAiRatio, newCollageLayer, newPhotoLayer,
     newStickerLayer, newTextLayer,
 } from '@/lib/admin/imageTemplates/constants';
@@ -128,7 +128,10 @@ function layerLabel(layer: Layer): string {
             ? `Ilustración IA · desde ${PHOTO_SLOTS.find(s => s.value === (layer.ai_from || 'photo_1'))?.label}`
             : `Foto mascota · ${PHOTO_SLOTS.find(s => s.value === (layer.slot || 'photo_1'))?.label}`;
     }
-    if (layer.type === 'collage') return `Collage · ${layer.cols}×${layer.rows} fotos`;
+    if (layer.type === 'collage') {
+        const lay = collageLayoutOf(layer);
+        return lay ? `Collage · diseño de ${lay.cells.length} fotos` : `Collage · ${layer.cols}×${layer.rows} fotos`;
+    }
     if (layer.type === 'sticker') {
         if (layer.binding === 'tenant_logo') return 'Logo del crematorio';
         return layer.url.startsWith('blob:') ? 'Adorno · se sube al guardar' : 'Adorno';
@@ -172,9 +175,66 @@ function PositionFields({ layer, onChange }: { layer: Layer; onChange: (p: { x?:
     );
 }
 
+/** Miniatura de un diseño tipo Layout (proporción 3:4). */
+function LayoutSketch({ cells }: { cells: { x: number; y: number; w: number; h: number }[] }) {
+    return (
+        <svg viewBox="0 0 30 40" className="w-full h-auto">
+            {cells.map((c, i) => (
+                <rect key={i} x={c.x * 30 + 0.6} y={c.y * 40 + 0.6} width={c.w * 30 - 1.2} height={c.h * 40 - 1.2}
+                    rx={1} fill="currentColor" opacity={i === 0 ? 0.85 : 0.5} />
+            ))}
+        </svg>
+    );
+}
+
 function CollageProps({ layer, onChange }: { layer: CollageLayer; onChange: (p: Partial<CollageLayer>) => void }) {
+    const lay = collageLayoutOf(layer);
+    // Pasar a «Diseño» llena todo el lienzo (como el Layout de Instagram); volver a «Grilla» restaura la caja por defecto.
+    const toLayout = () => onChange({
+        layout: 'l5-2-3', x: 50, y: 50, width: 100, height: 100, gap: 0.8,
+        shape: 'square', border_width: 0, glow_blur: 0, show_names: false,
+    });
+    const toGrid = () => onChange({ layout: null, x: 50, y: 52, width: 88, height: 62, gap: 3, shape: 'rounded', border_width: 3 });
     return (
         <div className="space-y-4">
+            <Field label="Tipo de collage">
+                <div className="grid grid-cols-2 gap-1 bg-white/5 p-1 rounded-lg">
+                    <button type="button" onClick={() => lay && toGrid()}
+                        className={`py-1.5 rounded-md text-[11px] font-bold ${!lay ? 'bg-primary/25 text-white' : 'text-white/50 hover:text-white'}`}>
+                        Grilla (casillas iguales)
+                    </button>
+                    <button type="button" onClick={() => !lay && toLayout()}
+                        className={`py-1.5 rounded-md text-[11px] font-bold ${lay ? 'bg-primary/25 text-white' : 'text-white/50 hover:text-white'}`}>
+                        Diseño (tipo Layout)
+                    </button>
+                </div>
+            </Field>
+            {lay ? (
+                <>
+                    <Field label={`Diseño · ${lay.cells.length} fotos`}>
+                        <div className="grid grid-cols-4 gap-1.5">
+                            {COLLAGE_LAYOUTS.map(l => {
+                                const on = l.id === lay.id;
+                                return (
+                                    <button key={l.id} type="button" title={l.label} onClick={() => onChange({ layout: l.id })}
+                                        className={`p-1.5 rounded-md border ${on ? 'bg-primary/20 border-primary/60 text-primary' : 'bg-white/5 border-white/10 text-white/50 hover:text-white'}`}>
+                                        <LayoutSketch cells={l.cells} />
+                                        <span className="block mt-0.5 text-[9px] font-bold">{l.cells.length} fotos</span>
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    </Field>
+                    <p className="text-[11px] text-white/40">
+                        Las fotos llenan toda la caja, sin espacios sobrantes. Con la caja al 100 % ocupa todo el lienzo (ideal en 3:4 o 4:5).
+                    </p>
+                    <button type="button" onClick={() => onChange({ x: 50, y: 50, width: 100, height: 100 })}
+                        className="w-full py-1.5 rounded-md border border-white/10 bg-white/5 text-[11px] font-bold text-white/70 hover:text-white">
+                        Ocupar todo el lienzo
+                    </button>
+                </>
+            ) : (
+                <>
             <Field label={`Grilla · ${layer.cols * layer.rows} fotos`}>
                 <div className="grid grid-cols-4 gap-1.5">
                     {COLLAGE_GRIDS.map(g => {
@@ -192,22 +252,24 @@ function CollageProps({ layer, onChange }: { layer: CollageLayer; onChange: (p: 
                 <Slider label="Columnas" value={layer.cols} min={1} max={8} onChange={(v) => onChange({ cols: v })} />
                 <Slider label="Filas" value={layer.rows} min={1} max={8} onChange={(v) => onChange({ rows: v })} />
             </div>
+                </>
+            )}
             <Field label="Forma de cada foto">
-                <select value={layer.shape} onChange={(e) => onChange({ shape: e.target.value as CollageLayer['shape'] })} className={inputCls}>
-                    <option value="circle" className="bg-slate-900">Círculo</option>
+                <select value={lay && layer.shape === 'circle' ? 'rounded' : layer.shape} onChange={(e) => onChange({ shape: e.target.value as CollageLayer['shape'] })} className={inputCls}>
+                    {!lay && <option value="circle" className="bg-slate-900">Círculo</option>}
                     <option value="rounded" className="bg-slate-900">Redondeada</option>
                     <option value="square" className="bg-slate-900">Cuadrada</option>
                 </select>
             </Field>
-            <Slider label="Ancho de la grilla" value={layer.width} min={10} max={100} step={0.5} suffix="%" onChange={(v) => onChange({ width: v })} />
-            <Slider label="Alto de la grilla" value={layer.height} min={10} max={100} step={0.5} suffix="%" onChange={(v) => onChange({ height: v })} />
+            <Slider label={lay ? 'Ancho de la caja' : 'Ancho de la grilla'} value={layer.width} min={10} max={100} step={0.5} suffix="%" onChange={(v) => onChange({ width: v })} />
+            <Slider label={lay ? 'Alto de la caja' : 'Alto de la grilla'} value={layer.height} min={10} max={100} step={0.5} suffix="%" onChange={(v) => onChange({ height: v })} />
             <Slider label="Separación" value={layer.gap} min={0} max={15} step={0.5} suffix="%" onChange={(v) => onChange({ gap: v })} />
             <ColorInput label="Borde" value={layer.border_color} onChange={(v) => onChange({ border_color: v })} />
             <Slider label="Grosor borde" value={layer.border_width} min={0} max={10} step={0.5} suffix="px" onChange={(v) => onChange({ border_width: v })} />
             <ColorInput label="Resplandor" value={layer.glow_color || '#ffffff'} onChange={(v) => onChange({ glow_color: v })} />
             <Slider label="Intensidad resplandor" value={layer.glow_blur || 0} min={0} max={40} onChange={(v) => onChange({ glow_blur: v })} />
             <div className="space-y-3 p-3 rounded-lg bg-white/[0.03] border border-white/10">
-                <Toggle label="Nombre bajo cada foto" checked={layer.show_names} onChange={(v) => onChange({ show_names: v })} />
+                <Toggle label={lay ? 'Nombre sobre cada foto' : 'Nombre bajo cada foto'} checked={layer.show_names} onChange={(v) => onChange({ show_names: v })} />
                 {layer.show_names && (
                     <>
                         <Field label="Fuente">

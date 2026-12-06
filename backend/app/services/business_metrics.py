@@ -72,9 +72,11 @@ def _next_plan(plans: list, current) -> dict | None:
 
 def summary(db: Session) -> dict:
     now = tz.get_now()
+    # El crematorio de demostración (environment = 'demo') no cuenta en ninguna métrica
     tenants = db.query(models.Tenant).options(
         joinedload(models.Tenant.subscription_plan),
-    ).all()
+    ).filter(models.Tenant.environment != "demo").all()
+    demo_ids = {tid for (tid,) in db.query(models.Tenant.id).filter(models.Tenant.environment == "demo").all()}
     plans = db.query(models.SubscriptionPlan).filter(models.SubscriptionPlan.is_active.is_(True)).all()
 
     # --- MRR y crematorios por plan --------------------------------------------
@@ -159,7 +161,8 @@ def summary(db: Session) -> dict:
 
     # --- Serie mensual (altas, subidas, bajas) ---------------------------------
     starts = _month_starts(now, MONTHS_SERIES)
-    events = db.query(models.TenantEvent).filter(models.TenantEvent.created_at >= starts[0]).all()
+    events = [e for e in db.query(models.TenantEvent).filter(models.TenantEvent.created_at >= starts[0]).all()
+              if e.tenant_id not in demo_ids]
     series = []
     for i, start in enumerate(starts):
         end = starts[i + 1] if i + 1 < len(starts) else None

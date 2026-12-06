@@ -22,12 +22,12 @@ import { VinzerNavbar } from './VinzerNavbar';
 import { VinzerFooter } from './VinzerFooter';
 import { VinzerGuideTOC, TOCItem } from './VinzerGuideTOC';
 import { VinzerGuideAccordion } from './VinzerGuideAccordion';
-import { VinzerMemorialBanner } from './VinzerMemorialBanner';
 import { useVinzerTheme, formatFecha, SectionTitle } from './guide-shared';
 import { GUIA_FORMULARIO_FAQ, GUIA_FORMULARIO_SEO } from '@/lib/vinzer/guia-formulario-online';
 
 const TRAZABILIDAD_HREF = '/guias/software-trazabilidad-cadena-custodia-crematorios-mascotas';
 const GESTION_HREF = '/guias/sistema-gestion-operativa-automatizacion-crematorio-mascotas';
+const SEGUIMIENTO_HREF = '/guias/seguimiento-cremacion-mascotas-en-linea';
 
 const TOC_ITEMS: TOCItem[] = [
     { id: 'resumen', label: 'Resumen rápido' },
@@ -42,16 +42,16 @@ const TOC_ITEMS: TOCItem[] = [
 
 const RESUMEN = [
     'La familia ingresa sus datos, los de su mascota, el servicio, fotos y una dedicatoria desde el celular.',
-    'Al enviar recibe un código y un enlace para seguir el servicio en vivo.',
+    'Al enviar recibe un código y un enlace para seguir el servicio en línea.',
     'El crematorio recibe una notificación y convierte la solicitud en cliente, mascota y servicios sin volver a digitar.',
-    'Puedes compartirlo por WhatsApp, con un enlace permanente, por veterinaria o incrustado en tu sitio web (ULTRA).',
+    'Puedes compartirlo por WhatsApp, con un enlace permanente, por veterinaria o incrustado en tu sitio web (según el plan).',
 ];
 
 const PASOS = [
     { nombre: 'Familia', texto: 'Nombre, teléfono y cómo prefiere que la contacten (WhatsApp o llamada). Lugar de retiro de la mascota y dirección donde se entregarán las cenizas, con región y comuna. Opcionalmente, un código de servicio y comentarios.' },
     { nombre: 'Ángel', texto: 'Los datos de la mascota: nombre, especie, tamaño o peso aproximado y edad.' },
     { nombre: 'Camino', texto: 'El plan y los servicios que ofrece tu crematorio, para que la familia elija cómo honrar a su mascota.' },
-    { nombre: 'Recuerdos', texto: 'Hasta 3 fotografías y una dedicatoria de hasta 500 caracteres, que luego puedes usar en el certificado y el memorial.' },
+    { nombre: 'Recuerdos', texto: 'Hasta 3 fotografías y una dedicatoria de hasta 500 caracteres, que pueden acompañar el registro del servicio y utilizarse en los documentos o piezas de homenaje disponibles en la plataforma.' },
     { nombre: 'Resumen', texto: 'La familia revisa toda la información, corrige lo que necesite y confirma el envío.' },
 ];
 
@@ -59,7 +59,7 @@ const FORMAS = [
     { forma: 'Enlace temporal', uso: 'Enviar caso a caso por WhatsApp', detalle: 'Vence a los 3 días.' },
     { forma: 'Enlace permanente', uso: 'Sitio web, redes sociales o un QR impreso', detalle: 'No vence.' },
     { forma: 'Enlace por veterinaria', uso: 'Derivaciones de clínicas aliadas', detalle: 'La solicitud queda asociada a la veterinaria.' },
-    { forma: 'Incrustado en tu web', uso: 'Formulario dentro de tu propio sitio', detalle: 'Plan ULTRA. Solo en tus dominios autorizados.' },
+    { forma: 'Incrustado en tu web', uso: 'Formulario dentro de tu propio sitio', detalle: 'Según el plan. Solo en tus dominios autorizados.' },
 ];
 
 const PRACTICAS = [
@@ -223,7 +223,7 @@ export function GuiaFormularioOnlineClient() {
                             <ul className={`p-6 rounded-2xl border space-y-3 ${card}`}>
                                 {[
                                     'Un código de solicitud para identificar su caso al hablar con el crematorio.',
-                                    'Un enlace de seguimiento en vivo, que puede copiar o compartir por WhatsApp.',
+                                    'Un enlace de seguimiento en línea, que puede copiar o compartir por WhatsApp.',
                                     'Si subió una fotografía, una tarjeta de homenaje con la dedicatoria, lista para descargar.',
                                     'Los próximos pasos: revisión de la solicitud y contacto por el medio que eligió.',
                                 ].map((t) => (
@@ -233,6 +233,10 @@ export function GuiaFormularioOnlineClient() {
                                     </li>
                                 ))}
                             </ul>
+                            <p className="text-sm">
+                                Qué ve la familia en ese enlace y cómo se actualiza está en la guía de{' '}
+                                <Link href={SEGUIMIENTO_HREF} className={linkCls}>seguimiento de la cremación en línea</Link>.
+                            </p>
                             <p className="text-sm">
                                 El seguimiento es el mismo que describimos en la guía de{' '}
                                 <Link href={TRAZABILIDAD_HREF} className={linkCls}>trazabilidad y cadena de custodia</Link>.
@@ -282,7 +286,7 @@ export function GuiaFormularioOnlineClient() {
                             <div className={`p-5 rounded-2xl border ${isLight ? 'bg-emerald-50/60 border-emerald-200' : 'bg-emerald-500/5 border-emerald-500/20'}`}>
                                 <h3 className={`font-bold mb-1.5 ${strong}`}>El formulario dentro de tu sitio web</h3>
                                 <p className="text-sm">
-                                    En el plan ULTRA puedes mostrar el formulario en tu propia web: pegas un fragmento de código en una
+                                    En los planes que lo incluyen puedes mostrar el formulario en tu propia web: pegas un fragmento de código en una
                                     página existente o publicas una página completa, por ejemplo en <em>form.tu-crematorio.cl</em>. El
                                     formulario solo se muestra en los dominios que autorices y ajusta su alto automáticamente. La
                                     información llega igual a tu panel de Vinzer.
@@ -347,7 +351,6 @@ export function GuiaFormularioOnlineClient() {
             </main>
 
             <div className="relative z-10">
-                <VinzerMemorialBanner theme={theme} />
             </div>
             <VinzerFooter theme={theme} />
         </div>

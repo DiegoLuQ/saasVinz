@@ -207,6 +207,9 @@ def build_dashboard_summary(
     prev_cutoff = min(prev_start + (now - month_start), month_start)
     cremations_previous_month, prev_month_revenue_raw = delivered_between(db, tenant_id, prev_start, prev_cutoff)
 
+    # Mes anterior completo (para mostrar «Mes anterior: N» junto al mes a la fecha)
+    cremations_prev_total, prev_revenue_total_raw = delivered_between(db, tenant_id, prev_start, month_start)
+
     pending_revenue_raw = pending_revenue(db, tenant_id)
 
     monthly_revenue = monthly_revenue_raw if is_owner else 0.0
@@ -244,6 +247,14 @@ def build_dashboard_summary(
     def _created_between(model, start, end) -> int:
         return db.query(func.count(model.id)).filter(
             model.tenant_id == tenant_id, model.created_at >= start, model.created_at < end
+        ).scalar() or 0
+
+    def _orders_between(start, end) -> int:
+        """Órdenes de cremación creadas en el periodo (sin las canceladas)."""
+        return db.query(func.count(models.CremationOC.id)).filter(
+            models.CremationOC.tenant_id == tenant_id,
+            models.CremationOC.created_at >= start, models.CremationOC.created_at < end,
+            models.CremationOC.status.notin_(CANCELED_STATUSES),
         ).scalar() or 0
 
     usage = {name: LimitChecker.get_usage(db, tenant_id, name) for name in LimitChecker.RESOURCE_CONFIG}
@@ -309,6 +320,7 @@ def build_dashboard_summary(
     today_list: List[schemas.DashboardRecentActivity] = []
     overdue_list: List[schemas.DashboardRecentActivity] = []
     low_stock_list: List[schemas.DashboardLowStockProduct] = []
+    recent_total = 0
 
     if include_lists:
         day_start = datetime(today.year, today.month, today.day, tzinfo=tz.CHILE_TZ)
@@ -328,6 +340,11 @@ def build_dashboard_summary(
         active_q = _orders_query(db, tenant_id).filter(active_filter)
         if today_ids:
             active_q = active_q.filter(models.CremationOC.id.notin_(today_ids))
+        count_q = db.query(func.count(models.CremationOC.id)).filter(
+            models.CremationOC.tenant_id == tenant_id, active_filter)
+        if today_ids:
+            count_q = count_q.filter(models.CremationOC.id.notin_(today_ids))
+        recent_total = count_q.scalar() or 0
         active_orders = active_q.order_by(models.CremationOC.id.desc()).limit(ACTIVE_LIST_LIMIT).all()
 
         overdue_orders = (
@@ -387,6 +404,13 @@ def build_dashboard_summary(
             new_customers_this_month=_created_between(models.Customer, month_start, month_end),
             new_customers_previous_month=_created_between(models.Customer, prev_start, prev_cutoff),
             cremations_previous_month=cremations_previous_month,
+            cremations_previous_month_total=cremations_prev_total,
+            previous_month_revenue_total=prev_revenue_total_raw if is_owner else 0.0,
+            new_pets_previous_month_total=_created_between(models.Pet, prev_start, month_start),
+            new_customers_previous_month_total=_created_between(models.Customer, prev_start, month_start),
+            orders_this_month=_orders_between(month_start, month_end),
+            orders_previous_month=_orders_between(prev_start, prev_cutoff),
+            orders_previous_month_total=_orders_between(prev_start, month_start),
             partner_orders_this_month=partner_orders_this_month,
             pending_commissions_amount=pending_commissions_amount,
         ),
@@ -406,4 +430,6 @@ def build_dashboard_summary(
         pipeline_counts=pipeline_counts,
         low_stock_products=low_stock_list,
         active_count=active_count,
+        recent_cremations_total=recent_total,
+        overdue_cremations_total=atrasadas_count,
     )

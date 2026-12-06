@@ -76,8 +76,10 @@ class Tenant(Base):
     __tablename__ = "sys_tenants"
     id = Column(Integer, primary_key=True, index=True)
     name = Column(String, nullable=False)
-    short_name = Column(String(10))
+    short_name = Column(String(18))
     slug = Column(String, unique=True, index=True)
+    # 'production' | 'demo' (crematorio de demostración: scripts/demo/demo_tenant.py; fuera de métricas)
+    environment = Column(String(12), nullable=False, default="production", server_default="production")
     rut = Column(String, unique=True, index=True)
     pending_reason = Column(String, nullable=True)
     email = Column(String)
@@ -93,6 +95,10 @@ class Tenant(Base):
     catalog_intro = Column(Text, nullable=True)
     # Catálogo público: video de bienvenida ({source, url, duration, button_text})
     catalog_video = Column(JSON, nullable=True)
+    # Catálogo de planes (PRO / ULTRA, services/catalog_themes.py): tema que asigna el SuperAdmin
+    # (NULL = diseño de siempre) y textos que edita el crematorio (NULL = por defecto)
+    catalog_theme_id = Column(String(40), nullable=True)
+    catalog_hero = Column(JSON, nullable=True)
     # Formulario público: campos visibles/obligatorios y precio de tramos.
     # NULL = valores por defecto (app/services/public_form_config.py).
     form_config = Column(JSON, nullable=True)
@@ -305,6 +311,10 @@ class SaaSConfig(Base):
     tour_content = Column(JSON, nullable=True)
     # Plantillas de formulario para las familias (services/form_templates.py); NULL = las originales
     form_templates = Column(JSON, nullable=True)
+    # Fondos del formulario de las familias (services/form_backgrounds.py); NULL = ninguno (cielo animado)
+    form_backgrounds = Column(JSON, nullable=True)
+    # Temas del catálogo de planes (services/catalog_themes.py); NULL = ninguno
+    catalog_themes = Column(JSON, nullable=True)
     # Plantilla por defecto para el seguimiento público (classic | warm | modern)
     default_tracking_template = Column(String(50), nullable=False, default="classic")
     # Telemetría ligera y anónima de uso de módulos en el sidebar (False por defecto)

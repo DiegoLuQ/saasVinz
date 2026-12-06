@@ -1,7 +1,7 @@
 """WhatsApp «angelito»: la familia inicia la conversación al terminar el formulario.
 
 1. submit-form → `offer()`: si el crematorio tiene WhatsApp automático, el registro recibe
-   un código de activación (VZ-XXXXX, un solo uso, vence en 7 días) y la pantalla final
+   un código de activación (VZ-XXXXXXX, un solo uso, vence en 7 días) y la pantalla final
    muestra el botón «Conoce a tu angelito» (wa.me al número activo de EvoAPI con el texto
    ya escrito).
 2. La familia envía el mensaje → webhook `message.inbound` → `handle_inbound()`: valida el
@@ -29,10 +29,12 @@ from app.utils import tz
 logger = logging.getLogger(__name__)
 
 CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"  # sin 0/O/1/I/L
-CODE_RE = re.compile(r"\bVZ[-\s]?([A-Z2-9]{5})\b", re.IGNORECASE)
+CODE_LEN = 7  # VZ-XXXXXXX (30-11-2026; antes 5). 31^7 ≈ 27.500 M combinaciones
+# Los códigos VZ-XXXXX (5) ya entregados se siguen aceptando hasta que venzan (7 días).
+CODE_RE = re.compile(r"\bVZ[-\s]?([A-Z2-9]{7}|[A-Z2-9]{5})\b", re.IGNORECASE)
 CODE_TTL = timedelta(days=7)
 REPLY_MAX_AGE = timedelta(minutes=30)  # eventos recuperados más viejos: se activa sin responder
-MAX_INBOUND_PER_HOUR = 20  # intentos con código por número; 31^5 ≈ 28 M códigos
+MAX_INBOUND_PER_HOUR = 20  # intentos con código por número
 DEFAULT_ASSISTANT = "Moon"  # nombre del bot de Vinzer (25-11-2026)
 WELCOME_SET = "angelito_v1"  # único juego con `welcome` hoy (V2.10)
 MAX_LINES = 8
@@ -49,7 +51,7 @@ def assistant_name(tenant) -> str:
 
 def _new_code(db: Session) -> str:
     for _ in range(20):
-        code = "VZ-" + "".join(secrets.choice(CODE_ALPHABET) for _ in range(5))
+        code = "VZ-" + "".join(secrets.choice(CODE_ALPHABET) for _ in range(CODE_LEN))
         taken = db.query(models.FormSubmission.id).filter(models.FormSubmission.wa_code == code).first()
         if not taken:
             return code
@@ -103,7 +105,7 @@ def offer(db: Session, tenant, submission, renew: bool = False) -> dict | None:
     código vencido que nunca se usó, sin cambiarlo."""
     if not evoapi.active_mode(tenant):
         return None
-    channel = evoapi.active_channel(tenant.evoapi_account_code)
+    channel = evoapi.moon_channel(tenant)  # nunca el teléfono del crematorio
     if not channel:
         return None
     code = submission.wa_code or _new_code(db)
@@ -118,11 +120,16 @@ def offer(db: Session, tenant, submission, renew: bool = False) -> dict | None:
     pet = submission.pet_data or {}
     message = (f"Hola, soy {_first_name(owner.get('fullName'))}. Registré a {(pet.get('name') or 'mi mascota')[:40]} "
                f"con {tenant.name}. Código {code}")
+    url = f"https://wa.me/{channel['phone']}?text={quote(message)}"
+    from app.services.whatsapp_families import click_url
     return {
         "code": code,
         "assistant_name": assistant_name(tenant),
         "phone": channel["phone"],
-        "url": f"https://wa.me/{channel['phone']}?text={quote(message)}",
+        "url": url,
+        # QR del computador: pasa por /api/public/moon/r/... para contar el escaneo
+        # (en local no hay host público → directo a WhatsApp)
+        "qr_url": click_url(tenant, code, "qr") or url,
     }
 
 
@@ -372,7 +379,9 @@ def email_card(db: Session, tenant, submission=None, cremation=None) -> dict | N
                 models.FormSubmission.tenant_id == cremation.tenant_id,
                 models.FormSubmission.pet_id == cremation.pet_id,
             ).order_by(models.FormSubmission.id.desc()).first()
-        if submission is None or (submission.wa_state or {}).get("activated_at"):
+        st = (submission.wa_state or {}) if submission is not None else {}
+        # Ya activó, o tocó «No, gracias» en la pantalla final: no se insiste
+        if submission is None or st.get("activated_at") or st.get("declined_at"):
             return None
         off = offer(db, tenant, submission, renew=True)
     except Exception as e:  # noqa: BLE001 - el correo sale igual, sin el bloque
@@ -381,11 +390,12 @@ def email_card(db: Session, tenant, submission=None, cremation=None) -> dict | N
         return None
     if not off:
         return None
+    from app.services.whatsapp_families import click_url
     pet = ((submission.pet_data or {}).get("name") or "tu compañero").strip()[:40]
     return {
         "title": f"Deja que {off['assistant_name']} acompañe a {pet}",
         "text": f"Te avisará por WhatsApp en cada etapa, hasta que {pet} vuelva a casa.",
         "button_label": f"Activar los avisos de {pet}",
-        "url": off["url"],
+        "url": click_url(tenant, off["code"], "email") or off["url"],  # cuenta el clic del correo
         "note": "Se abrirá WhatsApp: solo toca Enviar.",
     }

@@ -9,8 +9,9 @@
 El crematorio nunca toca nada de esto: en su panel solo ve el estado (solo lectura).
 Las claves de EvoAPI nunca salen del backend.
 """
+import logging
 import re
-from typing import Optional
+from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -21,10 +22,11 @@ from app import models
 from app.auth import get_current_creator
 from app.core.config import settings
 from app.database import get_db
-from app.services import evoapi, evoapi_contact, evoapi_workflow, whatsapp_activation
+from app.services import evoapi, evoapi_contact, evoapi_workflow, whatsapp_activation, whatsapp_group_alerts
 from app.services.plan_features import plan_code
 from app.utils import secrets_box, tz
 
+logger = logging.getLogger(__name__)
 router = APIRouter()
 
 SHARED_INSTANCES = ("vinzer_pro_shared", "vinzer_pro_backup")
@@ -69,6 +71,8 @@ def _tenant_out(t: models.Tenant) -> dict:
         # Nombre del angelito que firma los mensajes (solo en Vinzer; va como variable)
         "assistant_name": whatsapp_activation.assistant_name(t),
         "workflow": evoapi_workflow.state(t),  # último envío del Flujo Operativo a EvoAPI
+        # Alerta al grupo del equipo al llegar un formulario (solo ULTRA, chip propio)
+        "group_alerts": whatsapp_group_alerts.status(t),
     }
 
 
@@ -103,7 +107,8 @@ def overview(db: Session = Depends(get_db), creator: models.User = Depends(get_c
         "admin_configured": evoapi.admin_configured(),
         "webhook_secret_configured": evoapi.webhook_secret_configured(),
         "environment": "production" if settings.IS_PRODUCTION else "test",
-        "test_allowed_to": [] if settings.IS_PRODUCTION else sorted(evoapi._test_allowed()),
+        "test_allowed_to": [] if evoapi.delivery()["mode"] == "live" else sorted(evoapi._test_allowed()),
+        "delivery": evoapi.delivery(),
         "base_url": evoapi.connection()["base_url"] or None,
         "connection_source": evoapi.connection()["source"],
         "webhook_url": "/api/public/webhooks/evoapi",
@@ -200,11 +205,57 @@ def save_connection(data: ConnectionRequest, db: Session = Depends(get_db),
             new[f] = current[f]
     if not new.get("api_key"):
         raise HTTPException(status_code=400, detail="Falta la API Key")
+    for kept in ("delivery", "push_events", "push_settings"):  # modo de envío y PUSH se guardan aparte
+        if current.get(kept):
+            new[kept] = current[kept]
     new.update({"updated_at": tz.get_now().isoformat(), "updated_by": creator.id})
     cfg.evoapi_connection = new
     db.commit()
     evoapi.reset_connection_cache()
     return _connection_out(db)
+
+
+# --- Modo de envío: Producción (a todos) / Prueba (solo a la lista) ----------------
+
+class DeliveryRequest(BaseModel):
+    mode: Literal["live", "test"]
+    numbers: list[str] = Field(default_factory=list, max_length=evoapi.MAX_TEST_NUMBERS)
+
+
+def _delivery_out() -> dict:
+    return {**evoapi.delivery(), "environment": "production" if settings.IS_PRODUCTION else "test",
+            "max_numbers": evoapi.MAX_TEST_NUMBERS}
+
+
+@router.get("/delivery")
+def get_delivery(creator: models.User = Depends(get_current_creator)):
+    return _delivery_out()
+
+
+@router.put("/delivery")
+def save_delivery(data: DeliveryRequest, db: Session = Depends(get_db),
+                  creator: models.User = Depends(get_current_creator)):
+    numbers: list[str] = []
+    for raw in data.numbers:
+        if not (raw or "").strip():
+            continue
+        p = evoapi.normalize_phone(raw)
+        if not p:
+            raise HTTPException(status_code=400, detail=f"Número no válido: {raw} (celular chileno, ej. +56 9 1234 5678)")
+        if p not in numbers:
+            numbers.append(p)
+    cfg = db.query(models.SaaSConfig).first()
+    if not cfg:
+        raise HTTPException(status_code=500, detail="Falta la configuración global")
+    current = dict(cfg.evoapi_connection or {}) if isinstance(cfg.evoapi_connection, dict) else {}
+    current["delivery"] = {"mode": data.mode, "numbers": numbers,
+                           "updated_at": tz.get_now().isoformat(), "updated_by": creator.id}
+    cfg.evoapi_connection = current
+    db.commit()
+    evoapi.reset_connection_cache()
+    logger.info("WhatsApp automático: modo de envío %s (%d números de prueba) por usuario %s",
+                data.mode, len(numbers), creator.id)
+    return _delivery_out()
 
 
 class ConnectionTest(BaseModel):
@@ -289,7 +340,7 @@ def tenant_detail(identifier: str, light: bool = False, db: Session = Depends(ge
         "configured": evoapi.admin_configured(),
         **_tenant_out(t),
         # Número que envía y al que escribe la familia (el que entrega EvoAPI para esta cuenta)
-        "sender": evoapi.active_channel(t.evoapi_account_code) if t.evoapi_account_code else None,
+        "sender": evoapi.moon_channel(t) if t.evoapi_account_code else None,
         # WhatsApp conectados en EvoAPI (para elegir el teléfono de atención)
         "active_numbers": evoapi.active_numbers() if evoapi.configured() else [],
     }
@@ -416,6 +467,134 @@ def sync_workflow(identifier: str, db: Session = Depends(get_db), creator: model
     db.commit()
     if st["error"]:
         raise HTTPException(status_code=502, detail=f"EvoAPI no aceptó el flujo: {st['error']}")
+    return _tenant_out(t)
+
+
+# --- Alertas PUSH a grupos (catálogo global + configuración por crematorio) --------
+
+@router.get("/push-events")
+def push_events(creator: models.User = Depends(get_current_creator)):
+    """Catálogo de eventos que Vinzer empuja a EvoAPI, con su encendido global y su JSON de ejemplo."""
+    return whatsapp_group_alerts.catalog()
+
+
+class PushEventToggle(BaseModel):
+    enabled: bool
+
+
+class PushSettingsRequest(BaseModel):
+    # true = en «Modo de envío: Prueba» las alertas a grupos igual salen (son internas del equipo)
+    send_in_test_mode: bool
+
+
+@router.put("/push-settings")
+def save_push_settings(data: PushSettingsRequest, db: Session = Depends(get_db),
+                       creator: models.User = Depends(get_current_creator)):
+    try:
+        whatsapp_group_alerts.save_settings(db, send_in_test_mode=data.send_in_test_mode, user_id=creator.id)
+    except ValueError as e:
+        raise HTTPException(status_code=500, detail=str(e))
+    return whatsapp_group_alerts.catalog()
+
+
+@router.put("/push-events/{key}")
+def toggle_push_event(key: str, data: PushEventToggle, db: Session = Depends(get_db),
+                      creator: models.User = Depends(get_current_creator)):
+    """Enciende / apaga un evento en toda la plataforma (los crematorios conservan su elección)."""
+    try:
+        whatsapp_group_alerts.save_global(db, key, data.enabled, creator.id)
+    except ValueError as e:
+        raise HTTPException(status_code=404 if "desconocido" in str(e) else 500, detail=str(e))
+    return whatsapp_group_alerts.catalog()
+
+
+@router.get("/tenants/{identifier}/groups")
+def tenant_groups(identifier: str, db: Session = Depends(get_db), creator: models.User = Depends(get_current_creator)):
+    """Grupos de WhatsApp de la cuenta ULTRA del crematorio (GET /v1/accounts/{code}/groups) +
+    la conexión de cada evento con su grupo (`health`)."""
+    t = _tenant(db, identifier)
+    code = _require_dedicated(t)
+    try:
+        groups = evoapi.list_groups(code)
+    except evoapi.EvoApiError as e:
+        _evo_error(e)
+    return {"groups": groups, "health": whatsapp_group_alerts.route_health(t, groups),
+            "checked_at": tz.get_now().isoformat()}
+
+
+@router.get("/tenants/{identifier}/group-alerts/health")
+def group_alerts_health(identifier: str, db: Session = Depends(get_db), creator: models.User = Depends(get_current_creator)):
+    """Conexión de cada evento sin depender de que EvoAPI responda (si no responde: «sin verificar»)."""
+    t = _tenant(db, identifier)
+    groups = None
+    if t.evoapi_account_code and evoapi.tenant_config(t)["mode"] == evoapi.MODE_DEDICATED:
+        try:
+            groups = evoapi.list_groups(t.evoapi_account_code)
+        except evoapi.EvoApiError as e:
+            logger.warning("No se pudo listar los grupos de %s: %s", t.slug, e.message)
+    return {"health": whatsapp_group_alerts.route_health(t, groups), "evoapi_ok": groups is not None,
+            "checked_at": tz.get_now().isoformat()}
+
+
+@router.get("/tenants/{identifier}/group-alerts/preview")
+def group_alerts_preview(identifier: str, event: str = whatsapp_group_alerts.FORM_SUBMISSION,
+                         db: Session = Depends(get_db), creator: models.User = Depends(get_current_creator)):
+    """Vista previa: el JSON exacto que Vinzer enviaría a EvoAPI (sin llamar a EvoAPI ni mostrar claves)."""
+    t = _tenant(db, identifier)
+    try:
+        return whatsapp_group_alerts.preview(db, t, event)
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+
+
+class GroupAlertsRequest(BaseModel):
+    enabled: bool = False
+    # Grupo destino por evento (group_code de EvoAPI, null = no enviar); omitido = se mantiene
+    routes: Optional[dict[str, Optional[str]]] = None
+
+
+@router.put("/tenants/{identifier}/group-alerts")
+def save_group_alerts(identifier: str, data: GroupAlertsRequest, db: Session = Depends(get_db),
+                      creator: models.User = Depends(get_current_creator)):
+    """Activa las alertas y elige el grupo de cada evento. Solo se aceptan grupos que EvoAPI
+    lista para la cuenta de ESTE crematorio (nunca el de otro)."""
+    t = _tenant(db, identifier)
+    available = None
+    if data.routes and any(v for v in data.routes.values()) and t.evoapi_account_code:
+        try:
+            available = {g["group_code"] for g in evoapi.list_groups(t.evoapi_account_code)}
+        except evoapi.EvoApiError as e:
+            logger.warning("No se pudo listar los grupos de %s: %s", t.slug, e.message)
+    try:
+        whatsapp_group_alerts.save_config(t, enabled=data.enabled, routes=data.routes, available=available)
+    except whatsapp_group_alerts.GroupNotAllowed as e:
+        raise HTTPException(status_code=409, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    db.commit()
+    return _tenant_out(t)
+
+
+GROUP_BLOCK_TEXT = {
+    "not_configured": "EvoAPI no está configurado",
+    "not_in_plan": "El plan no incluye la alerta al grupo de WhatsApp",
+    "needs_dedicated": "Necesita la cuenta con chip propio (ULTRA) activa",
+    "no_group": "Primero elige el grupo de este evento",
+    "unknown_event": "Evento desconocido",
+}
+
+
+@router.post("/tenants/{identifier}/group-alerts/test")
+def test_group_alerts(identifier: str, event: str = whatsapp_group_alerts.FORM_SUBMISSION,
+                      db: Session = Depends(get_db), creator: models.User = Depends(get_current_creator)):
+    """«Probar»: publica la tarjeta de ejemplo de un evento (funciona también en modo Prueba)."""
+    t = _tenant(db, identifier)
+    r = whatsapp_group_alerts.send_test(db, t, event)
+    if not r["ok"]:
+        if r.get("attempts") == 0:
+            raise HTTPException(status_code=409, detail=GROUP_BLOCK_TEXT.get(r["error"], r["error"]))
+        raise HTTPException(status_code=502, detail=f"EvoAPI no publicó la alerta: {r['error']}")
+    db.refresh(t)
     return _tenant_out(t)
 
 

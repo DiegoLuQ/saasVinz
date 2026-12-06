@@ -12,12 +12,12 @@ export const GUIA_GESTION_SLUG = 'sistema-gestion-operativa-automatizacion-crema
 
 export const GUIA_GESTION_SEO = {
     // <= 60 caracteres para que Google no lo corte.
-    title: 'Gestión Operativa de Crematorios de Mascotas | Vinzer',
+    title: 'Sistema de gestión para crematorios de mascotas: guía operativa | Vinzer',
     // ~155 caracteres.
-    description: 'Cómo ordenar la operación de un crematorio de mascotas: recepción sin papel, formulario online para familias, etapas con evidencia fotográfica y stock de urnas.',
-    headline: 'Gestión operativa de un crematorio de mascotas: cómo pasar del Excel y WhatsApp a un sistema',
+    description: 'Descubre cómo ordenar la recepción de solicitudes, las órdenes, las etapas de trabajo, los documentos y el seguimiento de un crematorio de mascotas.',
+    headline: 'Cómo mejorar la gestión operativa de un crematorio de mascotas',
     datePublished: '2026-09-16',
-    dateModified: '2026-09-26',
+    dateModified: '2026-12-02',
     keywords: [
         'software para crematorios de mascotas',
         'gestión operativa crematorio de mascotas',
@@ -45,11 +45,11 @@ export const GUIA_GESTION_FAQ: GuiaFaq[] = [
     },
     {
         question: '¿Las familias pueden registrar la solicitud de cremación por su cuenta?',
-        answer: 'Sí. El crematorio comparte un enlace a un formulario online donde la familia ingresa sus datos, los de su mascota, elige los servicios, sube fotografías y escribe una dedicatoria. El enlace puede ser temporal o permanente, y existen enlaces propios para veterinarias aliadas. En el plan ULTRA el formulario también se puede incrustar en el sitio web del crematorio.',
+        answer: 'Sí. El crematorio comparte un enlace a un formulario online donde la familia ingresa sus datos, los de su mascota, elige los servicios, sube fotografías y escribe una dedicatoria. El enlace puede ser temporal o permanente, y existen enlaces propios para veterinarias aliadas. En los planes que lo incluyen, el formulario también se puede incrustar en el sitio web del crematorio.',
     },
     {
         question: '¿Cómo apoya Vinzer al equipo de planta durante la jornada?',
-        answer: 'Cada crematorio define sus propias etapas de servicio (por ejemplo: retiro, recepción, cremación y entrega). Desde el panel de Operaciones, el equipo ve qué órdenes están pendientes y avanza cada una de etapa dejando evidencia con fotografía y comentarios, con fecha y hora registradas. La familia sigue ese mismo avance en tiempo real desde su enlace de seguimiento.',
+        answer: 'Cada crematorio define sus propias etapas de servicio (por ejemplo: retiro, recepción, cremación y entrega). Desde el panel de Operaciones, el equipo ve qué órdenes están pendientes y avanza cada una de etapa dejando evidencia con fotografía y comentarios, con fecha y hora registradas. La familia ve ese mismo avance cada vez que abre su enlace de seguimiento.',
     },
     {
         question: '¿Vinzer controla el stock de urnas y productos?',
@@ -61,6 +61,6 @@ export const GUIA_GESTION_FAQ: GuiaFaq[] = [
     },
     {
         question: '¿Qué plan de Vinzer necesito para la gestión operativa?',
-        answer: 'Desde el plan Track se incluyen los módulos de operaciones y pagos, pensado para crematorios que ya usan otro sistema de facturación. La emisión de certificados de cremación y la configuración avanzada están disponibles desde el plan NORMAL. Puedes comparar los límites de cada plan en la página de planes.',
+        answer: 'La gestión de órdenes por etapas y el seguimiento para las familias están en todos los planes. Entre planes cambian los límites (órdenes al mes, usuarios) y algunas herramientas, como certificados, configuración y WhatsApp automático. La página de comparación de planes muestra siempre lo vigente.',
     },
 ];

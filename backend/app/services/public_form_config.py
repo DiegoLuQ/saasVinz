@@ -267,7 +267,14 @@ def normalize_form_config(raw: Any) -> dict:
         "delivery_notice": delivery_notice,
         "welcome_modal": welcome_modal,
         "custom_forms": custom_forms,
+        # Fondo elegido por formulario (services/form_backgrounds.py); se edita aparte
+        "backgrounds": _clean_bg_choices(raw.get("backgrounds")),
     }
+
+
+def _clean_bg_choices(raw: Any) -> dict:
+    from app.services.form_backgrounds import clean_choices
+    return clean_choices(raw)
 
 
 def form_config_with_meta(raw: Any) -> dict:

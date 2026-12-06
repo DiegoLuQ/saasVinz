@@ -2,7 +2,8 @@
 
 /**
  * «Programadas y enviadas»: seguimiento de las invitaciones a reseña de Google de
- * las órdenes entregadas en los últimos 30 días (Configuración → Reseñas en Google).
+ * las órdenes entregadas en los últimos 30 días (Clientes → Comunicación con familias → Reseñas de Google,
+ * página app/(tenant)/tenant/dashboard/comunicacion/resenas; la configuración sigue en Configuración → Reseñas en Google).
  * «Enviada ✓» = el servidor de correo la aceptó (equivale al «200»); «Con error» =
  * la rechazó (se reintenta hasta 3 veces, el motivo queda visible).
  * Filas en 3 columnas (familia · estado · acción), sin scroll horizontal; en celular se apilan.

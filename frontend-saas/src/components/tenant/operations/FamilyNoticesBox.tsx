@@ -94,7 +94,9 @@ export default function FamilyNoticesBox({ orderId, stepId, finished, compact = 
 
     if (!data?.enabled) return null;
     const body = finished || !stepId ? {} : { step_id: stepId };
-    const api = data.whatsapp_api?.available ? data.whatsapp_api : null;
+    // EvoAPI caído: el botón vuelve al WhatsApp manual (wa.me) y se avisa debajo
+    const gatewayDown = data.whatsapp_api?.reason === 'gateway_down';
+    const api = data.whatsapp_api?.available && !gatewayDown ? data.whatsapp_api : null;
 
     const whatsapp = async () => {
         if (api) {
@@ -216,6 +218,9 @@ export default function FamilyNoticesBox({ orderId, stepId, finished, compact = 
                     </label>
                 )}
                 </div>
+            )}
+            {gatewayDown && (
+                <p className="text-[11px] font-semibold text-rose-600 dark:text-rose-400">{WA_API_REASON.gateway_down}</p>
             )}
             {api && !api.can_send && api.reason && (
                 <p className={`text-[11px] font-semibold ${api.reason === 'opted_out' ? 'text-rose-600 dark:text-rose-400' : 'text-amber-700 dark:text-amber-300'}`}>

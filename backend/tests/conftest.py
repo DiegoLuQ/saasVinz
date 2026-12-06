@@ -136,6 +136,13 @@ def _no_emails(monkeypatch):
     return sent
 
 
+@pytest.fixture(autouse=True)
+def _evoapi_gateway_up(monkeypatch):
+    """Las pruebas nunca consultan a EvoAPI: el gateway se da por «responde»."""
+    from app.services import evoapi
+    monkeypatch.setattr(evoapi, "gateway_up", lambda: True)
+
+
 @pytest.fixture
 def sent_emails(_no_emails):
     return _no_emails
@@ -178,7 +185,8 @@ def world():
         free = _plan(s, "FREE", 0, [m for m in MODULES if m not in ("veterinarios", "configuracion")],
                      max_orders=3, max_users=2, max_pets=999, max_customers=999, max_services=10,
                      max_products=10, max_plans=4, max_partners=0)
-        pro = _plan(s, "PRO", 59990, MODULES, max_orders=60, max_users=4, max_pets=999, max_customers=999,
+        pro = _plan(s, "PRO", 59990, MODULES, max_orders=1000,  # alto: la suite entera comparte estos crematorios en el mes
+                    max_users=4, max_pets=999, max_customers=999,
                     max_services=50, max_products=50, max_plans=20, max_partners=30)
 
         if not s.query(models.SaaSConfig).first():

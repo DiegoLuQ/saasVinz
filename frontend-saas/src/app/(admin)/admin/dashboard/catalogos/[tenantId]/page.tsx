@@ -12,6 +12,7 @@ import { apiRequest } from '@/lib/admin/api';
 import { getPublicMemorialPath } from '@/lib/memorialUrls';
 import { getMemorialBaseUrl } from '@/lib/publicUrls';
 import OfficialFormFunnel from '@/components/admin/catalog/OfficialFormFunnel';
+import WhatsappMoonTenant from '@/components/admin/catalog/WhatsappMoonTenant';
 import { downloadTenantCatalogPdf } from '@/components/admin/catalog/buildCatalogReportPdf';
 
 // --- GET /api/internal/creator/catalog-funnel/tenant/{id} (backend services/tenant_tracking.py) ---
@@ -453,6 +454,8 @@ export default function TenantTrackingDetailPage() {
                             </div>
                         </div>
                     )}
+
+                    <WhatsappMoonTenant tenantId={String(tenantId)} dateFrom={dateFrom} dateTo={dateTo} />
 
                     <OfficialFormFunnel dateFrom={dateFrom} dateTo={dateTo} tenantId={String(tenantId)} />
 

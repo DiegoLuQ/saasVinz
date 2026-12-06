@@ -15,7 +15,7 @@ from app import models
 from app.auth import get_current_creator
 from app.api.internal.integrations import schemas, services
 from app.api.internal.integrations.services import ApiKeyService
-from app.api.public.widget.router import _serialize_catalog, _serialize_recent_pets
+from app.api.public.widget.router import _serialize_catalog, _serialize_recent_pets, tracking_payload
 
 router = APIRouter()
 
@@ -67,10 +67,23 @@ def get_widget_preview(
     """Vista previa en vivo de los widgets del tenant (Catálogo + Últimas Mascotas)."""
     tenant = _resolve_tenant(identifier, db)
     catalog = _serialize_catalog(db, tenant.id, request)
-    recent_pets = _serialize_recent_pets(db, tenant.id, 8, request)
+    recent_pets = _serialize_recent_pets(db, tenant.id, 24, request)
+    # Ejemplo de seguimiento: la orden más reciente que no esté cancelada.
+    tracking = None
+    last = (
+        db.query(models.Cremation)
+        .filter(models.Cremation.tenant_id == tenant.id,
+                models.Cremation.verification_code.isnot(None),
+                models.Cremation.status.notin_(["cancelado", "cancelled"]))
+        .order_by(models.Cremation.created_at.desc())
+        .first()
+    )
+    if last:
+        tracking = tracking_payload(db, tenant.id, last.verification_code, request)
     return {
         "catalog": catalog,
         "recent_pets": recent_pets,
+        "tracking": tracking,
     }
 
 

@@ -20,6 +20,7 @@ const ROUTE_MODULES: { prefix: string; module: string }[] = [
     { prefix: '/dashboard/inventario', module: 'inventario' },
     { prefix: '/dashboard/documentos', module: 'certificados' },
     { prefix: '/dashboard/operaciones', module: 'operaciones' },
+    { prefix: '/dashboard/comunicacion', module: 'operaciones' },
     { prefix: '/dashboard/ordenes-cremacion', module: 'pagos' },
     { prefix: '/dashboard/partners', module: 'veterinarios' },
     { prefix: '/dashboard/partners_legacy', module: 'veterinarios' },
@@ -43,6 +44,8 @@ const ROUTE_FEATURES: { prefix: string; feature: string; exact?: boolean }[] = [
     { prefix: '/dashboard/documentos', feature: 'certificados:generar_pdf', exact: true },
     { prefix: '/dashboard/operaciones/lista', feature: 'operaciones:panel' },
     { prefix: '/dashboard/operaciones/crear-seguimiento', feature: 'operaciones:seguimiento:crear' },
+    { prefix: '/dashboard/comunicacion/whatsapp', feature: 'operaciones:whatsapp_familias' },
+    { prefix: '/dashboard/comunicacion/resenas', feature: 'configuracion:resena_google' },
     { prefix: '/dashboard/ordenes-cremacion', feature: 'pagos:ver_historial' },
     { prefix: '/dashboard/partners/comisiones', feature: 'veterinarios:comisiones:ver' },
     { prefix: '/dashboard/partners', feature: 'veterinarios:gestionar' },
@@ -50,6 +53,15 @@ const ROUTE_FEATURES: { prefix: string; feature: string; exact?: boolean }[] = [
     { prefix: '/dashboard/convenios', feature: 'clientes:convenios' },
     { prefix: '/dashboard/indicadores', feature: 'dashboard:metricas' },
 ];
+
+/** Características que, sin valor guardado en el plan, NO se incluyen (el resto sí).
+ * Mismo criterio que el backend (NAME_FALLBACK / feature_on). */
+const FEATURE_OFF_BY_DEFAULT = new Set(['configuracion:resena_google']);
+
+/** Valor por defecto de una característica cuando el plan no la tiene guardada. */
+export function featureDefault(feature: string): boolean {
+    return !FEATURE_OFF_BY_DEFAULT.has(feature);
+}
 
 /** Característica del plan que exige una ruta, o null. */
 export function featureForPath(path: string): string | null {

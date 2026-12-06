@@ -4,8 +4,8 @@ import { GuiasIndexClient } from '@/components/vinzer/GuiasIndexClient';
 import { SITE_URL, siteUrl } from '@/lib/vinzer/site';
 import { GUIAS, guiaPath } from '@/lib/vinzer/guias';
 
-const TITLE = 'Guías para Crematorios de Mascotas | Vinzer';
-const DESCRIPTION = 'Protocolos y buenas prácticas para crematorios de mascotas: trazabilidad y cadena de custodia, recepción sin papel, formulario online e inventario de urnas. Incluye una guía para familias sobre cremación de mascotas en Chile.';
+const TITLE = 'Guías para la gestión de crematorios de mascotas | Vinzer';
+const DESCRIPTION = 'Consejos y guías para mejorar la gestión de crematorios de mascotas: trazabilidad, cadena de custodia, formularios online, seguimiento y automatización operativa.';
 
 export const metadata: Metadata = {
     metadataBase: new URL(SITE_URL),

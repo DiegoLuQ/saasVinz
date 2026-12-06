@@ -52,6 +52,93 @@ def update_form_templates(
     return {"templates": templates, "is_default": is_default, **form_templates.catalog()}
 
 
+@router.get("/form-backgrounds")
+def get_form_backgrounds(
+    db: Session = Depends(get_db),
+    current_creator: models.User = Depends(auth.get_current_creator)
+):
+    """Fondos del formulario de las familias + crematorios (para los exclusivos)."""
+    from app.services import form_backgrounds as fb
+    tenants = db.query(models.Tenant.id, models.Tenant.name).order_by(models.Tenant.name).all()
+    return {"backgrounds": fb.get(db), "max": fb.MAX_BACKGROUNDS, "category": fb.MEDIA_CATEGORY,
+            "tenants": [{"id": i, "name": n} for i, n in tenants]}
+
+
+@router.put("/form-backgrounds")
+def update_form_backgrounds(
+    payload: dict,
+    db: Session = Depends(get_db),
+    current_creator: models.User = Depends(auth.get_current_creator)
+):
+    """Guarda la lista completa de fondos."""
+    from app.services import form_backgrounds as fb
+    return {"backgrounds": fb.save(db, payload.get("backgrounds") or []), "max": fb.MAX_BACKGROUNDS,
+            "category": fb.MEDIA_CATEGORY}
+
+
+@router.get("/catalog-themes")
+def get_catalog_themes(
+    db: Session = Depends(get_db),
+    current_creator: models.User = Depends(auth.get_current_creator)
+):
+    """Temas del catálogo de planes + crematorios (exclusivos y quién usa cada tema)."""
+    from app.services import catalog_themes as ct
+    tenants = db.query(models.Tenant.id, models.Tenant.name, models.Tenant.catalog_theme_id)         .order_by(models.Tenant.name).all()
+    return {"themes": ct.get(db), "max": ct.MAX_THEMES, "category": ct.MEDIA_CATEGORY,
+            "layouts": list(ct.LAYOUTS),
+            "tenants": [{"id": i, "name": n, "theme_id": t} for i, n, t in tenants]}
+
+
+@router.put("/catalog-themes")
+def update_catalog_themes(
+    payload: dict,
+    db: Session = Depends(get_db),
+    current_creator: models.User = Depends(auth.get_current_creator)
+):
+    """Guarda la lista completa de temas."""
+    from app.services import catalog_themes as ct
+    return {"themes": ct.save(db, payload.get("themes") or []), "max": ct.MAX_THEMES,
+            "category": ct.MEDIA_CATEGORY, "layouts": list(ct.LAYOUTS)}
+
+
+def _tenant_by_slug(db: Session, slug: str) -> models.Tenant:
+    tenant = db.query(models.Tenant).filter(models.Tenant.slug == slug).first()
+    if not tenant:
+        raise HTTPException(status_code=404, detail="Crematorio no encontrado")
+    return tenant
+
+
+@router.get("/catalog-themes/tenant/{slug}")
+def get_tenant_catalog_theme(
+    slug: str,
+    db: Session = Depends(get_db),
+    current_creator: models.User = Depends(auth.get_current_creator)
+):
+    """Ficha del crematorio → Marca: temas que se le pueden asignar y el asignado."""
+    from app.services import catalog_themes as ct
+    tenant = _tenant_by_slug(db, slug)
+    return {"allowed": ct.allowed(tenant), "theme_id": tenant.catalog_theme_id,
+            "themes": [{"id": t["id"], "name": t["name"], "layout": t["layout"],
+                        "portrait_url": t["portrait_url"] or t["landscape_url"],
+                        "landscape_url": t["landscape_url"] or t["portrait_url"],
+                        "exclusive": t["tenant_id"] is not None}
+                       for t in ct.available(db, tenant)],
+            "hero": ct.hero_of(tenant)}
+
+
+@router.put("/catalog-themes/tenant/{slug}")
+def set_tenant_catalog_theme(
+    slug: str,
+    payload: dict,
+    db: Session = Depends(get_db),
+    current_creator: models.User = Depends(auth.get_current_creator)
+):
+    """{"theme_id": id | null}; null = diseño de siempre."""
+    from app.services import catalog_themes as ct
+    tenant = _tenant_by_slug(db, slug)
+    return {"theme_id": ct.assign(db, tenant, payload.get("theme_id"))}
+
+
 @router.get("/dashboard-slides")
 def get_dashboard_slides(
     db: Session = Depends(get_db),

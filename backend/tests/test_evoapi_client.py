@@ -101,3 +101,30 @@ def test_sin_configurar_no_hay_modo(monkeypatch):
 
 def test_external_ref_inmutable():
     assert evoapi.external_ref(SimpleNamespace(id=104)) == "tenant_104"
+
+
+def test_moon_nunca_es_el_telefono_del_crematorio(monkeypatch):
+    """EvoAPI devolvió en /v1/channels/active el teléfono oficial del crematorio en vez del chip:
+    la familia le escribía al dueño y no a Moon."""
+    from types import SimpleNamespace
+    from app.services import evoapi
+
+    tenant = SimpleNamespace(evoapi_account_code="acc_x", phone="+56 9 8239 5940",
+                             evoapi_config={"mode": "dedicated_ultra", "channel_name": "ultra_x",
+                                            "tenant_phone": "56982395940"})
+    evoapi._MOON_CACHE.clear()
+    monkeypatch.setattr(evoapi, "active_channel", lambda code: {"phone": "56982395940", "channel": "dedicated_ultra",
+                                                                "status": "connected", "channel_name": "ultra_x"})
+    monkeypatch.setattr(evoapi, "health", lambda: {"channels": [
+        {"name": "vinzer_pro_shared", "phone": "56992785688", "state": "open"},
+        {"name": "ultra_x", "phone": "56931738491", "state": "open"}]})
+    ch = evoapi.moon_channel(tenant)
+    assert ch["phone"] == "56931738491" and ch["corrected"]
+    # Sin un número válido en /v1/health: no se ofrece ninguno
+    evoapi._MOON_CACHE.clear()
+    monkeypatch.setattr(evoapi, "health", lambda: {"channels": []})
+    assert evoapi.moon_channel(tenant) is None
+    # Caso normal: el número del chip se usa tal cual
+    monkeypatch.setattr(evoapi, "active_channel", lambda code: {"phone": "56931738491", "channel_name": "ultra_x"})
+    assert evoapi.moon_channel(tenant)["phone"] == "56931738491"
+    evoapi._MOON_CACHE.clear()
