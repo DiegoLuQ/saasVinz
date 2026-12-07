@@ -834,6 +834,16 @@ export default function SubmissionDetailPage() {
                         <h3 className="text-sm font-black uppercase tracking-widest text-sky-500 dark:text-blue-400/70 flex items-center gap-2">
                             📸 Fotos de Recuerdo
                         </h3>
+                        {Number(submission.pet_data?.photosFailed) > 0 && (
+                            <div role="alert" className="flex items-start gap-2 rounded-2xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs font-semibold text-amber-700 dark:text-amber-300">
+                                <AlertCircle size={16} className="shrink-0 mt-0.5" />
+                                <span>
+                                    {Number(submission.pet_data.photosFailed) === 1
+                                        ? '1 foto que adjuntó la familia no se pudo guardar. Pídesela nuevamente.'
+                                        : `${submission.pet_data.photosFailed} fotos que adjuntó la familia no se pudieron guardar. Pídeselas nuevamente.`}
+                                </span>
+                            </div>
+                        )}
                         {submission.images && submission.images.length > 0 ? (
                             <div className="grid grid-cols-2 gap-4">
                                 {submission.images.map((img: string, idx: number) => (
@@ -850,7 +860,7 @@ export default function SubmissionDetailPage() {
                                 ))}
                             </div>
                         ) : (
-                            <p className="text-xs text-muted-foreground italic py-4 text-center bg-muted/30 rounded-2xl border border-dashed border-card-border">No se adjuntaron fotos.</p>
+                            <p className="text-xs text-muted-foreground italic py-4 text-center bg-muted/30 rounded-2xl border border-dashed border-card-border">{Number(submission.pet_data?.photosFailed) > 0 ? 'No hay fotos guardadas.' : 'No se adjuntaron fotos.'}</p>
                         )}
                     </div>
                 </div>

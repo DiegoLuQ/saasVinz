@@ -15,6 +15,13 @@ def format_clp(val: float | int | None) -> str:
     return f"${int(round(val)):,}".replace(",", ".")
 
 
+def failed_photos_text(count: int) -> str:
+    """Aviso al crematorio: la familia adjuntó fotos que no se pudieron guardar."""
+    what = "1 foto que adjuntó la familia no se pudo guardar" if count == 1 else \
+        f"{count} fotos que adjuntó la familia no se pudieron guardar"
+    return f"{what}: pídesela{'' if count == 1 else 's'} nuevamente."
+
+
 def _app_dashboard_url() -> str:
     parsed = urlparse(settings.FRONTEND_URL)
     host = parsed.netloc[4:] if parsed.netloc.startswith("www.") else parsed.netloc
@@ -194,6 +201,8 @@ async def send_submission_notifications(
                     ("Teléfono / WhatsApp", str(owner_dict.get("phone") or "No indicado")),
                     ("Email tutor", customer_email or "No indicado"),
                 ]
+                if pet_dict.get("photosFailed"):
+                    tenant_rows.append(("Fotos sin guardar", failed_photos_text(pet_dict["photosFailed"])))
                 if owner_dict.get("rut"):
                     tenant_rows.append(("RUT tutor", str(owner_dict.get("rut"))))
                 tenant_rows.append(("Mascota", f"{pet_name} ({species}{f' - {breed}' if breed else ''})"))

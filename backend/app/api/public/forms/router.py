@@ -4,11 +4,10 @@ from app.database import get_db
 from app import models
 from app.api.internal.partners.models import PartnerLinkV2 as PartnerLink
 from app.api.internal.catalog.models import CatalogShareToken
+import asyncio
 import json
 import logging
 import os
-import shutil
-from pathlib import Path
 from datetime import datetime, timedelta
 from app.utils import tz
 import re
@@ -16,6 +15,7 @@ import uuid
 from app.api.internal.common.media_service import MediaService
 from app.core.rate_limiter import limiter
 from app.services.recaptcha import verify_recaptcha
+from app.services.form_submission_notifications import failed_photos_text
 from app.services.public_form_config import apply_form_config_to_submission, normalize_form_config
 from app.core.tenant_context import apply_tenant_rls, apply_bypass_rls
 from app.utils.upload_validation import read_and_validate_image, enforce_max_files, MAX_PUBLIC_FORM_PHOTOS
@@ -27,7 +27,6 @@ from app.api.internal.integrations.models import TenantApiKey
 from app.api.internal.integrations.services import tenant_can_use_form_embed
 
 router = APIRouter()
-BASE_UPLOAD_DIR = "app/static/storage"
 
 @router.get("/verify-token")
 def verify_token(token: str, tenant_slug: str, db: Session = Depends(get_db)):
@@ -111,6 +110,37 @@ def extend_token(request: Request, token: str, tenant_slug: str, db: Session = D
         "message": "Enlace extendido por 1 hora adicional",
         "expires_at": new_expiration
     }
+
+PHOTO_ATTEMPTS = 3
+PHOTO_RETRY_SECONDS = 0.7  # espera antes del 2.º intento; se duplica en el siguiente
+
+
+async def _save_submission_photo(db: Session, tenant_id: int, submission_id: int, pet_name: str | None,
+                                 content: bytes, ext: str, attempts: int) -> str | None:
+    """Guarda una foto ya validada (la extensión viene del contenido real). None = no se pudo."""
+    os.makedirs("temp_uploads", exist_ok=True)
+    temp_path = os.path.join("temp_uploads", f"sub_{submission_id}_{uuid.uuid4().hex[:6]}.{ext}")
+    try:
+        with open(temp_path, "wb") as buffer:
+            buffer.write(content)
+        for attempt in range(1, attempts + 1):
+            try:
+                return MediaService.upload_media(
+                    db=db, local_path=temp_path, media_type="image", category="submissions", ratio="original",
+                    description=f"Evidencia de solicitud {submission_id}", alt_text=f"Mascota {pet_name}",
+                    processing_mode="optimized", custom_prefix=f"sub_{submission_id}", tenant_id=tenant_id,
+                ).url
+            except Exception as e:
+                logger.warning("Foto del registro %s: intento %s de %s falló: %s", submission_id, attempt, attempts, e)
+                db.rollback()
+                apply_tenant_rls(db, tenant_id)
+                if attempt < attempts:
+                    await asyncio.sleep(PHOTO_RETRY_SECONDS * 2 ** (attempt - 1))
+        return None
+    finally:
+        if os.path.exists(temp_path):
+            os.remove(temp_path)
+
 
 @router.post("/submit-form")
 @limiter.limit("5/minute")
@@ -330,6 +360,7 @@ async def submit_public_form(
     # mande en owner_data.transport se ignora).
     from app.services import transport as _transport
     owner_dict.pop("transport", None)
+    pet_dict.pop("photosFailed", None)  # solo lo escribe el servidor (paso 4)
     _transport.snapshot_into(_transport.config_of(tenant), owner_dict)
 
     # 2.2 Si el formulario personalizado tiene un servicio/plan asociado predeterminado, asegurarlo en la orden
@@ -522,49 +553,25 @@ async def submit_public_form(
     submission_id = submission.id
     submission_code = submission.code
 
-    # 4. Handle Images
+    # 4. Fotos: se reintenta cada una; si aun así falla, el registro sigue (la familia no
+    # pierde su solicitud) y se avisa al crematorio para que se la pida.
     saved_images = []
-    
-    # Ensure directory exists: storage/{tenant_slug}/submissions/{submission_id}/
-    slug = tenant.slug or f"tenant_{tenant.id}"
-    upload_path = Path(BASE_UPLOAD_DIR) / slug / "submissions" / str(submission_id)
-    upload_path.mkdir(parents=True, exist_ok=True)
-
-    from app.api.internal.common.media_service import MediaService
-
+    failed_photos = 0
     for content, ext in validated_files:
-        # Ya validados arriba (magic bytes + tamaño). La extensión proviene del
-        # contenido real, nunca de file.filename (falsificable).
-        temp_dir = "temp_uploads"
-        os.makedirs(temp_dir, exist_ok=True)
-        temp_path = os.path.join(temp_dir, f"sub_{submission.id}_{uuid.uuid4().hex[:6]}.{ext}")
+        # Con el almacenamiento caído, solo la primera foto espera todos los reintentos.
+        url = await _save_submission_photo(db, tenant_id, submission_id, pet_dict.get("name"), content, ext,
+                                           attempts=1 if failed_photos else PHOTO_ATTEMPTS)
+        if url:
+            saved_images.append(url)
+        else:
+            failed_photos += 1
 
-        with open(temp_path, "wb") as buffer:
-            buffer.write(content)
-
-        try:
-            # Upload using MediaService
-            media_item = MediaService.upload_media(
-                db=db,
-                local_path=temp_path,
-                media_type="image",
-                category="submissions",
-                ratio="original",
-                description=f"Evidencia de solicitud {submission.id}",
-                alt_text=f"Mascota {pet_dict.get('name')}",
-                processing_mode="optimized",
-                custom_prefix=f"sub_{submission.id}",
-                tenant_id=tenant_id
-            )
-            saved_images.append(media_item.url)
-        except Exception as e:
-            print(f"Error saving submission file: {e}")
-        finally:
-            if os.path.exists(temp_path):
-                os.remove(temp_path)
-
-    # Update Submission with images
     submission.images = saved_images
+    if failed_photos:
+        pet_dict["photosFailed"] = failed_photos
+        submission.pet_data = dict(pet_dict)
+        logger.error("Registro %s (tenant %s): %s de %s fotos no se pudieron guardar",
+                     submission_id, tenant_id, failed_photos, len(validated_files))
     db.commit()
 
     # 5. Create Notification for the tenant
@@ -593,6 +600,10 @@ async def submit_public_form(
         else:
             notif_data["origin"] = "web_crematorio"
             message = f"Se ha recibido una nueva solicitud de {owner_dict.get('fullName')} para la mascota {pet_dict.get('name')}."
+
+        if failed_photos:
+            notif_data["photos_failed"] = failed_photos
+            message += f" {failed_photos_text(failed_photos)}"
 
         new_notif = models.Notification(
             tenant_id=tenant_id,
@@ -635,7 +646,6 @@ async def submit_public_form(
 
     # 6. Notificaciones automáticas por correo (Familia y Tenant) en segundo plano
     try:
-        import asyncio
         from app.services.form_submission_notifications import send_submission_notifications
         asyncio.create_task(
             send_submission_notifications(

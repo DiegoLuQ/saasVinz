@@ -60,3 +60,55 @@ def test_maximo_tres_fotos(client, world, form_token):
 def test_email_invalido_se_rechaza(client, world, form_token):
     r = _submit(client, world, form_token, owner={"fullName": "Familia", "phone": "+56912345678", "email": "no-es-correo"})
     assert r.status_code == 400
+
+
+@pytest.fixture
+def flaky_upload(monkeypatch):
+    """Hace fallar las primeras N subidas de fotos del formulario."""
+    from app.api.public.forms import router as forms
+    real = forms.MediaService.upload_media
+    state = {"fail": 0, "calls": 0}
+
+    def fake(**kw):
+        state["calls"] += 1
+        if state["calls"] <= state["fail"]:
+            raise Exception("Failed to upload to R2")
+        return real(**kw)
+    monkeypatch.setattr(forms.MediaService, "upload_media", fake)
+    monkeypatch.setattr(forms, "PHOTO_RETRY_SECONDS", 0)
+    return state
+
+
+def _last(db, r):
+    db.expire_all()
+    sid = r.json()["submission_id"]
+    notif = next(n for n in db.query(models.Notification).filter(models.Notification.type == "new_submission")
+                 .order_by(models.Notification.id.desc()) if (n.data or {}).get("submission_id") == sid)
+    return db.get(models.FormSubmission, sid), notif
+
+
+def test_foto_se_reintenta(client, db, world, form_token, flaky_upload):
+    flaky_upload["fail"] = 2
+    r = _submit(client, world, form_token, photos=1)
+    assert r.status_code == 200, r.text
+    sub, notif = _last(db, r)
+    assert len(sub.images) == 1 and flaky_upload["calls"] == 3
+    assert "photosFailed" not in sub.pet_data and "no se pud" not in notif.message
+
+
+def test_foto_perdida_avisa_al_crematorio(client, db, world, form_token, flaky_upload):
+    # La 1.ª foto agota los 3 intentos y la 2.ª su único intento; la 3.ª se guarda.
+    flaky_upload["fail"] = 4
+    r = _submit(client, world, form_token, photos=3)
+    assert r.status_code == 200, r.text
+    sub, notif = _last(db, r)
+    assert len(sub.images) == 1 and sub.pet_data["photosFailed"] == 2
+    assert "2 fotos que adjuntó la familia no se pudieron guardar" in notif.message
+    assert notif.data["photos_failed"] == 2
+
+
+def test_el_navegador_no_puede_marcar_fotos_perdidas(client, db, world, form_token):
+    r = _submit(client, world, form_token, pet={"name": "Copito", "type": "Felino", "species": "Felino",
+                                                "size": "Pequeño", "age": "8", "photosFailed": 9})
+    assert r.status_code == 200, r.text
+    assert "photosFailed" not in _last(db, r)[0].pet_data
