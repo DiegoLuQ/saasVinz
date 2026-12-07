@@ -133,6 +133,9 @@ def _no_emails(monkeypatch):
         sent.append(message)
 
     monkeypatch.setattr(FastMail, "send_message", fake_send)
+    # Las pruebas usan @example.com como correos reales (en la app no se les envía nada)
+    from app.services import email as email_service
+    monkeypatch.setattr(email_service, "SAMPLE_EMAIL_DOMAINS", frozenset())
     return sent
 
 

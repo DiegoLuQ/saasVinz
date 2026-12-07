@@ -45,6 +45,15 @@ def is_demo(tenant) -> bool:
     return (getattr(tenant, "environment", None) or "production") == "demo"
 
 
+def form_autofill_allowed(tenant) -> bool:
+    """¿El formulario público ofrece «Llenar con datos de prueba»? En el crematorio demo
+    siempre; en los demás solo si el servidor declara un ENVIRONMENT que no es producción
+    (sin la variable cuenta como producción: nunca debe aparecerle a una familia real)."""
+    if is_demo(tenant):
+        return True
+    return "ENVIRONMENT" in settings.model_fields_set and not settings.IS_PRODUCTION
+
+
 def get_tenant(db: Session, slug: str = DEMO_SLUG) -> models.Tenant:
     t = db.query(models.Tenant).filter(models.Tenant.slug == slug).first()
     if not t:

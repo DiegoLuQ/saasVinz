@@ -2,7 +2,7 @@ import os
 import uuid
 # from PIL import Image, ImageOps (Lazy Import)
 # from moviepy import VideoFileClip (Lazy Import)
-from app.utils.r2 import upload_file_to_r2, delete_file_from_r2
+from app.utils.r2 import upload_file_to_r2, delete_file_from_r2, own_key
 from app.core.config import settings
 from sqlalchemy.orm import Session
 from app.api.internal.common.models import MediaLibrary
@@ -364,9 +364,8 @@ class MediaService:
                 if not url: continue
                 
                 # Check if R2
-                if settings.USE_R2 and settings.R2_PUBLIC_URL and url.startswith(settings.R2_PUBLIC_URL):
-                    # Extract Key: https://pub-xxx.r2.dev/ KEY
-                    key = url.replace(f"{settings.R2_PUBLIC_URL}/", "")
+                key = own_key(url) if settings.USE_R2 else None
+                if key:
                     delete_file_from_r2(settings.R2_BUCKET_NAME, key)
                 
                 # Check if Local
@@ -417,9 +416,9 @@ class MediaService:
             return cls.delete_media(db, media_item)
 
         # 2. Check if R2 direct url
-        if settings.USE_R2 and settings.R2_PUBLIC_URL and url and url.startswith(settings.R2_PUBLIC_URL):
+        key = own_key(url) if settings.USE_R2 else None
+        if key:
             try:
-                key = url.replace(f"{settings.R2_PUBLIC_URL}/", "")
                 delete_file_from_r2(settings.R2_BUCKET_NAME, key)
                 return True
             except Exception as e:

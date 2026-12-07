@@ -100,6 +100,9 @@ class Settings(BaseSettings):
     R2_ENDPOINT_URL: str = ""
     R2_PUBLIC_URL: str = ""
     R2_PUBLIC_DOMAIN: str = "" # Added to map from .env
+    # Direcciones públicas anteriores del MISMO bucket (separadas por coma): los archivos
+    # guardados con ellas se siguen reconociendo como propios (utils/r2.own_key).
+    R2_PUBLIC_ALIASES: str = ""
     USE_R2: bool = False
 
     def model_post_init(self, __context):

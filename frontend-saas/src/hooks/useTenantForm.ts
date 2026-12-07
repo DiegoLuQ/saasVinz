@@ -37,6 +37,8 @@ export interface Tenant {
     transport?: PublicTransport | null;
     /** Fondo elegido entre los de Vinzer (components/public/FormBackground.tsx); null = cielo animado */
     form_background?: PublicFormBackground | null;
+    /** Muestra «Llenar con datos de prueba» (crematorio demo o entorno de desarrollo) */
+    demo_tools?: boolean;
 }
 
 export interface PublicFormBackground {
@@ -63,6 +65,7 @@ export interface OwnerData {
     region: string;
     pickupRegion?: string;
     pickupCommune?: string;
+    pickupSameAsOwner?: boolean;
 }
 
 export interface PetData {
@@ -173,9 +176,13 @@ export function useTenantForm(
     // Métricas del formulario oficial: hasta dónde llega la familia (solo si track_form).
     const metricsRef = useRef<{ on: boolean; sid: string; form: string | null }>({ on: false, sid: '', form: null });
     const openedRef = useRef(false);
+    // Llenado con datos de prueba: desde ahí esta visita no envía métricas.
+    const demoFilledRef = useRef(false);
+    const demoIndexRef = useRef(-1);
+    const [isFillingDemo, setIsFillingDemo] = useState(false);
 
     const ensureSession = useCallback(() => {
-        if (!tenant?.track_form || typeof window === 'undefined') return null;
+        if (!tenant?.track_form || demoFilledRef.current || typeof window === 'undefined') return null;
         if (!metricsRef.current.on) {
             const form = new URLSearchParams(window.location.search).get('form');
             metricsRef.current = { on: true, sid: formSessionId(slug, form), form };
@@ -708,6 +715,42 @@ export function useTenantForm(
         });
     }, [trackFormEvent, currentStepKey]);
 
+    // 7b. Datos de prueba (solo con `demo_tools`): llena todo y lleva al resumen; nunca envía.
+    const fillDemo = async () => {
+        if (!tenant?.demo_tools || isFillingDemo) return;
+        setIsFillingDemo(true);
+        demoFilledRef.current = true;
+        try {
+            const { DEMO_FAMILIES, buildDemoForm, loadDemoPhoto } = await import('@/lib/demoFormData');
+            // Cada clic trae otra familia; la primera es al azar
+            demoIndexRef.current = demoIndexRef.current < 0
+                ? Math.floor(Math.random() * DEMO_FAMILIES.length)
+                : (demoIndexRef.current + 1) % DEMO_FAMILIES.length;
+            const family = DEMO_FAMILIES[demoIndexRef.current];
+            const params = new URLSearchParams(window.location.search);
+            const fromTier = !!(params.get('weight_tier') || params.get('weight_tier_id') || params.get('tier'));
+            const fromPlan = !!(params.get('plan_id') || params.get('plan'));
+            const fixedId = customFormPreset?.associated_service_id;
+            const { owner, pet, selected } = buildDemoForm({
+                family, tenant, formConfig, services, weightTiers,
+                keepTierId: fromTier ? petData.weightTierId : undefined,
+                keepServiceIds: fixedId ? [fixedId] : fromPlan ? selectedServices : [],
+            });
+            const photo = formConfig.phases.recuerdos !== false ? await loadDemoPhoto(family) : null;
+            setOwnerData({ ...INITIAL_OWNER_DATA, ...owner });
+            setPetData({ ...INITIAL_PET_DATA, ...pet });
+            setSelectedServices(selected);
+            setImages(photo ? [photo] : []);
+            setOwnerErrors({});
+            setPetErrors({});
+            setCurrentStep(totalSteps);
+            setMaxVisitedStep(totalSteps);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        } finally {
+            setIsFillingDemo(false);
+        }
+    };
+
     // 8. Extender Token
     const handleExtend = async () => {
         if (!token || !slug) return;
@@ -893,5 +936,7 @@ export function useTenantForm(
         farewellTemplate,
         customFormPreset,
         trackFormEvent,
+        fillDemo,
+        isFillingDemo,
     };
 }

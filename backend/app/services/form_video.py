@@ -26,6 +26,7 @@ from fastapi import HTTPException
 
 from app import models
 from app.core.config import settings
+from app.utils.r2 import own_key
 
 MAX_SECONDS = 60
 # Margen para redondeos de los contenedores (un video de "60 s" suele medir 60,03).
@@ -65,7 +66,8 @@ def require_form_video_plan(tenant: models.Tenant | None) -> None:
 
 
 def upload_prefix(tenant_id: int) -> str:
-    return f"{settings.R2_PUBLIC_URL}/tenant_{tenant_id}/form-video/"
+    """Carpeta (clave en el bucket) de los videos subidos por el crematorio."""
+    return f"tenant_{tenant_id}/form-video/"
 
 
 # ===== Normalización (lo que se guarda en form_config) =====
@@ -82,7 +84,7 @@ def normalize_video(raw: Any) -> dict | None:
         return None
     if source == "cloudflare" and not _CF_EMBED.match(url):
         return None
-    if source == "upload" and not (settings.R2_PUBLIC_URL and url.startswith(f"{settings.R2_PUBLIC_URL}/")):
+    if source == "upload" and not own_key(url):
         return None
     try:
         duration = round(float(raw.get("duration") or 0), 2)
@@ -331,14 +333,14 @@ def validate_new_config(tenant: models.Tenant, old_cfg: dict, new_cfg: dict) -> 
             continue
         require_form_video_plan(tenant)
         if v["source"] == "upload":
-            if not v["url"].startswith(prefix):
+            if not (own_key(v["url"]) or "").startswith(prefix):
                 raise HTTPException(status_code=400, detail="Video no válido: súbelo de nuevo.")
         else:
             checked = check_link(v["url"])
             v["duration"] = checked["duration"]
     new_urls = {v["url"] for v in new}
     return [
-        url[len(settings.R2_PUBLIC_URL) + 1:]
+        own_key(url)
         for url, v in old.items()
-        if v["source"] == "upload" and url not in new_urls and url.startswith(prefix)
+        if v["source"] == "upload" and url not in new_urls and (own_key(url) or "").startswith(prefix)
     ]

@@ -2,7 +2,7 @@
 
 Lista paginada por foto (no por mascota), búsqueda por nombre de mascota o de
 dueño, descarga individual y ZIP con todas las del filtro. Las fotos se leen
-solo del almacenamiento propio (R2_PUBLIC_URL): crm_pets.images lo puede
+solo del almacenamiento propio (`own_key`): crm_pets.images lo puede
 escribir el panel, así que nunca se descarga una URL arbitraria (SSRF).
 """
 from __future__ import annotations
@@ -19,8 +19,7 @@ from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app import models
-from app.core.config import settings
-from app.utils.r2 import normalize_image_url
+from app.utils.r2 import normalize_image_url, own_key
 
 ZIP_MAX_PHOTOS = 300
 _EXT_RE = re.compile(r"\.(webp|jpe?g|png|gif|avif)$", re.I)
@@ -72,8 +71,7 @@ def photo_rows(db: Session, tenant_id: int, q: Optional[str] = None) -> list[dic
 
 
 def _allowed(url: str) -> bool:
-    base = (settings.R2_PUBLIC_URL or "").rstrip("/")
-    return bool(base) and url.startswith(base + "/")
+    return own_key(url) is not None
 
 
 def fetch_photo(url: str) -> Optional[bytes]:

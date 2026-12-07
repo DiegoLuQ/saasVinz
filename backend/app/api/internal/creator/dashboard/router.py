@@ -1285,7 +1285,7 @@ async def save_tenant_catalog_video(
         raise HTTPException(status_code=404, detail="Tenant no encontrado")
 
     from app.services.form_video import check_link, process_catalog_video_upload
-    from app.utils.r2 import delete_file_from_r2
+    from app.utils.r2 import delete_file_from_r2, own_key
     from app.core.config import settings
     import logging
     _log = logging.getLogger(__name__)
@@ -1312,9 +1312,8 @@ async def save_tenant_catalog_video(
 
             if old_video and old_video.get("source") == "upload" and old_url:
                 try:
-                    prefix = f"{settings.R2_PUBLIC_URL}/"
-                    if old_url.startswith(prefix):
-                        key = old_url[len(prefix):]
+                    key = own_key(old_url)
+                    if key:
                         delete_file_from_r2(settings.R2_BUCKET_NAME, key)
                 except Exception as ex:
                     _log.warning("No se pudo eliminar el video anterior de R2: %s", ex)
@@ -1339,9 +1338,8 @@ async def save_tenant_catalog_video(
 
         if old_video and old_video.get("source") == "upload" and old_url:
             try:
-                prefix = f"{settings.R2_PUBLIC_URL}/"
-                if old_url.startswith(prefix):
-                    key = old_url[len(prefix):]
+                key = own_key(old_url)
+                if key:
                     delete_file_from_r2(settings.R2_BUCKET_NAME, key)
             except Exception as ex:
                 _log.warning("No se pudo eliminar el video anterior de R2: %s", ex)
@@ -1377,12 +1375,11 @@ async def delete_tenant_catalog_video(
         old_url = old_video.get("url")
         if old_url:
             from app.core.config import settings
-            from app.utils.r2 import delete_file_from_r2
+            from app.utils.r2 import delete_file_from_r2, own_key
             import logging
             try:
-                prefix = f"{settings.R2_PUBLIC_URL}/"
-                if old_url.startswith(prefix):
-                    key = old_url[len(prefix):]
+                key = own_key(old_url)
+                if key:
                     delete_file_from_r2(settings.R2_BUCKET_NAME, key)
             except Exception as ex:
                 logging.getLogger(__name__).warning("No se pudo eliminar el video de R2: %s", ex)

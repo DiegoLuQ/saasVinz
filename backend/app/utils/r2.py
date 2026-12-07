@@ -28,6 +28,21 @@ def guess_content_type(filename: str) -> str:
     return guessed or "application/octet-stream"
 
 
+def public_bases() -> list[str]:
+    """Direcciones públicas del bucket sin barra final: la actual y las anteriores."""
+    raw = [settings.R2_PUBLIC_URL, *(settings.R2_PUBLIC_ALIASES or "").split(",")]
+    return list(dict.fromkeys(b.strip().rstrip("/") for b in raw if b and b.strip()))
+
+
+def own_key(url: str | None) -> str | None:
+    """Clave en el bucket de una URL propia (con la dirección actual o una anterior).
+    None = la URL no es de nuestro almacenamiento: no descargarla ni borrarla."""
+    for base in public_bases():
+        if url and url.startswith(base + "/"):
+            return url[len(base) + 1:] or None
+    return None
+
+
 def get_r2_client():
     return boto3.client(
         's3',
@@ -62,7 +77,7 @@ def upload_file_to_r2(
 
         kwargs = {"ExtraArgs": extra_args} if extra_args else {}
         s3.upload_file(local_path, bucket_name, object_name, **kwargs)
-        return f"{settings.R2_PUBLIC_URL}/{object_name}"
+        return f"{settings.R2_PUBLIC_URL.rstrip('/')}/{object_name}"
     except Exception as e:
         print(f"Error uploading to R2: {e}")
         return None

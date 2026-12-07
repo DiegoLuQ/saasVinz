@@ -3,6 +3,10 @@ import type { NextConfig } from "next";
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:8000';
 console.log('Next.js API Proxy Destination:', API_URL);
 
+// Igual que R2_HOST en src/lib/r2.ts: «xxxx.r2.dev» va con `pub-`; un dominio propio, tal cual.
+const r2Host = (domain?: string) =>
+  !domain ? 'media.vinzer.cl' : domain.endsWith('.r2.dev') && !domain.startsWith('pub-') ? `pub-${domain}` : domain;
+
 const nextConfig: NextConfig = {
   /* config options here */
   output: 'standalone', // Required for the optimized Dockerfile
@@ -55,7 +59,7 @@ const nextConfig: NextConfig = {
     remotePatterns: [
       {
         protocol: 'https',
-        hostname: `pub-${process.env.NEXT_PUBLIC_CLOUDFLARE_R2}`,
+        hostname: r2Host(process.env.NEXT_PUBLIC_CLOUDFLARE_R2),
         port: '',
         pathname: '/**',
       },

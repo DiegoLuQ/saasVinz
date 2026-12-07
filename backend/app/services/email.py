@@ -413,6 +413,15 @@ def render_vinzer_email(
 </body></html>"""
 
 
+# Dominios reservados para ejemplos (RFC 2606): los usan las familias de demostración y el
+# botón «Llenar con datos de prueba». Enviarles solo produce rebotes.
+SAMPLE_EMAIL_DOMAINS = frozenset({"example.com", "example.org", "example.net"})
+
+
+def _is_sample_email(address: str) -> bool:
+    return str(address).rsplit("@", 1)[-1].strip().lower() in SAMPLE_EMAIL_DOMAINS
+
+
 async def send_action_email(
     to: list[str] | str,
     subject: str,
@@ -437,13 +446,16 @@ async def send_action_email(
     Con `brand` sale con la marca de un crematorio («Crematorio X vía Vinzer»);
     `reply_to` = a quién llegan las respuestas. La cuenta que envía es no-reply,
     así que sin `reply_to` las respuestas van al correo de Vinzer (Datos del SaaS)."""
+    recipients = [r for r in ([to] if isinstance(to, str) else to) if not _is_sample_email(r)]
+    if not recipients:
+        return  # solo direcciones de ejemplo: no se envía
     html_body = render_vinzer_email(title, paragraphs, button_label, button_url, footer, kicker, brand, rows, image_url, products,
                                     highlight, preheader, review_card, whatsapp_card)
     if not reply_to:
         reply_to = _brand().get("correo") or None
     await fm.send_message(MessageSchema(
         subject=subject,
-        recipients=[to] if isinstance(to, str) else to,
+        recipients=recipients,
         body=html_body,
         subtype=MessageType.html,
         reply_to=[reply_to] if reply_to else [],

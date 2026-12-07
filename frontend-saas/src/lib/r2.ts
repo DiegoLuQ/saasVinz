@@ -1,5 +1,6 @@
 export const R2_DOMAIN = process.env.NEXT_PUBLIC_CLOUDFLARE_R2 || '';
-export const R2_HOST = `pub-${R2_DOMAIN}`;
+/** «xxxx.r2.dev» se guardó sin su prefijo `pub-`; un dominio propio (media.vinzer.cl) va tal cual. */
+export const R2_HOST = R2_DOMAIN.endsWith('.r2.dev') && !R2_DOMAIN.startsWith('pub-') ? `pub-${R2_DOMAIN}` : R2_DOMAIN;
 export const R2_URL = `https://${R2_HOST}`;
 
 /**

@@ -15,7 +15,6 @@ from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
 from app import models
-from app.core.config import settings
 from app.utils import tz
 
 MAX_TEXT_CHARS = 500
@@ -219,12 +218,11 @@ async def load_stored_photo(url: str) -> bytes:
     """
     import os
     import httpx
-    from app.utils.r2 import normalize_image_url
+    from app.utils.r2 import normalize_image_url, own_key
     from app.utils.upload_validation import MAX_IMAGE_BYTES
 
     full = normalize_image_url(url or "")
-    r2_base = (settings.R2_PUBLIC_URL or "").rstrip("/")
-    if r2_base and full.startswith(r2_base + "/"):
+    if own_key(full):
         async with httpx.AsyncClient(timeout=20.0) as client:
             resp = await client.get(full)
         if resp.status_code != 200 or len(resp.content) > MAX_IMAGE_BYTES:

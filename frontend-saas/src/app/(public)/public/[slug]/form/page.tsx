@@ -28,6 +28,7 @@ import {
     Play,
     Gift,
     Mail,
+    FlaskConical,
 } from 'lucide-react';
 import Image from 'next/image';
 import AngelWhatsappCard from '@/components/public/AngelWhatsappCard';
@@ -176,6 +177,8 @@ export default function TenantFormPage() {
         farewellTemplate,
         customFormPreset,
         trackFormEvent,
+        fillDemo,
+        isFillingDemo,
     } = useTenantForm(slug, token, partnerSlug, widgetKey);
 
     // Foto principal para la tarjeta de la pantalla final: UNA url por foto (antes se creaba
@@ -807,6 +810,21 @@ export default function TenantFormPage() {
                             <Stethoscope size={14} />
                             Referido por {partnerName}
                         </span>
+                    </div>
+                )}
+
+                {/* Solo crematorio demo o entorno de desarrollo (lo decide el backend: demo_tools) */}
+                {tenant.demo_tools && (
+                    <div className="flex flex-col items-center gap-1.5 mb-6">
+                        <button
+                            type="button"
+                            onClick={fillDemo}
+                            disabled={isFillingDemo}
+                            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-sm font-bold bg-amber-100 text-amber-900 border-2 border-dashed border-amber-400 hover:bg-amber-200 dark:bg-amber-950 dark:text-amber-200 dark:border-amber-600 dark:hover:bg-amber-900 disabled:opacity-60 transition-colors cursor-pointer"
+                        >
+                            <FlaskConical size={16} />
+                            {isFillingDemo ? 'Llenando…' : 'Demo: llenar con datos de prueba'}
+                        </button>
                     </div>
                 )}
 

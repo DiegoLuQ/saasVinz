@@ -35,6 +35,8 @@ class TenantPublicInfo(BaseModel):
     transport: dict | None = None
     # Fondo del formulario (services/form_backgrounds.py); None = cielo animado
     form_background: dict | None = None
+    # «Llenar con datos de prueba» (services/demo_tenant.form_autofill_allowed)
+    demo_tools: bool = False
 
     class Config:
         from_attributes = True
@@ -59,7 +61,9 @@ def get_tenant_by_slug(slug: str, token: str | None = None, form: str | None = N
     from app.services.official_links import store_url
     info.souvenir_store_url = store_url(db, tenant)
     from app.services.form_funnel import is_official
-    info.track_form = is_official(tenant, form)
+    from app.services.demo_tenant import form_autofill_allowed, is_demo
+    info.demo_tools = form_autofill_allowed(tenant)
+    info.track_form = is_official(tenant, form) and not is_demo(tenant)
     info.form_config = form_config
     from app.services.form_backgrounds import resolve as _resolve_bg
     info.form_background = _resolve_bg(db, tenant, form)
