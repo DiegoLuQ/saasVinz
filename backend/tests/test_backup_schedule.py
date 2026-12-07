@@ -97,3 +97,20 @@ def test_ciclo_avisa_una_vez_y_suelta_el_bloqueo(client, auth, db, monkeypatch, 
                           {"i": sch.BACKUP_ADVISORY_LOCK_ID}).scalar() == 0
     finally:
         client.post(URL, headers=h, json={"backup_enabled": False, "backup_day": 0})
+
+
+def test_restauracion_solo_ignora_transaction_timeout(monkeypatch):
+    from app.services import backup_restore_check as chk
+    known = "\n".join([
+        'pg_restore: error: could not execute query: ERROR:  unrecognized configuration parameter "transaction_timeout"',
+        "Command was: SET transaction_timeout = 0;", "pg_restore: warning: errors ignored on restore: 1", ""])
+    params = {"host": "h", "port": "5432", "user": "u", "password": "p"}
+    monkeypatch.setattr(chk.shutil, "which", lambda _: "pg_restore")
+
+    def run(stderr):
+        monkeypatch.setattr(chk.subprocess, "run", lambda *a, **k: SimpleNamespace(returncode=1, stderr=stderr))
+        chk._pg_restore(params, "x", "x.dump")
+    run(known)
+    for bad in (known + "pg_restore: error: could not execute query: ERROR:  relation x does not exist", "Killed", ""):
+        with pytest.raises(RuntimeError):
+            run(bad)

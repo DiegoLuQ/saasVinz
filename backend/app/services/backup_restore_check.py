@@ -85,8 +85,15 @@ def _psql(p: dict, dbname: str, sql: str) -> str:
     return r.stdout.strip()
 
 
+def restore_errors(stderr: str) -> list[str]:
+    """Errores reales de pg_restore. El cliente 17 escribe `SET transaction_timeout`, que
+    PostgreSQL 16 no conoce: no afecta los datos y es lo único que se ignora."""
+    return [ln for ln in stderr.splitlines() if ln.startswith("pg_restore: error:")
+            and 'unrecognized configuration parameter "transaction_timeout"' not in ln]
+
+
 def _pg_restore(p: dict, dbname: str, dump_path: str) -> None:
-    args = ["--no-owner", "--no-privileges", "--exit-on-error", "-U", p["user"], "-d", dbname]
+    args = ["--no-owner", "--no-privileges", "-U", p["user"], "-d", dbname]
     if shutil.which("pg_restore"):
         cmd = ["pg_restore", "-h", p["host"], "-p", p["port"], *args, dump_path]
         r = subprocess.run(cmd, env={**os.environ, "PGPASSWORD": p["password"]}, capture_output=True, text=True)
@@ -96,8 +103,10 @@ def _pg_restore(p: dict, dbname: str, dump_path: str) -> None:
             r = subprocess.run(["docker", "exec", "-i", "-e", f"PGPASSWORD={p['password']}", container, "pg_restore", *args],
                                stdin=fh, capture_output=True)
         r.stderr = (r.stderr or b"").decode("utf-8", "replace")
-    if r.returncode != 0:
-        raise RuntimeError(f"pg_restore falló: {(r.stderr or '')[:400]}")
+    stderr = r.stderr or ""
+    errors = restore_errors(stderr)
+    if r.returncode != 0 and (errors or "transaction_timeout" not in stderr):
+        raise RuntimeError(f"pg_restore falló: {(' | '.join(errors) or stderr)[:400]}")
 
 
 def restore_and_count(dump_path: str) -> dict:
