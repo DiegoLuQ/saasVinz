@@ -28,3 +28,6 @@ temp_uploads/*
 .gitignore
 .vscode/
 .idea/
+
+# Respaldos de la base: nunca en el código ni en la imagen
+*.dump

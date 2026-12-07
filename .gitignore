@@ -61,3 +61,6 @@ plan_mejora_vincer.md
 # Logs rotados y carpeta de despliegue local (no van al repo)
 *.log.*
 DOCKERS/
+
+# Respaldos de la base: nunca en el código ni en la imagen
+*.dump

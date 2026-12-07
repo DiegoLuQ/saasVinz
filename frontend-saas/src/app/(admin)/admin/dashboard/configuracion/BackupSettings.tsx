@@ -193,7 +193,7 @@ export default function BackupSettings() {
                         <div className="flex items-center justify-between p-4 bg-white/5 rounded-xl border border-white/5">
                             <div>
                                 <label className="font-bold block">Respaldos Automáticos</label>
-                                <p className="text-xs text-white/50">Habilitar copias semanales</p>
+                                <p className="text-xs text-white/50">Copia de la base de datos al bucket de respaldos (no incluye las fotos)</p>
                             </div>
                             <button
                                 onClick={() => setConfig(prev => ({ ...prev, backup_enabled: !prev.backup_enabled }))}
@@ -206,22 +206,23 @@ export default function BackupSettings() {
                         <div className={`space-y-4 transition-opacity ${config.backup_enabled ? 'opacity-100' : 'opacity-50 pointer-events-none'}`}>
                             <div>
                                 <label className="text-xs uppercase font-bold text-white/40 mb-1 block flex items-center gap-2">
-                                    <Calendar size={14} /> Día de la Semana
+                                    <Calendar size={14} /> Frecuencia
                                 </label>
                                 <select
                                     value={config.backup_day}
                                     onChange={(e) => setConfig({ ...config, backup_day: parseInt(e.target.value) })}
                                     className="w-full bg-[#0a192f] border border-white/10 rounded-xl p-3 outline-none focus:border-primary appearance-none cursor-pointer"
                                 >
+                                    <option value={-1}>Todos los días</option>
                                     {DAYS.map((day, idx) => (
-                                        <option key={idx} value={idx}>{day}</option>
+                                        <option key={idx} value={idx}>Cada semana: {day.toLowerCase()}</option>
                                     ))}
                                 </select>
                             </div>
 
                             <div>
                                 <label className="text-xs uppercase font-bold text-white/40 mb-1 block flex items-center gap-2">
-                                    <Clock size={14} /> Hora de Ejecución (UTC)
+                                    <Clock size={14} /> Hora (Chile)
                                 </label>
                                 <input
                                     type="time"
@@ -229,6 +230,9 @@ export default function BackupSettings() {
                                     onChange={(e) => setConfig({ ...config, backup_time: e.target.value })}
                                     className="w-full bg-[#0a192f] border border-white/10 rounded-xl p-3 outline-none focus:border-primary"
                                 />
+                                <p className="text-[11px] text-white/40 mt-2">
+                                    Se conservan los últimos 30 días y uno por mes durante un año. Si un respaldo falla, te llega un correo y se reintenta cada hora.
+                                </p>
                             </div>
                         </div>
 

@@ -534,13 +534,13 @@ class TableConfigInDB(TableConfigBase):
 # Backup Schemas
 class BackupScheduleBase(BaseModel):
     backup_enabled: bool = False
-    backup_day: int = 0  # 0-6 (Mon-Sun)
-    backup_time: str = "03:00"  # HH:MM
+    backup_day: int = 0  # -1 = todos los días, 0-6 = lunes-domingo
+    backup_time: str = "03:00"  # HH:MM, hora de Chile
 
 class BackupScheduleUpdate(BaseModel):
     backup_enabled: Optional[bool] = None
-    backup_day: Optional[int] = None
-    backup_time: Optional[str] = None
+    backup_day: Optional[int] = Field(None, ge=-1, le=6)
+    backup_time: Optional[str] = Field(None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
 
 class BackupStatus(BaseModel):
     last_backup_at: Optional[datetime] = None
