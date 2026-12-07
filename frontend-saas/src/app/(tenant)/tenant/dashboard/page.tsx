@@ -914,17 +914,17 @@ function KpiCard({ icon, badge, label, value, trend, previous, footer }: {
         : trend.tone === 'down' ? 'text-orange-600 dark:text-orange-400' : 'text-slate-500 dark:text-slate-400';
     return (
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 p-4 sm:p-5 shadow-xs flex flex-col gap-3">
-            <div className="flex items-center gap-3.5">
-                <div className={`w-11 h-11 rounded-full flex items-center justify-center shrink-0 ${badge}`}>{icon}</div>
-                <div className="min-w-0 flex-1">
-                    <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 truncate" title={label}>{label}</p>
-                    <p className="text-2xl font-black text-[#0A192F] dark:text-white tabular-nums tracking-tight mt-0.5">{value}</p>
-                    <p className={`text-[11px] font-bold mt-0.5 truncate ${toneCls}`} title={trend.hint}>{trend.text}</p>
-                </div>
+            {/* Celular: ícono + número arriba y los textos debajo a todo el ancho (sin cortarse).
+                Desde sm: ícono a la izquierda y los tres textos a la derecha. */}
+            <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 sm:gap-x-3.5">
+                <div className={`w-10 h-10 sm:w-11 sm:h-11 rounded-full flex items-center justify-center sm:row-span-3 ${badge}`}>{icon}</div>
+                <p className="col-span-2 row-start-2 mt-2 sm:col-span-1 sm:col-start-2 sm:row-start-1 sm:mt-0 text-xs font-semibold leading-snug text-slate-500 dark:text-slate-400">{label}</p>
+                <p className="col-start-2 row-start-1 sm:row-start-2 sm:mt-0.5 text-2xl font-black text-[#0A192F] dark:text-white tabular-nums tracking-tight">{value}</p>
+                <p className={`col-span-2 row-start-3 mt-0.5 sm:col-span-1 sm:col-start-2 text-[11px] font-bold leading-snug ${toneCls}`} title={trend.hint}>{trend.text}</p>
             </div>
             {foot && (
                 <div className="mt-auto flex items-center justify-between gap-2 pt-2.5 border-t border-slate-100 dark:border-slate-800 text-[11px]">
-                    <span className="text-slate-500 dark:text-slate-400 truncate">{foot.label}</span>
+                    <span className="min-w-0 leading-snug text-slate-500 dark:text-slate-400">{foot.label}</span>
                     <strong className="text-slate-800 dark:text-slate-200 tabular-nums">{foot.value}</strong>
                 </div>
             )}

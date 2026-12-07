@@ -489,11 +489,14 @@ export default function CustomersPage() {
                                                 <div className="space-y-1 min-w-0">
                                                     <div className="flex items-start text-muted-foreground">
                                                         <MapPin size={13} className="mr-1.5 mt-0.5 shrink-0 text-primary/70" />
-                                                        <span className="truncate" title={customer.address}>{customer.address || 'Sin dirección'}</span>
+                                                        <span className="min-w-0 truncate" title={customer.address}>{customer.address || 'Sin dirección'}</span>
                                                     </div>
-                                                    <div className="text-[10px] font-bold text-primary/80 uppercase bg-primary/10 px-2 py-0.5 rounded-md w-fit truncate">
-                                                        {customer.city || 'S/C'}{customer.region ? `, ${customer.region}` : ''}
+                                                    <div className="text-[10px] font-bold text-primary/80 uppercase bg-primary/10 px-2 py-0.5 rounded-md w-fit max-w-full truncate" title={customer.city || 'Sin ciudad'}>
+                                                        {customer.city || 'S/C'}
                                                     </div>
+                                                    {customer.region && (
+                                                        <p className="text-[10px] text-muted-foreground truncate" title={customer.region}>{customer.region}</p>
+                                                    )}
                                                 </div>
                                             </td>
                                             <td className="px-4 py-4 text-xs">
