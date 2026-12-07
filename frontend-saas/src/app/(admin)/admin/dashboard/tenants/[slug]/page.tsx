@@ -8,6 +8,7 @@ import { apiRequest } from '@/lib/admin/api';
 import { useToast } from '@/app/(tenant)/tenant/context/ToastContext';
 import { useTenantDetail } from '@/hooks/useTenantDetail';
 import TenantGeneralTab from '@/components/admin/tenant-detail/TenantGeneralTab';
+import TenantEnvironmentCard from '@/components/admin/tenant-detail/TenantEnvironmentCard';
 import WhatsappSetupNotice from '@/components/admin/tenant-detail/WhatsappSetupNotice';
 import type { TenantFormData } from '@/components/admin/tenant-detail/types';
 
@@ -97,6 +98,7 @@ export default function TenantGeneralPage() {
     return (
         <div className="space-y-6">
             <WhatsappSetupNotice slug={tenantSlug} />
+            <TenantEnvironmentCard slug={tenantSlug} name={data?.tenant?.name} />
             <TenantGeneralTab
                 formData={formData}
                 onChange={setFormData}

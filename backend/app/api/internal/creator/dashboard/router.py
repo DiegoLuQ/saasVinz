@@ -15,7 +15,7 @@ from app.models import Tenant, User, Cremation, UserRole, SubscriptionPlan, Pet,
 from app.auth import get_current_creator, get_password_hash
 from app.api.internal.common.media_service import MediaService
 from app.api.internal.creator.subscriptions.models import BillingTransaction
-from typing import List, Dict, Any
+from typing import List, Dict, Any, Literal
 from pydantic import BaseModel, Field
 from app.services.plan_pricing import (
     MAX_ANNUAL_DISCOUNT, apply_annual_price, get_annual_discount, set_annual_discount,
@@ -1193,6 +1193,43 @@ async def revoke_demo_access(
     tenant.demo_expires_at = None
     db.commit()
     return {"status": "revoked"}
+
+
+# Tipo de crematorio: producción o demo para vender (app/services/demo_tenant.py). No
+# confundir con /demo de arriba, que presta un plan superior a un cliente real.
+class TenantEnvironmentUpdate(BaseModel):
+    environment: Literal["production", "demo"]
+
+
+@router.get("/tenants/{identifier}/environment")
+def get_tenant_environment(
+    identifier: str,
+    current_creator: User = Depends(get_current_creator),
+    db: Session = Depends(get_db)
+):
+    """Tipo actual y cuántos datos tiene (para advertir antes de marcarlo como demo)."""
+    from app.services import demo_tenant
+    tenant = _resolve_tenant(db, identifier)
+    if not tenant:
+        raise HTTPException(status_code=404, detail="Tenant no encontrado")
+    return demo_tenant.summary(db, tenant)
+
+
+@router.put("/tenants/{identifier}/environment")
+def set_tenant_environment(
+    identifier: str,
+    body: TenantEnvironmentUpdate,
+    current_creator: User = Depends(get_current_creator),
+    db: Session = Depends(get_db)
+):
+    """Cambia solo el tipo: no toca el plan ni los datos."""
+    from app.services import demo_tenant
+    tenant = _resolve_tenant(db, identifier)
+    if not tenant:
+        raise HTTPException(status_code=404, detail="Tenant no encontrado")
+    tenant.environment = body.environment
+    db.commit()
+    return demo_tenant.summary(db, tenant)
 
 
 @router.post("/tenants/{identifier}/logo")

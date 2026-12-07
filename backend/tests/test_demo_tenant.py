@@ -56,3 +56,21 @@ def test_demo_fuera_de_metricas(client, auth, db, demo):
     assert all(x["slug"] != demo.slug for x in rows)
     f = client.get("/api/internal/creator/catalog-funnel", headers=auth("creator")).json()
     assert all(x.get("tenant_slug") != demo.slug for x in f["by_tenant"])
+
+
+def test_superadmin_cambia_el_tipo(client, auth, db, demo):
+    url = f"/api/internal/creator/tenants/{demo.slug}/environment"
+    plan = demo.subscription_plan_id
+    assert client.get(url, headers=auth("creator")).json()["environment"] == "production"
+    assert client.put(url, headers=auth("a"), json={"environment": "demo"}).status_code in (401, 403)
+    assert client.put(url, headers=auth("creator"), json={"environment": "otro"}).status_code == 422
+
+    r = client.put(url, headers=auth("creator"), json={"environment": "demo"})
+    assert r.status_code == 200 and r.json()["environment"] == "demo", r.text
+    db.expire_all()
+    assert demo_tenant.is_demo(demo) and demo.subscription_plan_id == plan
+    assert client.get(f"/api/public/tenant/{demo.slug}").json()["demo_tools"] is True
+
+    assert client.put(url, headers=auth("creator"), json={"environment": "production"}).json()["environment"] == "production"
+    assert client.put("/api/internal/creator/tenants/no-existe/environment", headers=auth("creator"),
+                      json={"environment": "demo"}).status_code == 404
