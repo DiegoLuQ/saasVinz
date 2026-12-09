@@ -25,7 +25,6 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useSessionBootstrap } from '@/hooks/useSessionBootstrap';
 import { useToast } from '@/app/(tenant)/tenant/context/ToastContext';
 import { useTheme } from '@/app/(tenant)/tenant/context/ThemeContext';
-import { usePolar } from '@/hooks/usePolar';
 import { useFeatures } from '@/hooks/useFeatures';
 import { CONFIG_TAB_FEATURES, CONFIG_TAB_MODULES, configTabDefault } from '@/hooks/useCanOpen';
 import { apiRequest } from '@/lib/tenant/api';
@@ -51,7 +50,6 @@ export default function SettingsPage() {
     const searchParams = useSearchParams();
     const queryClient = useQueryClient();
     const { themeMode } = useTheme();
-    const { openPortal } = usePolar();
     
     const { data: bootstrapData, isLoading: bootstrapLoading } = useSessionBootstrap();
     const bootstrapUser = bootstrapData?.user;

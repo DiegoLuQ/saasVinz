@@ -12,13 +12,11 @@ import {
     AlertTriangle,
     CreditCard,
     Calendar,
-    ArrowUpRight,
     PauseCircle,
     PlayCircle,
     Download,
     X
 } from 'lucide-react';
-import { usePolar } from '@/hooks/usePolar';
 import { apiRequest } from '@/lib/admin/api';
 import { useToast } from '@/app/(tenant)/tenant/context/ToastContext';
 import DeleteTenantModal from '@/components/admin/DeleteTenantModal';
@@ -42,7 +40,6 @@ export default function TenantsPage() {
     // Modal states
     const [deleteModalOpen, setDeleteModalOpen] = useState(false);
     const [selectedTenant, setSelectedTenant] = useState<any>(null);
-    const { openPortal } = usePolar();
 
     // Status change modal
     const [statusModal, setStatusModal] = useState<{ tenant: any; action: 'suspend' | 'reactivate' } | null>(null);
@@ -180,14 +177,6 @@ export default function TenantsPage() {
         a.download = `tenants_${new Date().toISOString().slice(0, 10)}.csv`;
         a.click();
         URL.revokeObjectURL(url);
-    };
-
-    const handleOpenPolarPortal = async (customerId: string) => {
-        try {
-            await openPortal(customerId);
-        } catch (err: any) {
-            showToast('Error al abrir el portal: ' + err.message, 'error');
-        }
     };
 
     const q = searchTerm.trim().toLowerCase();
@@ -453,9 +442,6 @@ export default function TenantsPage() {
                                                     ? billingEndDate.toLocaleDateString('es-CL', { day: '2-digit', month: 'short', year: 'numeric' })
                                                     : 'N/A'}
                                             </div>
-                                            {tenant.polar_customer_id && (
-                                                <span className="inline-block mt-1 text-[8px] bg-blue-500/20 text-blue-400 px-2 py-0.5 rounded-full font-bold uppercase">Polar</span>
-                                            )}
                                         </td>
                                         <td className="px-4 py-4 text-right font-mono font-bold text-white/90 whitespace-nowrap">
                                             <span className="text-primary/50 mr-0.5">$</span>
@@ -480,16 +466,6 @@ export default function TenantsPage() {
                                                         aria-label={`Reactivar ${tenant.name}`}
                                                     >
                                                         <PlayCircle size={15} />
-                                                    </button>
-                                                )}
-                                                {tenant.polar_customer_id && (
-                                                    <button
-                                                        onClick={() => handleOpenPolarPortal(tenant.polar_customer_id)}
-                                                        className={`${actionBtn} bg-blue-500/10 hover:bg-blue-500 text-blue-400 hover:text-white border-blue-500/20`}
-                                                        title="Gestionar en Polar"
-                                                        aria-label={`Gestionar ${tenant.name} en Polar`}
-                                                    >
-                                                        <ArrowUpRight size={15} />
                                                     </button>
                                                 )}
                                                 <button

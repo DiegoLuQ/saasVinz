@@ -27,7 +27,7 @@ class Veterinary(Base):
     
     is_active = Column(Boolean, default=True)
     
-    # --- Polar.sh Integration ---
+    # --- Columnas heredadas de Polar.sh (retirado 2026-12-09; vacías, sin uso salvo polar_cancel_at_period_end = renovación cancelada) ---
     polar_customer_id = Column(String, nullable=True)
     polar_subscription_id = Column(String, nullable=True)
     subscription_status = Column(String, nullable=True) # active, past_due, canceled, incomplete

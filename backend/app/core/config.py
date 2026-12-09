@@ -121,10 +121,6 @@ class Settings(BaseSettings):
     # configuran en Configuración Global → Plataformas IA, y el consumo se
     # controla con créditos por plan (sys_ai_credit_*), no con variables de entorno.
 
-    # Polar.sh Payments
-    POLAR_ACCESS_TOKEN: str = ""
-    POLAR_WEBHOOK_SECRET: str = ""
-    POLAR_SERVER: str = "sandbox" # 'sandbox' or 'production'
     BASE_URL: str = "http://localhost:3000"
     FRONTEND_URL: str = "http://lvh.me:3000"
     # URL del portal veterinario (enlaces de correo). Vacío = se deriva de

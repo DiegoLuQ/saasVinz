@@ -21,7 +21,7 @@ export default function TenantTabsNav({ slug, usersCount }: TenantTabsNavProps) 
         { href: `${base}/facturacion`, label: 'Facturación', description: 'Plan, ciclo y notificaciones', Icon: CreditCard, accent: 'text-green-400' },
         { href: `${base}/uso`, label: 'Uso y Cuotas', description: 'Recursos vs límites del plan', Icon: Activity, accent: 'text-amber-400' },
         { href: `${base}/catalogo`, label: 'Carga de catálogo', description: 'Servicios y productos (Excel)', Icon: FileSpreadsheet, accent: 'text-emerald-400' },
-        { href: `${base}/integraciones`, label: 'Integraciones', description: 'Polar, R2, Mail', Icon: Plug, accent: 'text-purple-400' },
+        { href: `${base}/integraciones`, label: 'Integraciones', description: 'R2, Mail', Icon: Plug, accent: 'text-purple-400' },
         { href: `${base}/whatsapp`, label: 'WhatsApp', description: 'Avisos automáticos (EvoAPI)', Icon: MessageCircle, accent: 'text-emerald-400' },
         { href: `${base}/auditoria`, label: 'Auditoría', description: 'Historial de eventos', Icon: History, accent: 'text-rose-400' },
     ];

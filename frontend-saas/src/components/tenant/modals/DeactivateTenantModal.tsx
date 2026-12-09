@@ -42,7 +42,7 @@ export default function DeactivateTenantModal({
         },
         {
             title: "Suscripción y Acceso",
-            subtitle: "Tu estado en Polar.sh y el Panel",
+            subtitle: "Tu plan y el acceso al panel",
             icon: CreditCard,
             color: "text-blue-400",
             bg: "bg-blue-500/10"
@@ -182,7 +182,7 @@ export default function DeactivateTenantModal({
                                     </div>
                                     <div className="flex gap-3">
                                         <CreditCard className="text-blue-400 shrink-0" size={20} />
-                                        <p className="text-sm text-blue-100/80">Cancelaremos tu suscripción en <strong>Polar.sh</strong> para evitar nuevos cobros.</p>
+                                        <p className="text-sm text-blue-100/80">Desactivaremos la <strong>renovación</strong> de tu plan para que no se generen nuevos cobros.</p>
                                     </div>
                                     <div className="flex gap-3">
                                         <CheckCircle2 className="text-emerald-400 shrink-0" size={20} />

@@ -227,8 +227,6 @@ from app.api.internal.memorials.router import router as memorials_router
 app.include_router(memorials_router, prefix="/api/internal/memorials", tags=["Memoriales"])
 
 # Payments Module
-from app.api.internal.payments.router import router as payments_router
-app.include_router(payments_router, prefix="/api/internal/payments", tags=["Pagos"])
 
 app.include_router(products_router, prefix="/api/internal/products", tags=["Catálogo - Productos"])
 

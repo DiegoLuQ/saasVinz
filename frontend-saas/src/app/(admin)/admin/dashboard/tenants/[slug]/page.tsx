@@ -103,7 +103,6 @@ export default function TenantGeneralPage() {
                 formData={formData}
                 onChange={setFormData}
                 tenantBillingEndDate={data?.tenant?.billing_end_date}
-                polarSubscriptionId={data?.tenant?.polar_subscription_id}
                 onOpenBilling={() => router.push(`/dashboard/tenants/${tenantSlug}/facturacion`)}
             />
 

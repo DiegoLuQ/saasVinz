@@ -2,8 +2,7 @@
 // /comparar-planes). Un solo lugar para el texto y el destino.
 //
 // FREE va al registro autoservicio (/crear-cuenta). Los pagados (Track, NORMAL,
-// PRO) aún no tienen checkout público (el de Polar exige un crematorio con
-// sesión): si se define NEXT_PUBLIC_SIGNUP_URL van ahí con ?plan=<nombre>; si no,
+// PRO) aún no tienen checkout público: si se define NEXT_PUBLIC_SIGNUP_URL van ahí con ?plan=<nombre>; si no,
 // a WhatsApp con un mensaje para ese plan. ULTRA siempre es atención de ventas.
 
 export const VINZER_WHATSAPP = 'https://wa.me/56982395940?text=';

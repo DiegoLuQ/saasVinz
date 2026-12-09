@@ -14,7 +14,6 @@ también en la temporada vigente (las dos fuentes nunca se desfasan).
 Los crematorios que ya contrataron no cambian: su monto quedó en
 sys_tenants.contracted_price (para siempre) y `contracted_season` guarda el nombre
 de la temporada con que contrataron (plan_pricing.lock_contracted_price).
-Polar.sh queda fuera por ahora (sus productos tienen precio propio).
 """
 from __future__ import annotations
 
