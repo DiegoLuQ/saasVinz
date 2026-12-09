@@ -192,7 +192,7 @@ function CollageProps({ layer, onChange }: { layer: CollageLayer; onChange: (p: 
     // Pasar a «Diseño» llena todo el lienzo (como el Layout de Instagram); volver a «Grilla» restaura la caja por defecto.
     const toLayout = () => onChange({
         layout: 'l5-2-3', x: 50, y: 50, width: 100, height: 100, gap: 0.8,
-        shape: 'square', border_width: 0, glow_blur: 0, show_names: false,
+        shape: 'square', border_width: 0, glow_blur: 0, show_names: true, name_bg: 'gradient',
     });
     const toGrid = () => onChange({ layout: null, x: 50, y: 52, width: 88, height: 62, gap: 3, shape: 'rounded', border_width: 3 });
     return (
@@ -279,6 +279,15 @@ function CollageProps({ layer, onChange }: { layer: CollageLayer; onChange: (p: 
                         </Field>
                         <Slider label="Tamaño" value={layer.name_size} min={1} max={6} step={0.1} suffix="%" onChange={(v) => onChange({ name_size: v })} />
                         <ColorInput label="Color" value={layer.name_color} onChange={(v) => onChange({ name_color: v })} />
+                        {lay && (
+                            <Field label="Fondo del nombre">
+                                <select value={layer.name_bg ?? 'band'} onChange={(e) => onChange({ name_bg: e.target.value as NonNullable<CollageLayer['name_bg']> })} className={inputCls}>
+                                    <option value="gradient" className="bg-slate-900">Degradado suave (recomendado)</option>
+                                    <option value="band" className="bg-slate-900">Franja oscura</option>
+                                    <option value="none" className="bg-slate-900">Sin fondo (texto con sombra)</option>
+                                </select>
+                            </Field>
+                        )}
                     </>
                 )}
             </div>
