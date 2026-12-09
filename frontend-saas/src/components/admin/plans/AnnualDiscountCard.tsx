@@ -143,7 +143,7 @@ export default function AnnualDiscountCard({ plans, onSaved, onToast }: Props) {
                 <Lock size={13} className="shrink-0 mt-0.5 text-amber-400" />
                 <span>
                     Cambiar el descuento solo afecta a contrataciones y cambios de plan nuevos. Lo que paga cada crematorio que ya contrató queda congelado
-                    y no cambia. Si cobras por Polar, ajusta también el precio del producto anual allá.
+                    y no cambia.
                 </span>
             </p>
             </>}

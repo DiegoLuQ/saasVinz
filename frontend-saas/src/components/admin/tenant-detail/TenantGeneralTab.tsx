@@ -1,7 +1,6 @@
 import React from 'react';
 import {
     Shield,
-    AlertTriangle,
     Settings,
     Calendar,
     Mail,
@@ -38,7 +37,6 @@ interface TenantGeneralTabProps {
     formData: TenantFormData;
     onChange: (next: TenantFormData) => void;
     tenantBillingEndDate?: string;
-    polarSubscriptionId?: string;
     onOpenBilling: () => void;
 }
 
@@ -46,7 +44,6 @@ export default function TenantGeneralTab({
     formData,
     onChange,
     tenantBillingEndDate,
-    polarSubscriptionId,
     onOpenBilling
 }: TenantGeneralTabProps) {
     const update = (patch: Partial<TenantFormData>) => onChange({ ...formData, ...patch });
@@ -191,19 +188,6 @@ export default function TenantGeneralTab({
                                     Para cambiar el plan o métodos de pago, ve a la sección de Facturación.
                                 </p>
 
-                                {polarSubscriptionId && (
-                                    <div className="bg-amber-500/10 border border-amber-500/20 rounded-2xl p-4 flex items-start gap-3 mt-4">
-                                        <AlertTriangle className="text-amber-500 shrink-0" size={18} />
-                                        <div className="space-y-1">
-                                            <p className="text-[10px] font-black text-amber-500 uppercase tracking-widest">
-                                                Atención: Suscripción de Polar Activa
-                                            </p>
-                                            <p className="text-[10px] text-white/40 italic leading-relaxed">
-                                                Los cambios manuales en el plan o precio pueden ser sobrescritos automáticamente por Polar.sh en el próximo ciclo de cobro. Se recomienda gestionar cambios desde el portal de facturación.
-                                            </p>
-                                        </div>
-                                    </div>
-                                )}
                             </div>
 
                             <div className="group pt-6 border-t border-white/5">

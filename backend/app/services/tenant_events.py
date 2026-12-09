@@ -6,7 +6,7 @@ Listeners de la sesión:
   de la base, que aún no se actualizó) y prepara el evento con el MRR antes y
   después (services/business_metrics.mrr_for).
 - `after_flush`: agrega las altas (ya tienen id) y escribe todo en sys_tenant_events.
-Así se registra el cambio venga de donde venga (admin, aprobación de pago, Polar,
+Así se registra el cambio venga de donde venga (admin, aprobación de pago,
 registro, desactivación). Se escribe dentro de un SAVEPOINT: si fallara, la
 operación del negocio sigue sin enterarse.
 """

@@ -5,9 +5,9 @@
   = mostrarlo como "precio de lanzamiento para los primeros crematorios").
 - sys_subscription_plans.annual_price se recalcula al cambiar el descuento o el
   precio mensual de un plan: mensual × 12 × (1 − %). Es el valor que leen el
-  cobro (billing/change-plan-request, Polar), la landing y las páginas de planes.
+  cobro (billing/change-plan-request), la landing y las páginas de planes.
 - Lo que paga un crematorio queda congelado en sys_tenants.contracted_price
-  (monto por ciclo) al aprobarse su contratación o al sincronizar Polar, así un
+  (monto por ciclo) al aprobarse su contratación, así un
   cambio posterior del descuento o del precio no le afecta.
 """
 from sqlalchemy.orm import Session

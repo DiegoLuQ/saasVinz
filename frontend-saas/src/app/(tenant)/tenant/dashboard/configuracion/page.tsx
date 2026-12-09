@@ -71,14 +71,19 @@ export default function SettingsPage() {
     const [activeSection, setActiveSection] = useState<ConfigSectionId>(resolved.seccion);
     const [activeCard, setActiveCard] = useState<string | null>(resolved.tarjeta);
 
-    useEffect(() => {
-        if (resolved.redirect) {
-            router.replace(resolved.redirect);
-            return;
-        }
+    // Si la URL cambia (?seccion / ?tab / ?tarjeta), la sección abierta la sigue.
+    // Se ajusta durante el render (patrón recomendado por React) en vez de en un efecto.
+    const urlKey = `${urlSeccion}|${urlTab}|${urlTarjeta}`;
+    const [syncedUrlKey, setSyncedUrlKey] = useState(urlKey);
+    if (syncedUrlKey !== urlKey) {
+        setSyncedUrlKey(urlKey);
         setActiveSection(resolved.seccion);
         setActiveCard(resolved.tarjeta);
-    }, [urlSeccion, urlTab, urlTarjeta]); // eslint-disable-line react-hooks/exhaustive-deps
+    }
+
+    useEffect(() => {
+        if (resolved.redirect) router.replace(resolved.redirect);
+    }, [resolved.redirect, router]);
 
     // Scroll suave a la tarjeta si vino ?tarjeta=...
     useEffect(() => {
@@ -139,7 +144,8 @@ export default function SettingsPage() {
             showToast('La renovación automática ha sido cancelada correctamente. Mantendrás acceso hasta el fin de tu periodo.', 'success');
             setDeactivateModalOpen(false);
             queryClient.invalidateQueries({ queryKey: ['session-bootstrap'] });
-        } catch (err: any) {
+        } catch (e) {
+            const err = e as { message?: string; detail?: string };
             showToast(err.message || 'Error al desactivar la cuenta', 'error');
         }
     };
@@ -149,7 +155,7 @@ export default function SettingsPage() {
     }
 
     const billingHelpUrl = whatsappLink(platform.whatsapp, 'Hola, necesito ayuda con mi plan de facturación en Vinzer.');
-    const cancelAtPeriodEnd = Boolean((bootstrapTenant as any).polar_cancel_at_period_end);
+    const cancelAtPeriodEnd = Boolean((bootstrapTenant as { polar_cancel_at_period_end?: boolean }).polar_cancel_at_period_end);
 
     return (
         <div className="space-y-6 sm:space-y-8 max-w-[1560px] w-full mx-auto animate-fade-in pb-20 px-3 sm:px-4 md:px-8">

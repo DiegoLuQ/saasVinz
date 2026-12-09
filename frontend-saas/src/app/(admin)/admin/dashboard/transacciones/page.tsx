@@ -51,7 +51,6 @@ const PAYMENT_METHODS = [
     { value: 'transfer', label: 'Transferencia bancaria', icon: '🏦' },
     { value: 'cash', label: 'Efectivo', icon: '💵' },
     { value: 'mercadopago', label: 'MercadoPago', icon: '💳' },
-    { value: 'polar', label: 'Polar (digital)', icon: '⚡' },
 ];
 
 const fmtCLP = (n: number) => `$${Math.round(n).toLocaleString('es-CL')}`;

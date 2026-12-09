@@ -3,7 +3,6 @@
 import React from 'react';
 import { useParams } from 'next/navigation';
 import {
-    CreditCard,
     HardDrive,
     Mail,
     Image as ImageIcon,
@@ -87,29 +86,11 @@ export default function TenantIntegracionesPage() {
         return <div className="text-white/40 text-sm">No hay datos disponibles.</div>;
     }
 
-    const polarConnected = !!tenant.polar_subscription_id || !!tenant.polar_customer_id;
     const r2Connected = !!tenant.logo_url;
     const mailConnected = !!tenant.email;
 
     return (
         <div className="space-y-6">
-            <div>
-                <h2 className="text-xs font-black uppercase tracking-widest text-white/40 mb-3">Pasarela de pagos</h2>
-                <IntegrationCard
-                    title="Polar.sh"
-                    description="Suscripciones y portal de cliente"
-                    Icon={CreditCard}
-                    accent="text-blue-400"
-                    connected={polarConnected}
-                    rows={[
-                        { label: 'Subscription ID', value: tenant.polar_subscription_id, mono: true },
-                        { label: 'Customer ID', value: tenant.polar_customer_id, mono: true },
-                        { label: 'Estado de suscripción', value: tenant.subscription_status },
-                        { label: 'Fin de período actual', value: tenant.current_period_end ? new Date(tenant.current_period_end).toLocaleDateString('es-CL') : null },
-                    ]}
-                />
-            </div>
-
             <div>
                 <h2 className="text-xs font-black uppercase tracking-widest text-white/40 mb-3">Almacenamiento</h2>
                 <IntegrationCard

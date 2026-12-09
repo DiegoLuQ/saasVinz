@@ -1,11 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { CreditCard, Zap, ChevronRight, AlertCircle, Check } from 'lucide-react';
+import { Zap, ChevronRight, AlertCircle, Check } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useToast } from '@/app/(tenant)/tenant/context/ToastContext';
 import { apiRequest } from '@/lib/tenant/api';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { usePolar } from '@/hooks/usePolar';
 
 import { CurrentPlanCard } from '@/components/tenant/billing/CurrentPlanCard';
 import { PlanComparison } from '@/components/tenant/billing/PlanComparison';
@@ -24,7 +23,6 @@ export function BillingTab({ bootstrapTenant, bootstrapData, bootstrapUser }: Bi
     const queryClient = useQueryClient();
     const router = useRouter();
     const searchParams = useSearchParams();
-    const { openPortal, createCheckout, loading: polarLoading } = usePolar();
 
     const [availablePlans, setAvailablePlans] = useState([]);
     const [billingHistory, setBillingHistory] = useState([]);
@@ -69,20 +67,6 @@ export function BillingTab({ bootstrapTenant, bootstrapData, bootstrapUser }: Bi
         if (!plan) return;
 
         try {
-            if (plan.polar_product_id) {
-                const successUrl = `${window.location.origin}/dashboard/configuracion?tab=facturacion&success=true`;
-
-                await createCheckout({
-                    product_id: plan.polar_product_id,
-                    success_url: successUrl,
-                    target_resource: 'tenant',
-                    target_id: (bootstrapTenant?.id || 0).toString(),
-                    action: 'plan_upgrade',
-                    customer_email: bootstrapTenant?.email || bootstrapUser?.email || ''
-                });
-                return;
-            }
-
             await apiRequest('/api/internal/billing/change-plan-request', {
                 method: 'POST',
                 body: JSON.stringify({
@@ -171,21 +155,6 @@ export function BillingTab({ bootstrapTenant, bootstrapData, bootstrapUser }: Bi
                                 <ChevronRight className="text-slate-400 dark:text-white/20 group-hover:translate-x-1 transition-transform" size={18} />
                             </button>
 
-                            {bootstrapTenant?.polar_customer_id && (
-                                <button
-                                    onClick={() => openPortal(bootstrapTenant.polar_customer_id!)}
-                                    disabled={polarLoading}
-                                    className="w-full flex items-center justify-between p-4 bg-sky-500/10 hover:bg-sky-500/20 border border-sky-500/20 rounded-2xl transition-all group"
-                                >
-                                    <div className="flex items-center gap-3">
-                                        <div className="w-8 h-8 rounded-lg bg-sky-500/20 flex items-center justify-center text-sky-500">
-                                            <CreditCard size={16} />
-                                        </div>
-                                        <span className="font-bold text-sm text-sky-400">Gestionar Suscripción</span>
-                                    </div>
-                                    <ChevronRight className="text-sky-500 group-hover:translate-x-1 transition-transform" size={18} />
-                                </button>
-                            )}
                         </div>
                     </div>
 

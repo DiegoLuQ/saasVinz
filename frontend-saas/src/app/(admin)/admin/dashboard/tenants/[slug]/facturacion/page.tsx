@@ -21,7 +21,6 @@ const PAYMENT_METHODS = [
     { value: 'transfer', label: 'Transferencia bancaria', icon: '🏦' },
     { value: 'cash', label: 'Efectivo', icon: '💵' },
     { value: 'mercadopago', label: 'MercadoPago', icon: '💳' },
-    { value: 'polar', label: 'Polar (digital)', icon: '⚡' },
 ];
 
 const PLAN_COLORS: Record<string, { ring: string; badge: string; text: string; glow: string }> = {

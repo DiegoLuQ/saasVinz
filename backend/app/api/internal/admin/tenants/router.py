@@ -10,7 +10,6 @@ import uuid
 from typing import Optional
 from app.api.internal.common.media_service import MediaService
 
-from app.api.internal.payments.service import payment_service
 import logging
 
 router = APIRouter()
@@ -23,25 +22,14 @@ async def deactivate_my_tenant(
 ):
     """
     Desactiva la renovación del tenant actual:
-    1. Cancela la suscripción en Polar.sh si existe (al final del periodo).
-    2. Registra el estado de suscripción como 'canceled' localmente.
-    3. MANTIENE el status como 'active' para que pueda seguir operando hasta el fin del periodo pagado.
+    1. Marca la renovación como cancelada (cancel_at_period_end).
+    2. MANTIENE el status como 'active' para que pueda seguir operando hasta el fin del periodo pagado.
     """
     tenant = db.query(models.Tenant).filter(models.Tenant.id == current_user.tenant_id).first()
     if not tenant:
         raise HTTPException(status_code=404, detail="Empresa no encontrada")
 
-    # 1. Cancelar en Polar.sh si hay una suscripción activa
-    if tenant.polar_subscription_id:
-        try:
-            await payment_service.cancel_subscription(tenant.polar_subscription_id)
-            logger.info(f"Subscription {tenant.polar_subscription_id} set to cancel at period end for tenant {tenant.id}")
-        except Exception as e:
-            logger.error(f"Error cancelling Polar subscription for tenant {tenant.id}: {str(e)}")
-            # No bloqueamos el proceso si falla la comunicación con Polar, 
-            # pero el usuario debería saberlo si es un error crítico.
-
-    # 2. Actualizar status de suscripción local
+    # Marca local: no hay pasarela de pago automática (Polar se retiró el 2026-12-09)
     # IMPORTANTE: No cambiamos tenant.status a 'suspended' aún.
     # El status general se mantiene 'active' para permitir acceso al panel.
     tenant.polar_cancel_at_period_end = True

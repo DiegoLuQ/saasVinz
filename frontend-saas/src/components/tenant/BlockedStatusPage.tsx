@@ -1,9 +1,8 @@
 "use client";
 
 import React from 'react';
-import { Lock, AlertTriangle, LogOut, MessageCircle, RefreshCcw, CreditCard } from 'lucide-react';
+import { Lock, AlertTriangle, LogOut, MessageCircle, CreditCard } from 'lucide-react';
 import { motion } from 'framer-motion';
-import { usePolar } from '@/hooks/usePolar';
 import { clearToken } from '@/lib/auth/token';
 import { useIsOwner } from '@/hooks/useSessionBootstrap';
 
@@ -14,17 +13,11 @@ interface BlockedStatusPageProps {
 }
 
 export default function BlockedStatusPage({ status, reason, tenant }: BlockedStatusPageProps) {
-    const { openPortal, loading } = usePolar();
     // Rol desconocido (bootstrap bloqueado) => vista del dueño
     const isTeamMember = useIsOwner() === false;
 
-    const handleReactivate = async () => {
-        if (tenant?.polar_customer_id) {
-            await openPortal(tenant.polar_customer_id, window.location.origin + '/dashboard');
-        } else {
-            // If no customer ID, redirect to pricing or support
-            window.location.href = '/pricing';
-        }
+    const handleReactivate = () => {
+        window.location.href = '/pricing';
     };
 
     const handleLogout = async () => {
@@ -64,7 +57,7 @@ export default function BlockedStatusPage({ status, reason, tenant }: BlockedSta
                             Estado / Motivo
                         </span>
                         <p className="text-white/80 font-medium italic">
-                            "{reason || (isSuspended ? 'Suscripción finalizada en Polar.sh' : 'No se ha proporcionado un motivo específico.')}"
+                            "{reason || (isSuspended ? 'Suscripción finalizada' : 'No se ha proporcionado un motivo específico.')}"
                         </p>
                     </div>
                 )}
@@ -79,15 +72,10 @@ export default function BlockedStatusPage({ status, reason, tenant }: BlockedSta
                     {isSuspended && !isTeamMember && (
                         <button
                             onClick={handleReactivate}
-                            disabled={loading}
                             className="w-full py-5 bg-gradient-to-r from-emerald-500 to-teal-600 text-white font-black rounded-2xl hover:scale-[1.02] active:scale-[0.98] transition-all flex items-center justify-center gap-3 shadow-xl shadow-emerald-500/20 mb-2 group"
                         >
-                            {loading ? (
-                                <RefreshCcw className="animate-spin" size={20} />
-                            ) : (
-                                <CreditCard size={20} className="group-hover:rotate-12 transition-transform" />
-                            )}
-                            {tenant?.polar_customer_id ? 'GESTIONAR Y REACTIVAR' : 'RENOVAR PLAN'}
+                            <CreditCard size={20} className="group-hover:rotate-12 transition-transform" />
+                            RENOVAR PLAN
                         </button>
                     )}
 

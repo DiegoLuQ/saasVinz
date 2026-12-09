@@ -6,7 +6,6 @@ import { useTheme } from '@/app/(tenant)/tenant/context/ThemeContext';
 import { apiRequest } from '@/lib/tenant/api';
 import { authHeader } from '@/lib/auth/token';
 import { useQueryClient } from '@tanstack/react-query';
-import { usePolar } from '@/hooks/usePolar';
 import { FormInput, FormSelect, SelectOption } from './FormField';
 
 interface GeneralTabProps {
@@ -20,7 +19,6 @@ export function GeneralTab({ bootstrapTenant, billingInfo, onNavigateToBilling, 
     const { showToast } = useToast();
     const queryClient = useQueryClient();
     const { themeMode, setThemeMode, colorScheme, setColorScheme } = useTheme();
-    const { openPortal } = usePolar();
 
     const [generalInfo, setGeneralInfo] = useState({
         name: '',
@@ -38,7 +36,6 @@ export function GeneralTab({ bootstrapTenant, billingInfo, onNavigateToBilling, 
         timezone: 'America/Santiago',
         logo_url: '',
         subscription_status: 'active',
-        polar_customer_id: '',
         polar_cancel_at_period_end: false
     });
     const [uploading, setUploading] = useState(false);
@@ -61,7 +58,6 @@ export function GeneralTab({ bootstrapTenant, billingInfo, onNavigateToBilling, 
                 timezone: bootstrapTenant.timezone || 'America/Santiago',
                 logo_url: bootstrapTenant.logo_url || '',
                 subscription_status: bootstrapTenant.subscription_status || 'active',
-                polar_customer_id: (bootstrapTenant as any).polar_customer_id || '',
                 polar_cancel_at_period_end: (bootstrapTenant as any).polar_cancel_at_period_end || false
             });
         }
@@ -452,18 +448,12 @@ export function GeneralTab({ bootstrapTenant, billingInfo, onNavigateToBilling, 
                         <p className="text-[11px] text-muted-foreground sm:pr-4">
                             {generalInfo.polar_cancel_at_period_end
                                 ? 'Anula la cancelación y mantén tu plan sin interrupciones.'
-                                : 'Oculta tu marca en memoriales y cancela cobros futuros de Polar.sh.'}
+                                : 'Oculta tu marca en memoriales y cancela la renovación de tu plan.'}
                         </p>
                     </div>
                     {generalInfo.polar_cancel_at_period_end ? (
                         <button
-                            onClick={() => {
-                                if (generalInfo.polar_customer_id) {
-                                    openPortal(generalInfo.polar_customer_id);
-                                } else {
-                                    onNavigateToBilling();
-                                }
-                            }}
+                            onClick={onNavigateToBilling}
                             className="px-6 py-3 bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 dark:text-emerald-400 rounded-2xl font-bold text-[10px] tracking-widest hover:bg-emerald-500 hover:text-white transition-all flex items-center gap-2 whitespace-nowrap">
                             <RefreshCcw size={14} />
                             GESTIONAR / REACTIVAR
