@@ -205,10 +205,27 @@ function PhotoNode({ layer, fill, ...common }: NodeCommon & { layer: PhotoLayer;
     );
 }
 
+let measureCtx: CanvasRenderingContext2D | null = null;
+
+/**
+ * Tamaño de letra para que el nombre quepa en `maxW` sin cortarse: achica hasta
+ * el 65 % del tamaño del diseño; solo si aun así no cabe, Konva pone «…».
+ */
+function fitNameSize(text: string, font: string, size: number, maxW: number): number {
+    if (typeof document === 'undefined' || !text || maxW <= 0) return size;
+    measureCtx ??= document.createElement('canvas').getContext('2d');
+    if (!measureCtx) return size;
+    measureCtx.font = `600 ${size}px ${font || 'sans-serif'}`;
+    const w = measureCtx.measureText(text).width;
+    return w <= maxW ? size : Math.max(size * 0.65, (size * maxW) / w);
+}
+
 /** Una casilla del collage: foto recortada con la forma, borde y resplandor de la capa. */
-function CollageCell({ layer, photo, x, y, w, h, nameH, k, width, rFrac = 0.18, overlayName = false }: {
+function CollageCell({ layer, photo, x, y, w, h, nameH, nameW, k, width, rFrac = 0.18, overlayName = false }: {
     layer: CollageLayer; photo: CollagePhoto | null; x: number; y: number; w: number; h: number;
     nameH: number; k: number; width: number;
+    /** Ancho disponible para el nombre bajo la foto (la columna completa, no solo la foto). */
+    nameW?: number;
     /** Redondeo de las esquinas (fracción del lado menor). */
     rFrac?: number;
     /** Nombre sobre la foto (diseños tipo Layout, sin espacio debajo). */
@@ -220,6 +237,10 @@ function CollageCell({ layer, photo, x, y, w, h, nameH, k, width, rFrac = 0.18, 
     const isCircle = layer.shape === 'circle';
     const radius = layer.shape === 'rounded' ? Math.min(w, h) * rFrac : 0;
     const fontSize = (layer.name_size / 100) * width;
+    const name = firstName(photo?.name);
+    const underW = Math.max(w, nameW ?? w);
+    const underSize = fitNameSize(name, layer.name_font, fontSize, underW - 4);
+    const overSize = fitNameSize(name, layer.name_font, fontSize, w - 8);
     return (
         <Group x={x} y={y}>
             {glow > 0 && (
@@ -249,7 +270,7 @@ function CollageCell({ layer, photo, x, y, w, h, nameH, k, width, rFrac = 0.18, 
                     <>
                         <Rect y={h - fontSize * 2} width={w} height={fontSize * 2} fill="#000000" opacity={0.35} listening={false} />
                         <Text y={h - fontSize * 2} width={w} height={fontSize * 2} align="center" verticalAlign="middle" padding={4}
-                            text={firstName(photo.name)} ellipsis wrap="none" fontFamily={layer.name_font} fontSize={fontSize}
+                            text={name} ellipsis wrap="none" fontFamily={layer.name_font} fontSize={overSize}
                             fontStyle="600" fill={layer.name_color} listening={false} />
                     </>
                 )}
@@ -263,8 +284,8 @@ function CollageCell({ layer, photo, x, y, w, h, nameH, k, width, rFrac = 0.18, 
                 )}
             </Group>
             {layer.show_names && photo?.name && nameH > 0 && (
-                <Text y={h + nameH * 0.12} width={w} height={nameH} align="center" verticalAlign="middle"
-                    text={firstName(photo.name)} ellipsis wrap="none" fontFamily={layer.name_font} fontSize={fontSize}
+                <Text x={(w - underW) / 2} y={h + nameH * 0.12} width={underW} height={nameH} align="center" verticalAlign="middle"
+                    text={name} ellipsis wrap="none" fontFamily={layer.name_font} fontSize={underSize}
                     fontStyle="600" fill={layer.name_color} listening={false} />
             )}
         </Group>
@@ -320,7 +341,7 @@ function CollageNode({ layer, photos, ...common }: NodeCommon & { layer: Collage
                 const r = Math.floor(i / cols);
                 const x = c * (cellW + gap) + (cellW - side) / 2;
                 const y = r * (cellH + nameH + gap) + (cellH - side) / 2;
-                return <CollageCell key={i} layer={layer} photo={p} x={x} y={y} w={side} h={side} nameH={nameH} k={k} width={width} />;
+                return <CollageCell key={i} layer={layer} photo={p} x={x} y={y} w={side} h={side} nameH={nameH} nameW={cellW + gap * 0.85} k={k} width={width} />;
             })}
         </LayerGroup>
     );
