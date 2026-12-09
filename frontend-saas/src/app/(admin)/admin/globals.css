@@ -53,3 +53,14 @@ body {
 .vz-scroll::-webkit-scrollbar-track { background: transparent; }
 .vz-scroll::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.12); border-radius: 9999px; }
 .vz-scroll:hover::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.28); }
+
+/* El panel admin es siempre oscuro (tema fijo): listas desplegables nativas oscuras y legibles
+   (antes el texto blanco de las opciones quedaba sobre el fondo blanco del navegador). */
+:root {
+  color-scheme: dark;
+}
+select option,
+select optgroup {
+  background-color: #0f172a;
+  color: #e2e8f0;
+}
