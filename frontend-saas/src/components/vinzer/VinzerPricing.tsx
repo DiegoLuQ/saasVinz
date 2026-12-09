@@ -42,7 +42,16 @@ const PLAN_COPY: Record<string, {
 };
 
 
-const formatCLP = (value: number) => new Intl.NumberFormat('es-CL').format(Math.round(value));
+// Columnas según cuántos planes pagados estén activos: con 3 las tarjetas
+// ocupan el ancho y quedan centradas (antes quedaba un hueco de 4.ª columna).
+const gridFor = (n: number) => {
+    if (n <= 1) return 'max-w-md';
+    if (n === 2) return 'sm:grid-cols-2 max-w-3xl';
+    if (n === 3) return 'lg:grid-cols-3 max-w-6xl';
+    return 'sm:grid-cols-2 xl:grid-cols-4';
+};
+
+const formatCLP =(value: number) => new Intl.NumberFormat('es-CL').format(Math.round(value));
 
 interface VinzerPricingProps {
     theme?: 'dark' | 'light';
@@ -202,7 +211,7 @@ export function VinzerPricing({ theme = 'dark', initialPlans = null, initialHigh
                 </div>
 
                 {paidPlans.length > 0 ? (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
+                    <div className={`grid grid-cols-1 gap-5 mx-auto ${gridFor(paidPlans.length)}`}>
                         {paidPlans.map((plan, i) => (
                             <PlanCard key={plan.name} plan={plan} prev={i === 0 ? freePlan : paidPlans[i - 1]}
                                 highlights={highlights.filter((h) => !commonKeys.has(h.key))}
