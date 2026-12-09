@@ -17,6 +17,20 @@ interface Payload {
 
 const empty = (n: number): CatalogBadge[] => Array.from({ length: n }, () => ({ icon: '', title: '', text: '' }));
 
+/** Lo guardado con lo vacío completado con el texto sugerido (misma regla que hero_of en el backend). */
+const withDefaults = (saved: CatalogHero, defaults: CatalogHero): CatalogHero => {
+    const badges = saved.badges.length ? saved.badges : empty(defaults.badges.length);
+    return {
+        title: saved.title || defaults.title,
+        subtitle: saved.subtitle || defaults.subtitle,
+        badges: defaults.badges.map((d, i) => {
+            const b = badges[i] || { icon: '', title: '', text: '' };
+            const own = b.title || b.text;
+            return { icon: b.icon || d.icon, title: own ? b.title : d.title, text: own ? b.text : d.text };
+        }),
+    };
+};
+
 /**
  * Configuración → Catálogo online (PRO / ULTRA): el crematorio elige el diseño de su catálogo de planes
  * (predeterminado o uno de los temas que crea Vinzer; se guarda al elegir) y edita los textos de la
@@ -32,9 +46,11 @@ export default function CatalogHeroCard() {
 
     useEffect(() => {
         apiRequest(BASE).then((d: Payload) => {
+            // Los campos vienen precargados con el texto sugerido; el crematorio solo cambia lo que quiera
+            const initial = withDefaults(d.saved, d.defaults);
             setData(d);
-            setForm(d.saved);
-            setSaved(JSON.stringify(d.saved));
+            setForm(initial);
+            setSaved(JSON.stringify(initial));
         }).catch(() => setData(null));
     }, []);
 
@@ -66,8 +82,9 @@ export default function CatalogHeroCard() {
         setMessage(null);
         try {
             const r = await apiRequest(BASE, { method: 'PUT', body: form });
-            setForm(r.saved);
-            setSaved(JSON.stringify(r.saved));
+            const next = withDefaults(r.saved, defaults);
+            setForm(next);
+            setSaved(JSON.stringify(next));
             setMessage({ type: 'success', text: 'Textos de la portada guardados' });
         } catch (e) {
             setMessage({ type: 'error', text: (e as Error).message || 'No se pudo guardar' });
@@ -77,15 +94,7 @@ export default function CatalogHeroCard() {
     };
 
     // Lo que verá la familia: lo escrito o, si está vacío, el texto por defecto
-    const shown: CatalogHero = {
-        title: form.title || defaults.title,
-        subtitle: form.subtitle || defaults.subtitle,
-        badges: form.badges.map((b, i) => {
-            const d = defaults.badges[i];
-            const own = b.title || b.text;
-            return { icon: b.icon || d.icon, title: own ? b.title : d.title, text: own ? b.text : d.text };
-        }),
-    };
+    const shown: CatalogHero = withDefaults(form, defaults);
 
     const counter = (v: string, max: number) => (
         <span className={`text-[11px] tabular-nums ${v.length >= max ? 'text-amber-600' : 'text-slate-400'}`}>{v.length}/{max}</span>
@@ -100,7 +109,7 @@ export default function CatalogHeroCard() {
                     </h3>
                     <p className="mt-1 text-sm text-slate-500 dark:text-slate-400 max-w-2xl">
                         Elige cómo se ve tu catálogo de planes y escribe el título, la frase y los sellos de la portada.
-                        Lo que dejes vacío usa el texto sugerido.
+                        Vienen con un texto sugerido: cámbialo si quieres (lo que dejes vacío usa el sugerido).
                     </p>
                 </div>
                 {data.allowed && (
@@ -205,7 +214,7 @@ export default function CatalogHeroCard() {
                                 );
                             })}
                         </div>
-                        <button type="button" onClick={() => setForm({ title: '', subtitle: '', badges: empty(limits.badges) })}
+                        <button type="button" onClick={() => setForm(withDefaults({ title: '', subtitle: '', badges: [] }, defaults))}
                             className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-slate-700 dark:hover:text-white">
                             <RotateCcw size={13} /> Usar los textos sugeridos
                         </button>
