@@ -47,7 +47,8 @@ def obtener_cremaciones(
     if ids:
         C = op_models.Certificate
         for cid, cert_id, number in (service.db.query(C.cremation_id, C.id, C.number)
-                                     .filter(C.tenant_id == tenant_id, C.cremation_id.in_(ids))
+                                     .filter(C.tenant_id == tenant_id, C.cremation_id.in_(ids),
+                                             C.type.is_distinct_from("Recibo"))  # los recibos van en la misma tabla
                                      .order_by(C.created_at.asc(), C.id.asc()).all()):
             certs[cid] = {"id": cert_id, "number": number}
     for oc in rows:
@@ -286,7 +287,7 @@ def obtener_expediente(
     plan = getattr(tenant, "effective_plan", None) or getattr(tenant, "subscription_plan", None)
     features = getattr(plan, "features", None) or {}
     cert_enabled = bool(features.get("certificados:generar_pdf", False)) if isinstance(features, dict) else False
-    certs = sorted(oc.certificates or [], key=lambda c: c.created_at or c.issue_date, reverse=True)
+    certs = sorted((c for c in oc.certificates or [] if c.type != "Recibo"), key=lambda c: c.created_at or c.issue_date, reverse=True)
 
     memorial = db.query(Memorial).filter(Memorial.id_mascota == oc.pet_id, Memorial.id_tenant == tenant_id).first() if oc.pet_id else None
     farewell = resolve_farewell_template(db, tenant_id)

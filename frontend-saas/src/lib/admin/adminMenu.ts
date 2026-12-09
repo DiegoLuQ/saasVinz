@@ -23,6 +23,7 @@ import {
     Globe,
     Sparkles,
     Telescope,
+    WalletCards,
 } from 'lucide-react';
 import { configSection } from '@/lib/admin/configSections';
 
@@ -61,6 +62,7 @@ export const ADMIN_MENU: AdminMenuSection[] = [
             },
             { href: '/dashboard/planes', icon: Layers, label: 'Planes' },
             { href: '/dashboard/creditos-ia', icon: Coins, label: 'Créditos IA' },
+            { href: '/dashboard/centro-costos', icon: WalletCards, label: 'Centro de costos' },
         ]
     },
     {

@@ -9,6 +9,7 @@ export interface AdminMenuBadges {
     diagnostic_leads: number;
     unread_notifications: number;
     whatsapp_down: boolean;
+    expenses_due: number;
 }
 
 export const MENU_BADGES_KEY = ['admin-menu-badges'] as const;

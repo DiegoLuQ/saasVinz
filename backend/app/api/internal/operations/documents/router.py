@@ -207,6 +207,7 @@ def obtener_todos_los_documentos(
             models.Certificate.id,
             models.Certificate.cremation_id,
             models.Certificate.number,
+            models.Certificate.type,
             models.Certificate.issue_date,
             models.Certificate.created_at,
             models.Pet.name.label("pet_name"),
@@ -223,12 +224,12 @@ def obtener_todos_los_documentos(
         docs_query = db.query(models.Document).filter(models.Document.tenant_id == tenant_id).all()
 
         documents_list = []
-        for cert_id, crem_id, num, issue_d, created_at, pet_name, service_type in certs_query:
+        for cert_id, crem_id, num, cert_type, issue_d, created_at, pet_name, service_type in certs_query:
             documents_list.append({
                 "id": cert_id,
                 "cremation_id": crem_id,
                 "number": num,
-                "type": "Certificado",
+                "type": "Recibo" if cert_type == "Recibo" else "Certificado",
                 "pet_name": pet_name,
                 "service_type": service_type,
                 "issue_date": issue_d,
@@ -253,7 +254,7 @@ def obtener_todos_los_documentos(
         # 3. Calcular Estadísticas
         stats = {
             "certificados": len([d for d in documents_list if d.get("type", "").lower() == "certificado"]),
-            "recibos": len([d for d in docs_query if (d.type or "").lower() == "recibo"]),
+            "recibos": len([d for d in documents_list if d.get("type", "").lower() == "recibo"]),
             "autorizaciones": len([d for d in docs_query if (d.type or "").lower() in ["autorización", "autorizacion"]]),
             "otros": len([d for d in docs_query if (d.type or "").lower() not in ["recibo", "autorización", "autorizacion", "certificado"]])
         }
@@ -769,7 +770,8 @@ def generar_recibo(
         base_url = str(request.base_url).rstrip('/')
         from app.utils.certificates import generate_receipt_html
         
-        receipt_number = f"REC-{cremation.id:04d}"
+        # El mismo número que se imprime y que muestra la vista previa (número de OC)
+        receipt_number = f"REC-{(cremation.oc_number or cremation.id):04d}"
         now = datetime.now()
 
         html_content = generate_receipt_html(
@@ -798,14 +800,15 @@ def generar_recibo(
             agreement_discount=(cremation.financial.agreement_discount or 0.0) if cremation.financial else 0.0,
             scheduled_at=cremation.scheduling.scheduled_at if cremation.scheduling else None,
             issue_date=now,
-            receipt_number=f"REC-{(cremation.oc_number or cremation.id):04d}",
+            receipt_number=receipt_number,
             base_url=base_url
         )
         
         # 8. Persistencia opcional
         if req.persist:
             existing_cert = db.query(models.Certificate).filter(
-                models.Certificate.number == receipt_number,
+                models.Certificate.cremation_id == cremation.id,
+                models.Certificate.type == "Recibo",
                 models.Certificate.tenant_id == tenant_id
             ).first()
             

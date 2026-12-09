@@ -21,6 +21,7 @@ import { useAdminMenuBadges, type AdminMenuBadges } from '@/hooks/useAdminMenuBa
 const BADGES: Record<string, { key: keyof AdminMenuBadges; tone: string; title: string }> = {
     '/dashboard/transacciones': { key: 'billing_pending', tone: 'bg-amber-500 text-black', title: 'Pagos por confirmar' },
     '/dashboard/creditos-ia': { key: 'ai_credit_requests', tone: 'bg-sky-500 text-white', title: 'Compras de créditos por aprobar' },
+    '/dashboard/centro-costos': { key: 'expenses_due', tone: 'bg-amber-500 text-black', title: 'Gastos vencidos o por vencer' },
     '/dashboard/memorials': { key: 'memorial_leads', tone: 'bg-violet-500 text-white', title: 'Memoriales esperando el pago' },
     '/dashboard/diagnosticos': { key: 'diagnostic_leads', tone: 'bg-emerald-500 text-black', title: 'Diagnósticos sin contactar' },
     '/dashboard/notificaciones': { key: 'unread_notifications', tone: 'bg-red-500 text-white', title: 'Notificaciones sin leer' },

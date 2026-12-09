@@ -31,3 +31,6 @@ temp_uploads/*
 
 # Respaldos de la base: nunca en el código ni en la imagen
 *.dump
+
+# Boletas del Centro de costos guardadas sin R2 (desarrollo)
+private_storage/

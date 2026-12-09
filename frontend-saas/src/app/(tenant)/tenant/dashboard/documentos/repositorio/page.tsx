@@ -114,10 +114,10 @@ export default function DocumentsPage() {
         if (activeFilter) {
             filtered = filtered.filter(doc => {
                 const t = doc.type.toLowerCase();
-                if (activeFilter === 'certificados') return t.includes('certificad') || doc.is_generated;
+                if (activeFilter === 'certificados') return t.includes('certificad');
                 if (activeFilter === 'recibos') return t.includes('recibo');
                 if (activeFilter === 'autorizaciones') return t.includes('autoriza');
-                if (activeFilter === 'otros') return !t.includes('certificad') && !doc.is_generated && !t.includes('recibo') && !t.includes('autoriza');
+                if (activeFilter === 'otros') return !t.includes('certificad') && !t.includes('recibo') && !t.includes('autoriza');
                 return true;
             });
         }
@@ -207,9 +207,9 @@ export default function DocumentsPage() {
     };
 
     // UI Helpers: clases completas (no armadas con `${color}`) para que Tailwind las genere.
-    const getBadgeStyle = (type: string, isGenerated: boolean) => {
+    const getBadgeStyle = (type: string) => {
         const t = type.toLowerCase();
-        if (t.includes('certificad') || isGenerated) return TONES.blue.badge;
+        if (t.includes('certificad')) return TONES.blue.badge;
         if (t.includes('recibo')) return TONES.emerald.badge;
         if (t.includes('autoriza')) return TONES.purple.badge;
         return TONES.orange.badge;
@@ -295,7 +295,7 @@ export default function DocumentsPage() {
                             <>
                                 <motion.div layout className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
                                     {paginatedDocuments.map((doc) => {
-                                        const badge = getBadgeStyle(doc.type, doc.is_generated);
+                                        const badge = getBadgeStyle(doc.type);
                                         return (
                                             <motion.div
                                                 layout
@@ -311,7 +311,7 @@ export default function DocumentsPage() {
                                                             {doc.type}
                                                         </span>
                                                         <div className="flex gap-1.5 md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100 transition-opacity">
-                                                            {doc.is_generated && (
+                                                            {doc.is_generated && doc.type !== 'Recibo' && (
                                                                 <button
                                                                     onClick={() => setDataCertId(doc.id)}
                                                                     className="p-2 rounded-xl bg-slate-100 text-slate-600 hover:bg-primary/10 hover:text-primary transition-colors dark:bg-white/5 dark:text-slate-300"

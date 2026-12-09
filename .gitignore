@@ -40,6 +40,7 @@ backend/static/storage/
 backend/app/static/storage/
 backend/temp_uploads/
 backend/scratch/
+backend/private_storage/
 mercadoPago/
 coverage/
 htmlcov/

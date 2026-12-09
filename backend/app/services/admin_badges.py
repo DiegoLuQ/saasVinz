@@ -18,6 +18,7 @@ from app.api.internal.creator.diagnostics.models import Diagnostic
 from app.api.internal.creator.subscriptions.models import BillingTransaction
 from app.api.internal.memorials import models as mem_models
 from app.core.tenant_context import apply_bypass_rls
+from app.services import expenses
 from app.services.memorial_signup import memorial_tenant_id
 
 
@@ -38,7 +39,8 @@ def _gateway_down(db: Session) -> bool:
 
 
 def counts(db: Session) -> dict:
-    """{billing_pending, ai_credit_requests, memorial_leads, diagnostic_leads, unread_notifications, whatsapp_down}."""
+    """{billing_pending, ai_credit_requests, memorial_leads, diagnostic_leads, unread_notifications, whatsapp_down,
+    expenses_due}."""
     apply_bypass_rls(db)  # compras de créditos tienen RLS: el SuperAdmin cuenta las de todos
     return {
         # Pagos registrados por confirmar (Cobros → Transacciones)
@@ -58,4 +60,6 @@ def counts(db: Session) -> dict:
             models.Notification.recipient_type == models.RecipientType.admin,
             models.Notification.is_read.is_(False))),
         "whatsapp_down": _gateway_down(db),
+        # Gastos de Vinzer vencidos o por vencer (Centro de costos)
+        "expenses_due": expenses.due_count(db),
     }
