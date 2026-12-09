@@ -131,6 +131,12 @@ export interface CollageLayer {
     name_font: FontFamily;
     /** Tamaño del nombre (% del ancho del lienzo). */
     name_size: number;
+    /**
+     * Fondo del nombre cuando va sobre la foto (collage tipo «Diseño»): franja oscura
+     * (ausente = la de siempre), degradado suave de transparente a oscuro, o sin fondo.
+     * Con degradado y sin fondo el texto lleva sombra para leerse sobre cualquier foto.
+     */
+    name_bg?: 'band' | 'gradient' | 'none';
     /** Si hay menos fotos que casillas: repetirlas o dejar casillas decorativas vacías. */
     fill: 'repeat' | 'empty';
     /**

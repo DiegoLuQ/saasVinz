@@ -241,6 +241,7 @@ function CollageCell({ layer, photo, x, y, w, h, nameH, nameW, k, width, rFrac =
     const underW = Math.max(w, nameW ?? w);
     const underSize = fitNameSize(name, layer.name_font, fontSize, underW - 4);
     const overSize = fitNameSize(name, layer.name_font, fontSize, w - 8);
+    const bg = layer.name_bg ?? 'band';
     return (
         <Group x={x} y={y}>
             {glow > 0 && (
@@ -268,10 +269,22 @@ function CollageCell({ layer, photo, x, y, w, h, nameH, nameW, k, width, rFrac =
                 )}
                 {overlayName && layer.show_names && photo?.name && (
                     <>
-                        <Rect y={h - fontSize * 2} width={w} height={fontSize * 2} fill="#000000" opacity={0.35} listening={false} />
+                        {bg === 'band' && (
+                            <Rect y={h - fontSize * 2} width={w} height={fontSize * 2} fill="#000000" opacity={0.35} listening={false} />
+                        )}
+                        {bg === 'gradient' && (
+                            <Rect y={Math.max(0, h - fontSize * 4.5)} width={w} height={Math.min(h, fontSize * 4.5)} listening={false}
+                                fillLinearGradientStartPoint={{ x: 0, y: 0 }}
+                                fillLinearGradientEndPoint={{ x: 0, y: Math.min(h, fontSize * 4.5) }}
+                                fillLinearGradientColorStops={[0, 'rgba(0,0,0,0)', 0.55, 'rgba(0,0,0,0.28)', 1, 'rgba(0,0,0,0.62)']} />
+                        )}
                         <Text y={h - fontSize * 2} width={w} height={fontSize * 2} align="center" verticalAlign="middle" padding={4}
                             text={name} ellipsis wrap="none" fontFamily={layer.name_font} fontSize={overSize}
-                            fontStyle="600" fill={layer.name_color} listening={false} />
+                            fontStyle="600" fill={layer.name_color} listening={false}
+                            {...(bg === 'band' ? {} : {
+                                shadowColor: '#000000', shadowBlur: overSize * 0.45, shadowOpacity: bg === 'none' ? 0.9 : 0.7,
+                                shadowOffset: { x: 0, y: overSize * 0.05 },
+                            })} />
                     </>
                 )}
                 {border > 0 && (
