@@ -273,3 +273,8 @@ export function newCollageLayer(): CollageLayer {
 export function newStickerLayer(url: string): StickerLayer {
     return { type: 'sticker', id: newId(), url, x: 50, y: 50, width: 25, rotation: 0, opacity: 1 };
 }
+
+/** En el collage se muestra solo el primer nombre de cada mascota («Luna María» → «Luna»). */
+export function firstName(name: string | null | undefined): string {
+    return (name || '').trim().split(/\s+/)[0] || '';
+}

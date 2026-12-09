@@ -9,7 +9,7 @@ import {
 
 import TemplateCanvas, { type Bindings } from '@/components/admin/imageTemplates/TemplateCanvas';
 import TemplatePreviewThumb from '@/components/admin/imageTemplates/TemplatePreviewThumb';
-import { ASPECT_RATIOS, EXPORT_WIDTH, collageCapacity } from '@/lib/admin/imageTemplates/constants';
+import { ASPECT_RATIOS, EXPORT_WIDTH, collageCapacity, firstName } from '@/lib/admin/imageTemplates/constants';
 import type { AspectRatio, CollageLayer, CollagePhoto, ImageTemplate } from '@/lib/admin/imageTemplates/types';
 import { apiRequest, getImageUrl } from '@/lib/tenant/api';
 import {
@@ -124,7 +124,7 @@ export default function CollageStudio() {
         ...(tenantData || {}),
         period_label: label,
         period_count: String(used.length),
-        pet_names: joinNames(used.map(p => p.pet_name)),
+        pet_names: joinNames(used.map(p => firstName(p.pet_name))),
         phrase: phrase || template?.default_phrase || '',
         date: new Date().toLocaleDateString('es-CL', { day: 'numeric', month: 'long', year: 'numeric' }),
     }), [tenantData, label, used, phrase, template]);

@@ -8,7 +8,7 @@ import type {
     CollageLayer, CollagePhoto,
 } from '@/lib/admin/imageTemplates/types';
 import { TEXT_BG_DEFAULTS } from '@/lib/admin/imageTemplates/types';
-import { collageLayoutOf, sampleCollagePhotos } from '@/lib/admin/imageTemplates/constants';
+import { collageLayoutOf, firstName, sampleCollagePhotos } from '@/lib/admin/imageTemplates/constants';
 
 /** Valores de los datos: textos por TextBinding y URLs de imagen por ImageBinding. */
 export type Bindings = Partial<Record<TextBinding | ImageBinding, string>>;
@@ -249,7 +249,7 @@ function CollageCell({ layer, photo, x, y, w, h, nameH, k, width, rFrac = 0.18, 
                     <>
                         <Rect y={h - fontSize * 2} width={w} height={fontSize * 2} fill="#000000" opacity={0.35} listening={false} />
                         <Text y={h - fontSize * 2} width={w} height={fontSize * 2} align="center" verticalAlign="middle" padding={4}
-                            text={photo.name} ellipsis wrap="none" fontFamily={layer.name_font} fontSize={fontSize}
+                            text={firstName(photo.name)} ellipsis wrap="none" fontFamily={layer.name_font} fontSize={fontSize}
                             fontStyle="600" fill={layer.name_color} listening={false} />
                     </>
                 )}
@@ -264,7 +264,7 @@ function CollageCell({ layer, photo, x, y, w, h, nameH, k, width, rFrac = 0.18, 
             </Group>
             {layer.show_names && photo?.name && nameH > 0 && (
                 <Text y={h + nameH * 0.12} width={w} height={nameH} align="center" verticalAlign="middle"
-                    text={photo.name} ellipsis wrap="none" fontFamily={layer.name_font} fontSize={fontSize}
+                    text={firstName(photo.name)} ellipsis wrap="none" fontFamily={layer.name_font} fontSize={fontSize}
                     fontStyle="600" fill={layer.name_color} listening={false} />
             )}
         </Group>
