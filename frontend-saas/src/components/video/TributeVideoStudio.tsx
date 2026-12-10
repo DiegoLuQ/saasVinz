@@ -143,8 +143,8 @@ export default function TributeVideoStudio({ api, scope, costs, credits, tenant,
     const [secs, setSecs] = useState<Record<VideoKind, number>>({ photos: 2, layouts: 4 });
     const [showNames, setShowNames] = useState(true);
     const [showLogo, setShowLogo] = useState(true);
-    const [corner, setCorner] = useState<LogoCorner>('br');
-    const [logoPlain, setLogoPlain] = useState(false);
+    const [corner, setCorner] = useState<LogoCorner>('tr');
+    const [logoPlain, setLogoPlain] = useState(true);
     const [nameFontV, setNameFont] = useState('Georgia');
     const [nameSize, setNameSize] = useState<NameSize>('m');
     const [phrase, setPhrase] = useState('');
