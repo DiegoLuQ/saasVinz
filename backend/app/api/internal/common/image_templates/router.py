@@ -122,12 +122,12 @@ def list_active_image_templates(
     tenant_id: int = Depends(get_tenant_id),
 ):
     """Plantillas visibles para el crematorio, paginadas (las más recientes primero).
-    `kind`: social (diseño por mascota, por defecto) o collage."""
+    `kind`: social (diseño por mascota, por defecto), collage o video (video de homenaje de fotos)."""
     page = max(1, page)
     page_size = min(max(1, page_size), 60)
     query = db.query(models.ImageTemplate).filter(
         models.ImageTemplate.is_active.is_(True), _visible(tenant_id),
-        models.ImageTemplate.kind == ("collage" if kind == "collage" else "social"),
+        models.ImageTemplate.kind == (kind if kind in ("collage", "video") else "social"),
     )
     total = query.count()
     rows = (query.order_by(models.ImageTemplate.created_at.desc(), models.ImageTemplate.id.desc())

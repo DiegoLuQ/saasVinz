@@ -11,7 +11,7 @@ const HIDDEN: React.CSSProperties = { position: 'fixed', left: -10000, top: 0, p
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 
 /** Espera a que el lienzo tenga dibujada cada foto del grupo (se comparan las URL). */
-async function waitStage(stage: Konva.Stage, urls: string[], timeoutMs = 15000) {
+export async function waitStage(stage: Konva.Stage, urls: string[], timeoutMs = 15000) {
     const start = Date.now();
     const wanted = urls.map(u => toLocalProxy(u));
     while (Date.now() - start < timeoutMs) {

@@ -77,8 +77,21 @@ export const COLLAGE_FIELD_GROUP: DataFieldGroup = {
     ],
 };
 
+/** Datos de las plantillas de video: el nombre cambia con cada foto del video. */
+export const VIDEO_FIELD_GROUP: DataFieldGroup = {
+    key: 'video', label: 'Video', fields: [
+        { value: 'pet_name', label: 'Nombre de la mascota (cambia en cada foto)', sample: 'Luna' },
+        { value: 'period_label', label: 'Periodo (mes y año)', sample: 'Octubre 2026' },
+        { value: 'period_count', label: 'Cantidad de mascotas', sample: '12' },
+    ],
+};
+
 /** Grupos de datos según el tipo de plantilla. */
-export function dataGroupsFor(kind: 'social' | 'collage' | undefined): DataFieldGroup[] {
+export function dataGroupsFor(kind: 'social' | 'collage' | 'video' | undefined): DataFieldGroup[] {
+    if (kind === 'video') {
+        return [VIDEO_FIELD_GROUP, ...DATA_FIELD_GROUPS.filter(g => g.key === 'tenant' || g.key === 'social'),
+            { key: 'content', label: 'Contenido', fields: DATA_FIELD_GROUPS.find(g => g.key === 'content')!.fields.filter(f => f.value !== 'ai_text') }];
+    }
     if (kind !== 'collage') return DATA_FIELD_GROUPS;
     return [COLLAGE_FIELD_GROUP, ...DATA_FIELD_GROUPS.filter(g => g.key !== 'pet' && g.key !== 'owner' && g.key !== 'content'),
         { key: 'content', label: 'Contenido', fields: DATA_FIELD_GROUPS.find(g => g.key === 'content')!.fields.filter(f => f.value !== 'ai_text') }];

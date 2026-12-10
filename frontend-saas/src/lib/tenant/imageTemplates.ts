@@ -57,7 +57,7 @@ export interface ResolvedPrompts {
     max_chars: number;
 }
 
-export function listTenantImageTemplates(page = 1, page_size = 8, kind: 'social' | 'collage' = 'social'): Promise<{
+export function listTenantImageTemplates(page = 1, page_size = 8, kind: 'social' | 'collage' | 'video' = 'social'): Promise<{
     total: number; page: number; page_size: number; items: ImageTemplate[];
 }> {
     return apiRequest(`${BASE}?page=${page}&page_size=${page_size}&kind=${kind}`);
