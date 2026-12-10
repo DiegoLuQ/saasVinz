@@ -178,8 +178,8 @@ export default function DeleteOrderModal({ isOpen, orderId, onClose, onDeleted, 
                             <p className="text-[10px] font-black uppercase tracking-wider text-slate-500 dark:text-muted-foreground mb-1">No se elimina</p>
                             <p className="text-xs text-slate-600 dark:text-muted-foreground">
                                 {scope === 'order' ? 'La mascota (con sus fotos), el cliente, el registro web, su memorial y sus diseños siguen guardados.'
-                                    : scope === 'pet' ? 'El cliente sigue en el CRM. El consumo de créditos IA queda en el historial.'
-                                        : 'El consumo de créditos IA queda en el historial (sin imágenes).'}
+                                    : scope === 'pet' ? 'El cliente sigue en el CRM. El consumo de créditos queda en el historial.'
+                                        : 'El consumo de créditos queda en el historial (sin imágenes).'}
                             </p>
                         </div>
 

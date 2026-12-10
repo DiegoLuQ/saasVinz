@@ -5,7 +5,7 @@ import type { PlanData } from './PlanCard';
 
 /**
  * PDF «Planes y características» (Admin → Planes → Descargar PDF). Tabla comparativa
- * de los planes en el orden de «Orden»: precios, límites, créditos IA, módulos y cada
+ * de los planes en el orden de «Orden»: precios, límites, créditos, módulos y cada
  * característica del registro (misma regla que «Configurar Características»: módulo
  * apagado = no incluida; sin valor guardado = valor por defecto del plan).
  * Helvetica de react-pdf: solo caracteres WinAnsi (nada de ✓ ni ≤).
@@ -135,7 +135,7 @@ export function PlansPDF({ plans, logo, annualPct, generatedAt }: Props) {
                 <Row cellW={cellW} label="Planes del crematorio" cells={plans.map(p => val(limit(p.max_plans)))} />
                 <Row cellW={cellW} label="Productos" cells={plans.map(p => val(limit(p.max_products)))} />
                 <Row cellW={cellW} label="Partners (veterinarias)" cells={plans.map(p => val(limit(p.max_partners)))} />
-                <Row cellW={cellW} label="Créditos IA" sub="por mes" cells={plans.map(p => val(String(p.ai_monthly_credits ?? 0)))} />
+                <Row cellW={cellW} label="Créditos" sub="por mes" cells={plans.map(p => val(String(p.ai_monthly_credits ?? 0)))} />
                 <Row cellW={cellW} label="Exportar datos" cells={plans.map(p => yesNo(!!p.can_export))} />
                 <Row cellW={cellW} label="Eliminar registros" cells={plans.map(p => yesNo(!!p.can_delete))} />
 

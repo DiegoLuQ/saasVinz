@@ -299,7 +299,7 @@ function PlanCard({ plan, prev, highlights, isAnnual, isLight, pct, compareLabel
     const features: string[] = [
         `${plan.max_orders} órdenes al mes`,
         `${plan.max_users} ${plan.max_users === 1 ? 'usuario' : 'usuarios'} de acceso`,
-        ...(plan.ai_monthly_credits ? [`${plan.ai_monthly_credits} créditos de homenaje IA al mes`] : []),
+        ...(plan.ai_monthly_credits ? [`${plan.ai_monthly_credits} créditos al mes`] : []),
         ...highlights
             .filter((h) => plan.offers?.includes(h.key) && !(prev && prev.offers?.includes(h.key)))
             .map((h) => h.label),

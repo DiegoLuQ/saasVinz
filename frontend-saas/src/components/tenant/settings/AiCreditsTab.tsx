@@ -145,7 +145,7 @@ export function AiCreditsTab() {
     return (
         <div className="space-y-8 animate-fade-in">
             <div className="border-b border-white/5 pb-6">
-                <h3 className="text-xl font-bold flex items-center gap-2"><Coins size={20} className="text-primary" /> Compra de créditos IA</h3>
+                <h3 className="text-xl font-bold flex items-center gap-2"><Coins size={20} className="text-primary" /> Compra de créditos</h3>
                 <p className="text-sm text-muted-foreground mt-1">
                     1 crédito = 1 diseño para redes con IA ({credits.attempts_per_credit} intentos). Los créditos comprados no vencen.
                 </p>

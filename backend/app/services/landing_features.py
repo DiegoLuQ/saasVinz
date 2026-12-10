@@ -40,6 +40,8 @@ DEFAULT_FEATURES: list[dict[str, str]] = [
     {"key": "certificados:diseno", "label": "Tarjetas de homenaje", "group": "Documentos"},
     {"key": "certificados:redes", "label": "Imágenes con IA para redes sociales", "group": "Documentos"},
     {"key": "certificados:generar_todo", "label": "«Generar todo»: documentos automáticos", "group": "Documentos"},
+    {"key": "certificados:video_homenaje", "label": "Videos de homenaje para redes", "group": "Documentos",
+     "description": "Video con la foto de cada mascota o tus collages, transiciones suaves y tu logo (se paga con créditos)."},
     {"key": "mascotas:memorial", "label": "Memoriales digitales", "group": "Familias"},
     {"key": "mod:configuracion", "label": "Configuración propia: formulario y flujo", "group": "Administración"},
     {"key": "configuracion:roles", "label": "Roles y permisos por usuario", "group": "Administración"},
@@ -104,5 +106,8 @@ def plan_offers(plan, key: str) -> bool:
         return key[4:] in modules
     if key.startswith("integraciones:"):
         return plan_has(plan, key)
+    if key == "certificados:video_homenaje":
+        # Sin valor guardado manda la regla por plan (PRO y ULTRA), no «incluida».
+        return "certificados" in modules and plan_has(plan, key)
     features = plan.features if isinstance(plan.features, dict) else {}
     return key.split(":", 1)[0] in modules and features.get(key) is not False

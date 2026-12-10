@@ -258,8 +258,8 @@ export const FAQS: Faq[] = [
     // --- IA y créditos ---
     {
         category: 'IA y créditos',
-        q: '¿Qué es un crédito de IA?',
-        a: '1 crédito = 1 diseño para redes (una plantilla para una mascota) con 3 intentos de generación, vigente 7 días. Generar texto e ilustración juntos cuenta como 1 intento. Si la IA falla, el intento se devuelve.',
+        q: '¿Qué es un crédito?',
+        a: 'Los créditos sirven para los diseños para redes con IA (1 crédito = 1 diseño: una plantilla para una mascota con 3 intentos de generación, vigente 7 días; generar texto e ilustración juntos cuenta como 1 intento y, si la IA falla, el intento se devuelve) y para los videos de homenaje en los planes que los incluyen.',
         href: '/dashboard/documentos/redes', linkText: 'Diseños para Redes',
     },
     {
@@ -279,6 +279,19 @@ export const FAQS: Faq[] = [
         q: '¿Puedo mover, achicar u ocultar elementos de una plantilla?',
         a: 'Sí, solo para tu diseño: activa «Ajustar elementos» bajo la imagen, toca un elemento para moverlo o cambiar su tamaño, u ocúltalo con el ojo. La plantilla original no cambia y el diseño guardado conserva tus ajustes.',
         href: '/dashboard/documentos/redes', linkText: 'Diseños para Redes',
+    },
+
+    {
+        category: 'IA y créditos',
+        q: '¿Cómo hago un collage de una mascota para la familia?',
+        a: 'En la orden, pestaña de recuerdos → «Imágenes generadas»: el collage de la mascota aparece ya armado con hasta 3 fotos (las que subió la familia) y su nombre; descárgalo directo o pulsa «Editar» para cambiar la plantilla, el orden de las fotos, el formato o la frase, y con «Ajustar elementos» mover, agrandar u ocultar partes del diseño. Se descarga como imagen PNG para enviársela a la familia y no se guarda en Vinzer. No usa créditos.',
+        href: '/dashboard/recepcion-pedidos', linkText: 'Recepción y Pedidos', feature: 'certificados:collage_mascota',
+    },
+    {
+        category: 'IA y créditos',
+        q: '¿Cómo creo un video de homenaje?',
+        a: 'En Diseños para Redes → «Video de homenaje» elige «Fotos» (una foto por cada mascota entregada, con su nombre) o «Collages» (las fotos juntas con una plantilla), el periodo, el formato (Reels, publicación o cuadrado) y los segundos por foto. Cada cambio tiene un fundido suave, tu logo va en una esquina y puedes agregar música (las mismas melodías de los memoriales). Solo se usan fotos que la familia autorizó. El video se crea en tu equipo y se descarga como MP4 (no se guarda en la nube); se paga con créditos (un precio base hasta cierta cantidad de fotos o collages y unos créditos más por cada bloque extra; antes de crearlo ves el desglose) y, si se corta, lo puedes volver a crear sin costo durante 24 horas. Usa un navegador actualizado, de preferencia Google Chrome, desde un computador: es más rápido y permite incluir la música.',
+        href: '/dashboard/documentos/redes', linkText: 'Diseños para Redes', feature: 'certificados:video_homenaje',
     },
 
     // --- Memoriales ---

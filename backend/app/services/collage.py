@@ -19,6 +19,8 @@ from app import models
 FINAL_STATUSES = ("entregado", "delivered", "completado", "completed")
 MAX_MONTH = 60
 MAX_LAST = 40
+# Video de homenaje (services/tribute_videos.py): hasta 90 fotos (90 × 2 s = 3 min, tope de Reels).
+MAX_VIDEO = 90
 MAX_PENDING = 30
 
 MONTHS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
@@ -54,10 +56,10 @@ def main_photo(pet) -> Optional[str]:
 
 
 def delivered_photos(db: Session, tenant, *, month: Optional[str] = None, last: Optional[int] = None,
-                     offset: int = 0) -> dict:
+                     offset: int = 0, cap: Optional[int] = None) -> dict:
     """{label, mode, photos: [{pet_id, pet_name, url, delivered_at}], pending: [...], declined,
     total, offset}. `total` = fotos autorizadas del periodo (en «últimas»: todas las entregadas),
-    para que el crematorio elija el bloque (1 a 25, 26 a 50…)."""
+    para que el crematorio elija el bloque (1 a 25, 26 a 50…). `cap` sube el tope (videos: MAX_VIDEO)."""
     C, S, P = models.Cremation, models.CremationScheduling, models.Pet
     closed = func.coalesce(S.completed_at, C.created_at)
     q = (db.query(C.id, closed.label("closed"), P)
@@ -71,10 +73,10 @@ def delivered_photos(db: Session, tenant, *, month: Optional[str] = None, last: 
         start = datetime(y, m, 1, tzinfo=tz)
         end = datetime(y + (m == 12), m % 12 + 1, 1, tzinfo=tz)
         q = q.filter(closed >= start, closed < end)
-        label, mode, limit = month_label(y, m), "month", MAX_MONTH
+        label, mode, limit = month_label(y, m), "month", cap or MAX_MONTH
         offset = 0
     else:
-        limit = max(1, min(int(last or 12), MAX_LAST))
+        limit = max(1, min(int(last or 12), cap or MAX_LAST))
         offset = max(0, int(offset or 0))
         mode = "last"
 

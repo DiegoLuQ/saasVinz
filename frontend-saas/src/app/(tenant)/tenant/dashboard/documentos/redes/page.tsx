@@ -23,6 +23,7 @@ import { useSessionBootstrap } from '@/hooks/useSessionBootstrap';
 import { useCanOpen } from '@/hooks/useCanOpen';
 import MyDesigns from '@/components/tenant/redes/MyDesigns';
 import CollageStudio from '@/components/tenant/redes/CollageStudio';
+import TributeVideoTab from '@/components/tenant/redes/TributeVideoTab';
 import { useFeatures } from '@/hooks/useFeatures';
 import LayerAdjustPanel from '@/components/tenant/redes/LayerAdjustPanel';
 import { applyOverrides, geometryPatch, type LayerOverrides } from '@/lib/admin/imageTemplates/overrides';
@@ -90,9 +91,11 @@ export default function RedesDesignsPage() {
     const { data: bootstrap } = useSessionBootstrap();
     const userRole = bootstrap?.user?.role;
     // Galería: plantillas disponibles o diseños ya generados por el crematorio.
-    const [galleryTab, setGalleryTab] = useState<'plantillas' | 'disenos' | 'collage'>('plantillas');
+    const [galleryTab, setGalleryTab] = useState<'plantillas' | 'disenos' | 'collage' | 'video'>('plantillas');
     const { hasFeature } = useFeatures();
     const collageOn = hasFeature('certificados:collage', true);
+    // Videos de homenaje: solo planes que los incluyen (PRO y ULTRA por defecto); los demás ven la pestaña bloqueada.
+    const videoOn = hasFeature('certificados:video_homenaje', false);
     // Se cargan de a TEMPLATES_PAGE_SIZE (las más recientes primero), no todas de una vez.
     const [templatesPage, setTemplatesPage] = useState(1);
     const { data: templatesData, isLoading } = useQuery({
@@ -590,8 +593,8 @@ export default function RedesDesignsPage() {
                         {aiReady ? ', con texto e ilustraciones generadas por IA (1 crédito = 1 diseño con varios intentos).' : '.'}
                     </p>
                 </header>
-                <div className="flex gap-1 bg-slate-100 dark:bg-white/5 p-1 rounded-xl w-fit" role="tablist">
-                    {([['plantillas', 'Plantillas'], ['collage', 'Collage del mes'], ['disenos', 'Mis diseños generados']] as const).filter(([key]) => key !== 'collage' || collageOn).map(([key, label]) => (
+                <div className="flex gap-1 bg-slate-100 dark:bg-white/5 p-1 rounded-xl w-fit max-w-full overflow-x-auto no-scrollbar" role="tablist">
+                    {([['plantillas', 'Plantillas'], ['collage', 'Collage del mes'], ['video', 'Video de homenaje'], ['disenos', 'Mis diseños generados']] as const).filter(([key]) => key !== 'collage' || collageOn).map(([key, label]) => (
                         <button key={key} role="tab" aria-selected={galleryTab === key} onClick={() => setGalleryTab(key)}
                             className={`px-4 py-2 rounded-lg text-sm font-bold transition-colors ${galleryTab === key ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-800 dark:text-white' : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white'}`}>
                             {label}
@@ -600,6 +603,8 @@ export default function RedesDesignsPage() {
                 </div>
                 {galleryTab === 'collage' && collageOn ? (
                     <CollageStudio />
+                ) : galleryTab === 'video' ? (
+                    <TributeVideoTab enabled={videoOn} />
                 ) : galleryTab === 'disenos' ? (
                     <MyDesigns canDelete={userRole === 'admin' || userRole === 'creator'} />
                 ) : isLoading ? (
@@ -665,7 +670,7 @@ export default function RedesDesignsPage() {
                         <h1 className="text-xl font-black text-slate-900 dark:text-white truncate">{selected.name}</h1>
                         {credits && aiReady && (
                             <p className="text-[11px] text-slate-500">
-                                Créditos IA: <b className="text-slate-700 dark:text-slate-200">{credits.available}</b> disponibles
+                                Créditos: <b className="text-slate-700 dark:text-slate-200">{credits.available}</b> disponibles
                                 {' '}· {credits.monthly_remaining}/{credits.monthly_granted} del mes{credits.extra_remaining > 0 ? ` + ${credits.extra_remaining} extra` : ''}
                             </p>
                         )}
@@ -960,7 +965,7 @@ export default function RedesDesignsPage() {
                         ) : (
                             <>
                                 <div>
-                                    <h3 className="text-lg font-black text-slate-900 dark:text-white">Sin créditos de IA</h3>
+                                    <h3 className="text-lg font-black text-slate-900 dark:text-white">Sin créditos</h3>
                                     <p className="text-sm text-slate-600 dark:text-slate-300 mt-2">
                                         Usaste todos tus créditos. Tu plan entrega {credits?.monthly_granted ?? 0} cada mes;
                                         puedes comprar más por transferencia u otro medio de pago.

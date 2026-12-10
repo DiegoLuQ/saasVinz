@@ -10,7 +10,6 @@ import {
     Edit2,
     Trash2,
     Loader2,
-    Tag,
     Camera,
     Activity,
     ChevronRight,
@@ -27,6 +26,7 @@ import { TableSkeleton, CardSkeleton } from '@/components/tenant/ui/Skeleton';
 import { apiRequest, API_URL, getImageUrl } from '@/lib/tenant/api';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useQueryClient } from '@tanstack/react-query';
 import { usePets, useSavePet, useDeletePet, useSetMainImage } from '@/hooks/usePets';
 import MainPhotoToggle from '@/components/tenant/crm/MainPhotoToggle';
 import { useCustomers } from '@/hooks/useCustomers';
@@ -121,6 +121,7 @@ export default function PetsPage() {
     const [selectedImages, setSelectedImages] = useState<Blob[]>([]);
     const [imagePreviews, setImagePreviews] = useState<string[]>([]);
     // Foto principal: la primera (la usan certificado, plantillas, IA, memorial y seguimiento)
+    const queryClient = useQueryClient();
     const setMainImage = useSetMainImage();
     const isRemotePhoto = (u: string) => u.startsWith('/static') || u.startsWith('http');
     const makeMain = async (url: string) => {
@@ -174,7 +175,8 @@ export default function PetsPage() {
 
     const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const files = Array.from(e.target.files || []);
-        if (files.length + selectedImages.length > 3) {
+        e.target.value = ''; // permite volver a elegir el mismo archivo
+        if (files.length + imagePreviews.length > 3) {
             showToast('Máximo 3 imágenes permitidas', 'error');
             return;
         }
@@ -230,7 +232,7 @@ export default function PetsPage() {
 
         setIsSaving(true);
         try {
-            let imageUrls: string[] = currentPet?.images || [];
+            const imageUrls: string[] = [...(currentPet?.images || [])];
 
             // Upload new images
             if (selectedImages.length > 0) {
@@ -283,38 +285,32 @@ export default function PetsPage() {
 
     const handleConfirmDeleteImage = async () => {
         if (!imageToDelete) return;
-
+        const { url, isRemote } = imageToDelete;
         try {
-            if (imageToDelete.isRemote && currentPet?.id) {
-                // Borrar del servidor
-                await apiRequest(`/api/internal/pets/delete-image?image_path=${encodeURIComponent(imageToDelete.url)}&pet_id=${currentPet.id}`, {
+            if (isRemote && currentPet?.id) {
+                // Se quita de la mascota y el archivo se borra de R2 si nada más lo usa
+                const res = await apiRequest(`/api/internal/pets/delete-image?image_path=${encodeURIComponent(url)}&pet_id=${currentPet.id}`, {
                     method: 'DELETE'
                 });
-
-                // Actualizar estado local del pet
-                if (currentPet.images) {
-                    const newImages = currentPet.images.filter(img => img !== imageToDelete.url);
-                    const newMainImage = newImages[0] || undefined;
-                    setCurrentPet({ ...currentPet, images: newImages, image_url: newMainImage });
-                }
+                const newImages = (currentPet.images || []).filter(img => img !== url);
+                setCurrentPet({ ...currentPet, images: newImages, image_url: newImages[0] || undefined });
+                setImagePreviews(prev => prev.filter(img => img !== url));
+                queryClient.invalidateQueries({ queryKey: ['pets'] });
+                showToast(res?.file_kept_shared
+                    ? 'Foto quitada de la mascota (el archivo se conserva porque lo usa el registro web)'
+                    : 'Foto eliminada', 'success');
             } else {
-                const newSelected = selectedImages.filter((_, i) => i !== imageToDelete.index);
-                const newPreviews = imagePreviews.filter((_, i) => i !== imageToDelete.index);
-                setSelectedImages(newSelected);
-                setImagePreviews(newPreviews);
-            }
-
-            if (imageToDelete.isRemote) {
-                setImagePreviews(prev => prev.filter(img => img !== imageToDelete.url));
-            } else {
+                // Foto nueva aún no subida: su posición entre las nuevas
+                const remoteCount = imagePreviews.filter(isRemotePhoto).length;
+                const localIndex = imageToDelete.index - remoteCount;
+                setSelectedImages(prev => prev.filter((_, i) => i !== localIndex));
                 setImagePreviews(prev => prev.filter((_, i) => i !== imageToDelete.index));
-                setSelectedImages(prev => prev.filter((_, i) => i !== imageToDelete.index));
+                if (url.startsWith('blob:')) URL.revokeObjectURL(url);
+                showToast('Foto descartada', 'success');
             }
-
             setImageToDelete(null);
-            showToast('Imagen eliminada', 'success');
         } catch (err: any) {
-            showToast(err.message, 'error');
+            showToast(err.message || 'No se pudo eliminar la foto', 'error');
         }
     };
 
@@ -433,7 +429,7 @@ export default function PetsPage() {
                                     <button
                                         type="button"
                                         onClick={() => {
-                                            const isRemote = preview.startsWith('/static') || preview.startsWith('http');
+                                            const isRemote = isRemotePhoto(preview);
                                             setImageToDelete({ index: idx, url: preview, isRemote });
                                         }}
                                         className="absolute -top-1 -right-1 bg-red-500 text-white p-1 rounded-full opacity-0 group-hover:opacity-100 transition-all"
@@ -518,34 +514,6 @@ export default function PetsPage() {
                                 onChange={(val) => setCurrentPet({ ...currentPet, species: String(val) })}
                                 placeholder="Seleccionar especie..."
                                 icon={<Dog size={16} />}
-                            />
-                        </div>
-
-                        <div className="space-y-2">
-                            <label className="text-xs font-bold text-muted-foreground uppercase tracking-wider ml-1">Raza (Opcional)</label>
-                            <input
-                                value={currentPet?.breed || ''}
-                                onChange={(e) => setCurrentPet({ ...currentPet, breed: e.target.value })}
-                                className="w-full bg-white/5 border border-white/10 rounded-2xl py-3 px-4 outline-none focus:border-primary/50 text-sm"
-                                placeholder="Ej: Poodle, Mestizo..."
-                            />
-                        </div>
-
-                        <div className="space-y-2">
-                            <label className="text-xs font-bold text-muted-foreground uppercase tracking-wider ml-1">Tamaño (Opcional)</label>
-                            <SearchableSelect
-                                options={[
-                                    { value: '', label: 'Sin especificar (Opcional)' },
-                                    { value: 'pequeño', label: 'Pequeño' },
-                                    { value: 'mediano', label: 'Mediano' },
-                                    { value: 'normal', label: 'Normal' },
-                                    { value: 'grande', label: 'Grande' },
-                                    { value: 'muy grande', label: 'Muy Grande' }
-                                ]}
-                                value={currentPet?.size || ''}
-                                onChange={(val) => setCurrentPet({ ...currentPet, size: val ? String(val) : '' })}
-                                placeholder="Seleccionar tamaño... (Opcional)"
-                                icon={<Tag size={16} />}
                             />
                         </div>
 
@@ -883,8 +851,8 @@ export default function PetsPage() {
                 maxWidth="max-w-2xl"
             >
                 <form onSubmit={handleSave} className="space-y-4">
-                    {/* Sección Fotografías (solo al registrar nueva mascota; en edición no es necesaria) */}
-                    {!currentPet?.id && (
+                    {/* Sección Fotografías (registrar y editar) */}
+                    {(
                     <div className="p-4 sm:p-5 rounded-2xl bg-slate-50 border border-slate-200 dark:bg-white/[0.03] dark:border-white/10 space-y-3.5">
                         <div className="flex items-center justify-between">
                             <span className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-2">
@@ -892,7 +860,7 @@ export default function PetsPage() {
                                 <span>Fotos de la Mascota ({imagePreviews.length}/3)</span>
                             </span>
                             <span className="text-[10px] text-slate-500 dark:text-slate-400 font-medium">
-                                1:1 recomendado · Primera es la principal
+                                Se recortan a 1:1 y se guardan en WebP · ⭐ = principal
                             </span>
                         </div>
 
@@ -914,14 +882,14 @@ export default function PetsPage() {
                                     <button
                                         type="button"
                                         onClick={() => {
-                                            const isRemote = preview.startsWith('/static') || preview.startsWith('http');
+                                            const isRemote = isRemotePhoto(preview);
                                             setImageToDelete({
                                                 index: idx,
                                                 url: preview,
                                                 isRemote
                                             });
                                         }}
-                                        className="absolute -top-2 -right-2 bg-rose-500 hover:bg-rose-600 text-white p-1 rounded-full shadow-lg opacity-0 group-hover:opacity-100 transition-all cursor-pointer"
+                                        className="absolute -top-2 -right-2 bg-rose-500 hover:bg-rose-600 text-white p-1 rounded-full shadow-lg opacity-90 group-hover:opacity-100 transition-all cursor-pointer"
                                         title="Eliminar foto"
                                     >
                                         <Trash2 size={12} />
@@ -951,38 +919,6 @@ export default function PetsPage() {
                             <span>La familia autoriza usar su foto en homenajes (collage del mes y redes sociales)</span>
                         </label>
 
-                        {/* Modal de Confirmación para eliminar imagen */}
-                        <Modal
-                            isOpen={!!imageToDelete}
-                            onClose={() => setImageToDelete(null)}
-                            title="¿Eliminar imagen?"
-                            maxWidth="max-w-sm"
-                            zIndex="z-[400]"
-                        >
-                            <div className="space-y-4">
-                                <p className="text-sm text-slate-600 dark:text-slate-300">
-                                    {imageToDelete?.isRemote
-                                        ? "Esta acción eliminará la imagen permanentemente del servidor. ¿Estás seguro?"
-                                        : "¿Estás seguro de que quieres descartar esta imagen antes de guardar?"}
-                                </p>
-                                <div className="flex justify-end gap-2.5 pt-3 border-t border-slate-200 dark:border-white/10">
-                                    <button
-                                        type="button"
-                                        onClick={() => setImageToDelete(null)}
-                                        className="px-4 py-2 rounded-xl border border-slate-300 dark:border-white/15 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/10 transition-all cursor-pointer"
-                                    >
-                                        Cancelar
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={handleConfirmDeleteImage}
-                                        className="px-4 py-2 rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-xs font-bold transition-all shadow-md cursor-pointer"
-                                    >
-                                        Eliminar
-                                    </button>
-                                </div>
-                            </div>
-                        </Modal>
 
                         <input
                             id="pet-image-upload"
@@ -1049,8 +985,8 @@ export default function PetsPage() {
                             </div>
                         </div>
 
-                        {/* Fila 2: Especie, Raza y Tamaño en 3 columnas compactas y uniformes */}
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 pt-0.5">
+                        {/* Fila 2: Especie (raza y tamaño no se piden; si ya los tiene, se conservan) */}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-0.5">
                             {/* Especie */}
                             <div className="space-y-1">
                                 <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
@@ -1071,41 +1007,6 @@ export default function PetsPage() {
                                     onChange={(val) => setCurrentPet({ ...currentPet, species: String(val) })}
                                     placeholder="Seleccionar especie..."
                                     icon={<Dog size={14} />}
-                                />
-                            </div>
-
-                            {/* Raza (Opcional) */}
-                            <div className="space-y-1">
-                                <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                                    Raza (Opcional)
-                                </label>
-                                <input
-                                    value={currentPet?.breed || ''}
-                                    onChange={(e) => setCurrentPet({ ...currentPet, breed: e.target.value })}
-                                    className="w-full h-10 bg-white dark:bg-slate-950 border border-slate-300 dark:border-white/15 rounded-xl px-3 text-sm text-slate-900 dark:text-white outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500/20 transition-all"
-                                    placeholder="Ej: Labrador, Mestizo..."
-                                />
-                            </div>
-
-                            {/* Tamaño (Opcional) */}
-                            <div className="space-y-1">
-                                <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                                    Tamaño (Opcional)
-                                </label>
-                                <SearchableSelect
-                                    size="sm"
-                                    options={[
-                                        { value: '', label: 'Sin especificar (Opcional)' },
-                                        { value: 'pequeño', label: 'Pequeño' },
-                                        { value: 'mediano', label: 'Mediano' },
-                                        { value: 'normal', label: 'Normal' },
-                                        { value: 'grande', label: 'Grande' },
-                                        { value: 'muy grande', label: 'Muy Grande' }
-                                    ]}
-                                    value={currentPet?.size || ''}
-                                    onChange={(val) => setCurrentPet({ ...currentPet, size: val ? String(val) : '' })}
-                                    placeholder="Seleccionar tamaño..."
-                                    icon={<Tag size={14} />}
                                 />
                             </div>
                         </div>
@@ -1188,6 +1089,39 @@ export default function PetsPage() {
                         </button>
                     </div>
                 </form>
+            </Modal>
+
+            {/* Modal de Confirmación para eliminar imagen */}
+            <Modal
+                isOpen={!!imageToDelete}
+                onClose={() => setImageToDelete(null)}
+                title="¿Eliminar imagen?"
+                maxWidth="max-w-sm"
+                zIndex="z-[400]"
+            >
+                <div className="space-y-4">
+                    <p className="text-sm text-slate-600 dark:text-slate-300">
+                        {imageToDelete?.isRemote
+                            ? "La foto se quita de la mascota ahora mismo y su archivo se borra del almacenamiento (si el registro web de la familia la usa, el archivo se conserva). No se puede deshacer."
+                            : "¿Estás seguro de que quieres descartar esta imagen antes de guardar?"}
+                    </p>
+                    <div className="flex justify-end gap-2.5 pt-3 border-t border-slate-200 dark:border-white/10">
+                        <button
+                            type="button"
+                            onClick={() => setImageToDelete(null)}
+                            className="px-4 py-2 rounded-xl border border-slate-300 dark:border-white/15 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/10 transition-all cursor-pointer"
+                        >
+                            Cancelar
+                        </button>
+                        <button
+                            type="button"
+                            onClick={handleConfirmDeleteImage}
+                            className="px-4 py-2 rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-xs font-bold transition-all shadow-md cursor-pointer"
+                        >
+                            Eliminar
+                        </button>
+                    </div>
+                </div>
             </Modal>
 
             {/* Cropper Modal Overlay */}

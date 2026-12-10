@@ -193,7 +193,7 @@ export default function DocumentPreviews({ kinds, auto, petId, cremationId, petN
                             </p>
                             <p className="text-[10px] sm:text-[11px] text-muted-foreground truncate" title={templateName(k)}>{templateName(k)}</p>
                             {k === 'social' && socialUsesAi && (
-                                <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-violet-500/15 text-violet-600 dark:text-violet-300 text-[9px] font-bold">1 crédito IA</span>
+                                <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-violet-500/15 text-violet-600 dark:text-violet-300 text-[9px] font-bold">1 crédito</span>
                             )}
                             </>)}
                         </div>

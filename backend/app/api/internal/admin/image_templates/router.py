@@ -59,6 +59,24 @@ def list_image_templates(
     )
 
 
+class PetCollageDefault(BaseModel):
+    template_id: Optional[int] = None
+
+
+@router.get("/pet-collage/default", response_model=PetCollageDefault)
+def get_pet_collage_default(db: Session = Depends(get_db), _creator=Depends(get_current_creator)):
+    """Plantilla predeterminada del «Collage de la mascota» (orden → Imágenes generadas)."""
+    from app.services import pet_collage
+    return PetCollageDefault(template_id=pet_collage.default_template_id(db))
+
+
+@router.put("/pet-collage/default", response_model=PetCollageDefault)
+def put_pet_collage_default(payload: PetCollageDefault, db: Session = Depends(get_db),
+                            _creator=Depends(get_current_creator)):
+    from app.services import pet_collage
+    return PetCollageDefault(template_id=pet_collage.set_default(db, payload.template_id))
+
+
 @router.get("/{template_id}", response_model=ImageTemplateInDB)
 def get_image_template(
     template_id: int,

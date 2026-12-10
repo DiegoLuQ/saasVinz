@@ -89,7 +89,7 @@ export default function GenerateMissingModal({
             : socialOptions.length === 0 ? { ok: false, why: 'Sin plantillas de redes activas' }
             : !photoUrl ? { ok: false, why: 'Sin foto de la mascota' }
             : socialJobActive ? { ok: false, why: 'Ya se está generando una' }
-            : noCredit ? { ok: false, why: 'Sin créditos IA' } : { ok: true },
+            : noCredit ? { ok: false, why: 'Sin créditos' } : { ok: true },
     };
 
     // Por defecto se marca solo lo que falta y se puede hacer
@@ -179,7 +179,7 @@ export default function GenerateMissingModal({
     const creditNote = useMemo(() => {
         if (!socialUsesAi) return 'Esta plantilla no usa IA: no gasta créditos.';
         if (openAttempts > 0) return `Usa 1 de los ${openAttempts} intentos que quedan del crédito ya abierto para esta mascota (sin crédito nuevo).`;
-        return `Usará 1 crédito IA (tienes ${credits}).`;
+        return `Usará 1 crédito (tienes ${credits}).`;
     }, [socialUsesAi, openAttempts, credits]);
 
     return createPortal(

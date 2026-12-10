@@ -2,7 +2,7 @@
 
 - `fetch_provider_balances(db)`: saldo en vivo de cada clave guardada en
   «Plataformas IA» (hoy solo OpenRouter lo expone). Lo usa la pestaña Resumen de
-  Créditos IA y el aviso.
+  Créditos y el aviso.
 - `ai_balance_monitor_loop()`: tarea de fondo (cada CHECK_INTERVAL_SECONDS) que
   avisa al SuperAdmin por correo y con una notificación del admin cuando lo
   disponible en una clave baja de `sys_saas_config.ai_balance_alert_usd`, o
@@ -128,7 +128,7 @@ async def _send_email(title: str, message: str) -> None:
         notification_recipients(), title, title, [message],
         None, None,
         "Aviso automático: se revisa cada 6 horas y se avisa una sola vez por cada cruce del umbral.",
-        kicker="Créditos IA",
+        kicker="Créditos",
     )
 
 

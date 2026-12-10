@@ -19,7 +19,7 @@ const inputCls = 'w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 
 const labelCls = 'block text-sm font-bold text-white/60 mb-2';
 
 /**
- * Datos de pago de Vinzer para la compra de créditos IA: los ve el crematorio
+ * Datos de pago de Vinzer para la compra de créditos: los ve el crematorio
  * en Configuración → Compra de créditos.
  */
 export default function PaymentSettings() {
@@ -67,7 +67,7 @@ export default function PaymentSettings() {
                 <div>
                     <h3 className="text-xl font-bold flex items-center gap-2"><Landmark className="text-primary" size={24} /> Datos de pago</h3>
                     <p className="text-white/40 text-sm mt-1">
-                        Los crematorios los ven al comprar créditos de IA (Configuración → Compra de créditos). Las compras se aprueban en Créditos IA → Solicitudes.
+                        Los crematorios los ven al comprar créditos (Configuración → Compra de créditos). Las compras se aprueban en Créditos → Solicitudes.
                     </p>
                 </div>
 
@@ -104,7 +104,7 @@ export default function PaymentSettings() {
                 </div>
 
                 <p className="text-xs text-white/40">
-                    El precio del crédito por plan y el tipo de cambio a CLP se editan en Créditos IA → Configuración.
+                    El precio del crédito por plan y el tipo de cambio a CLP se editan en Créditos → Configuración.
                 </p>
 
                 <div className="flex justify-end">

@@ -71,7 +71,7 @@ const LIMIT_ROWS: Row[] = [
     { label: 'Convenios veterinarios', value: p => (p.max_partners ? num(p.max_partners) : null) },
     { label: 'Productos', value: p => num(p.max_products) },
     { label: 'Servicios', value: p => num(p.max_services) },
-    { label: 'Créditos IA al mes', value: p => (p.ai_monthly_credits ? String(p.ai_monthly_credits) : null) },
+    { label: 'Créditos al mes', value: p => (p.ai_monthly_credits ? String(p.ai_monthly_credits) : null) },
 ];
 
 const FEATURE_ROWS: Row[] = [
@@ -94,7 +94,7 @@ function cardHighlights(p: Plan): string[] {
         `${num(p.max_users)} usuarios`,
     ];
     if (p.max_partners) out.push(`${num(p.max_partners)} convenios veterinarios`);
-    if (p.ai_monthly_credits) out.push(`${p.ai_monthly_credits} créditos IA al mes`);
+    if (p.ai_monthly_credits) out.push(`${p.ai_monthly_credits} créditos al mes`);
     for (const row of FEATURE_ROWS) {
         if ('check' in row && row.check(p)) out.push(row.label);
     }
@@ -328,7 +328,7 @@ export function PlanComparison({ plans, currentPlanId, onSelectPlan, launchPromo
                     </table>
                 </div>
                 <p className="mt-3 flex items-center gap-1.5 text-xs text-slate-500 dark:text-white/40">
-                    <Sparkles size={12} /> Los créditos IA mensuales no se acumulan; puedes comprar créditos extra en «Compra de créditos».
+                    <Sparkles size={12} /> Los créditos mensuales no se acumulan; puedes comprar créditos extra en «Compra de créditos».
                 </p>
             </div>
         </div>

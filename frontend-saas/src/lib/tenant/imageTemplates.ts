@@ -257,3 +257,8 @@ export function assignTemplateExportPet(id: number, pet_id: number | null): Prom
 export function deleteTemplateExport(id: number): Promise<{ status: string }> {
     return apiRequest(`${BASE}/exports/${id}`, { method: 'DELETE' });
 }
+
+/** Collage de la mascota: plantilla predeterminada global (null = la primera que sirva). */
+export function getPetCollageDefault(): Promise<{ template_id: number | null; max_photos: number }> {
+    return apiRequest(`${BASE}/pet-collage/default`);
+}

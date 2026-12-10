@@ -174,6 +174,18 @@ export const FEATURES_REGISTRY: Record<string, ModuleDef> = {
                     { key: 'certificados:diseno', label: 'Tarjetas de Homenaje', description: 'Página «Tarjetas de Homenaje» y el botón de diseño de despedida en las órdenes' },
                     { key: 'certificados:redes', label: 'Diseños para Redes (IA)', description: 'Página «Diseños para Redes»: generar textos e ilustraciones con IA y guardar diseños' },
                     { key: 'certificados:collage', label: 'Collage del mes', description: 'Pestaña «Collage del mes» en Diseños para Redes: junta las fotos autorizadas de las mascotas entregadas (mes o últimas N)' },
+                    {
+                        key: 'certificados:video_homenaje',
+                        label: 'Videos de homenaje',
+                        description: 'Pestaña «Video de homenaje» en Diseños para Redes: video MP4 con la foto de cada mascota entregada o con collages, transiciones suaves y el logo. Se paga con créditos (precio en Créditos → Configuración). Sin marcar = pestaña bloqueada con «Ver planes».',
+                        defaultFor: (code) => ['PRO', 'ULTRA'].includes(code.trim().toUpperCase()),
+                    },
+                    {
+                        key: 'certificados:collage_mascota',
+                        label: 'Collage de la mascota',
+                        description: 'Botón «Collage de la mascota» en la orden (Imágenes generadas): hasta 3 fotos de la mascota en una plantilla de collage, para entregar a la familia. Se arma y descarga en el navegador; no se guarda en el servidor.',
+                        defaultFor: (code) => ['PRO', 'ULTRA'].includes(code.trim().toUpperCase()),
+                    },
                 ],
             },
             {
@@ -268,7 +280,7 @@ export const FEATURES_REGISTRY: Record<string, ModuleDef> = {
                 features: [
                     { key: 'configuracion:formulario', label: 'Formulario y Pesos', description: 'Formulario para la familia, rangos de peso, bienvenida y enlaces' },
                     { key: 'configuracion:flujo', label: 'Flujo Operativo', description: 'Crear y editar las etapas del servicio' },
-                    { key: 'configuracion:creditos_ia', label: 'Compra de créditos IA', description: 'Pestaña «Compra de créditos» para pedir créditos extra' },
+                    { key: 'configuracion:creditos_ia', label: 'Compra de créditos', description: 'Pestaña «Compra de créditos» para pedir créditos extra' },
                     {
                         key: 'configuracion:resena_google',
                         label: 'Reseñas en Google',
