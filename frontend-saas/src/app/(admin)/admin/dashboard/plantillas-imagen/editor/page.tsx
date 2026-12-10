@@ -29,6 +29,7 @@ import type {
 } from '@/lib/admin/imageTemplates/types';
 import { TEXT_BG_DEFAULTS } from '@/lib/admin/imageTemplates/types';
 import { VIDEO_BINDINGS, VIDEO_TEMPLATE_RATIOS } from '@/lib/video/videoTemplate';
+import { DEFAULT_BACKDROP_DIM, DEFAULT_RADIUS, LAYOUT_RADIUS } from '@/lib/admin/imageTemplates/backdrop';
 
 const STAGE_MAX = 560;
 const SAMPLE_PHOTO_3_URL =
@@ -262,6 +263,9 @@ function CollageProps({ layer, onChange }: { layer: CollageLayer; onChange: (p: 
                     <option value="square" className="bg-slate-900">Cuadrada</option>
                 </select>
             </Field>
+            {(layer.shape === 'rounded' || (lay && layer.shape === 'circle')) && (
+                <Slider label="Redondeo de esquinas" value={layer.radius ?? (lay ? LAYOUT_RADIUS : DEFAULT_RADIUS)} min={0} max={50} suffix="%" onChange={(v) => onChange({ radius: v })} />
+            )}
             <Slider label={lay ? 'Ancho de la caja' : 'Ancho de la grilla'} value={layer.width} min={10} max={100} step={0.5} suffix="%" onChange={(v) => onChange({ width: v })} />
             <Slider label={lay ? 'Alto de la caja' : 'Alto de la grilla'} value={layer.height} min={10} max={100} step={0.5} suffix="%" onChange={(v) => onChange({ height: v })} />
             <Slider label="Separación" value={layer.gap} min={0} max={15} step={0.5} suffix="%" onChange={(v) => onChange({ gap: v })} />
@@ -439,12 +443,25 @@ function PhotoProps({ layer, onChange, video }: { layer: PhotoLayer; onChange: (
                     </select>
                 </Field>
             </div>
+            {layer.shape === 'rounded' && (
+                <Slider label="Redondeo de esquinas" value={layer.radius ?? DEFAULT_RADIUS} min={0} max={50} suffix="%" onChange={(v) => onChange({ radius: v })} />
+            )}
             <Slider label="Ancho" value={layer.width} min={5} max={100} step={0.5} suffix="%" onChange={(v) => onChange({ width: v })} />
             <Slider label="Alto" value={layer.height} min={5} max={100} step={0.5} suffix="%" onChange={(v) => onChange({ height: v })} />
             <ColorInput label="Borde" value={layer.border_color} onChange={(v) => onChange({ border_color: v })} />
             <Slider label="Grosor borde" value={layer.border_width} min={0} max={15} step={0.5} suffix="px" onChange={(v) => onChange({ border_width: v })} />
             <ColorInput label="Resplandor" value={layer.glow_color || '#ffffff'} onChange={(v) => onChange({ glow_color: v })} />
             <Slider label="Intensidad resplandor" value={layer.glow_blur || 0} min={0} max={60} onChange={(v) => onChange({ glow_blur: v })} />
+            {video && (
+                <div className="space-y-3 p-3 rounded-lg bg-white/[0.03] border border-white/10">
+                    <Toggle label="Fondo: la misma foto desenfocada" checked={!!layer.backdrop}
+                        hint="Detrás del marco va la foto de cada mascota ampliada y desenfocada (cambia con cada foto). Reemplaza el fondo de la plantilla."
+                        onChange={(v) => onChange({ backdrop: v, backdrop_dim: layer.backdrop_dim ?? DEFAULT_BACKDROP_DIM })} />
+                    {layer.backdrop && (
+                        <Slider label="Oscurecer el fondo" value={layer.backdrop_dim ?? DEFAULT_BACKDROP_DIM} min={0} max={80} suffix="%" onChange={(v) => onChange({ backdrop_dim: v })} />
+                    )}
+                </div>
+            )}
             {layer.source === 'ai' && (
                 <div className="space-y-2 p-3 rounded-lg bg-violet-500/10 border border-violet-500/20">
                     <Field label="Generar a partir de">
