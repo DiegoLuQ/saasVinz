@@ -16,8 +16,8 @@ import type { AspectRatio, CollageLayer, CollagePhoto, ImageTemplate, Layer } fr
 import type { CollageItem } from '@/lib/tenant/imageTemplates';
 import { getImageUrl } from '@/lib/tenant/api';
 import {
-    LOGO_CORNERS, VIDEO_FORMATS, audioSupported, downloadBlob, durationOf, renderVideo, startPreview, videoSupported,
-    type LogoCorner, type Slide, type VideoFormat,
+    LOGO_CORNERS, NAME_FONTS, NAME_SIZES, VIDEO_FORMATS, audioSupported, downloadBlob, durationOf, renderVideo,
+    startPreview, videoSupported, type LogoCorner, type NameSize, type Slide, type VideoFormat,
 } from '@/lib/video/tributeVideo';
 import { unitText, videoPrice, type VideoApi, type VideoCharge, type VideoCosts, type VideoKind } from '@/lib/video/api';
 
@@ -106,6 +106,9 @@ export default function TributeVideoStudio({ api, scope, costs, credits, tenant,
     const [showNames, setShowNames] = useState(true);
     const [showLogo, setShowLogo] = useState(true);
     const [corner, setCorner] = useState<LogoCorner>('br');
+    const [logoPlain, setLogoPlain] = useState(false);
+    const [nameFontV, setNameFont] = useState('Georgia');
+    const [nameSize, setNameSize] = useState<NameSize>('m');
     const [phrase, setPhrase] = useState('');
     // Música: melodías de la Biblioteca (las mismas de los memoriales).
     const [melodyId, setMelodyId] = useState<number | null>(null);
@@ -180,7 +183,8 @@ export default function TributeVideoStudio({ api, scope, costs, credits, tenant,
     const fmt = VIDEO_FORMATS.find(f => f.value === format)!;
     const label = mode === 'month' ? (months.find(m => m.value === month)?.label || '') : (data?.label || '');
     const logoInTemplate = kind === 'layouts' && templateHasLogo(template);
-    const brand = { show: showLogo && !logoInTemplate, corner, logoUrl: tenant.logo_url, name: tenant.name };
+    const brand = { show: showLogo && !logoInTemplate, corner, plain: logoPlain, logoUrl: tenant.logo_url, name: tenant.name };
+    const nameStyle = useMemo(() => ({ font: nameFontV, size: nameSize }), [nameFontV, nameSize]);
 
     // Ratio del collage: el del formato si la plantilla lo admite; si no, su primero (centrado sobre fondo).
     const tplRatios = (template?.supported_ratios?.length ? template.supported_ratios : ['1:1']) as AspectRatio[];
@@ -208,10 +212,10 @@ export default function TributeVideoStudio({ api, scope, costs, credits, tenant,
     useEffect(() => {
         if (kind !== 'photos' || !previewRef.current || !photoSlides.length || step !== 'idle') return;
         return startPreview(previewRef.current, photoSlides.slice(0, 12),
-            { width: fmt.width / 2, height: fmt.height / 2, secondsPerSlide: seconds, fit: 'cover', brand });
+            { width: fmt.width / 2, height: fmt.height / 2, secondsPerSlide: seconds, fit: 'cover', brand, nameStyle });
         // brand se arma en cada render: se comparan sus valores.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [kind, photoSlides, seconds, fmt.width, fmt.height, step, brand.show, brand.corner, brand.logoUrl, brand.name]);
+    }, [kind, photoSlides, seconds, fmt.width, fmt.height, step, brand.show, brand.corner, brand.plain, brand.logoUrl, brand.name, nameStyle]);
 
     useEffect(() => {
         if (!templateId && templates[0]) setTemplateId(templates[0].id);
@@ -232,7 +236,7 @@ export default function TributeVideoStudio({ api, scope, costs, credits, tenant,
         setStep('encoding');
         setPlayingId(null);
         const musicUrl = canMusic && melody ? melody.url : null;
-        const { blob, music } = await renderVideo(slides, { width: fmt.width, height: fmt.height, secondsPerSlide: seconds, fit, brand, musicUrl }, {
+        const { blob, music } = await renderVideo(slides, { width: fmt.width, height: fmt.height, secondsPerSlide: seconds, fit, brand, musicUrl, nameStyle }, {
             signal: abortRef.current?.signal,
             onProgress: (p) => setProgress(from + p * (1 - from)),
         });
@@ -447,6 +451,16 @@ export default function TributeVideoStudio({ api, scope, costs, credits, tenant,
                             Nombre de cada mascota al pie
                         </label>
                     )}
+                    {kind === 'photos' && showNames && (
+                        <div className="grid grid-cols-2 gap-2">
+                            <select value={nameFontV} disabled={busy} onChange={(e) => setNameFont(e.target.value)} className={inputCls} aria-label="Tipo de letra del nombre">
+                                {NAME_FONTS.map(f => <option key={f.value} value={f.value}>{f.label}</option>)}
+                            </select>
+                            <select value={nameSize} disabled={busy} onChange={(e) => setNameSize(e.target.value as NameSize)} className={inputCls} aria-label="Tamaño del nombre">
+                                {NAME_SIZES.map(n => <option key={n.value} value={n.value}>{n.label}</option>)}
+                            </select>
+                        </div>
+                    )}
                     <div className="space-y-2">
                         <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-200">
                             <input type="checkbox" checked={showLogo && !logoInTemplate} disabled={busy || logoInTemplate} onChange={(e) => setShowLogo(e.target.checked)} className="accent-primary" />
@@ -454,9 +468,15 @@ export default function TributeVideoStudio({ api, scope, costs, credits, tenant,
                         </label>
                         {logoInTemplate && <p className="text-[11px] text-slate-500">Esta plantilla ya incluye el logo: no se agrega otro.</p>}
                         {showLogo && !logoInTemplate && (
-                            <select value={corner} disabled={busy} onChange={(e) => setCorner(e.target.value as LogoCorner)} className={inputCls}>
-                                {LOGO_CORNERS.map(c => <option key={c.value} value={c.value}>{c.label}</option>)}
-                            </select>
+                            <>
+                                <select value={corner} disabled={busy} onChange={(e) => setCorner(e.target.value as LogoCorner)} className={inputCls}>
+                                    {LOGO_CORNERS.map(c => <option key={c.value} value={c.value}>{c.label}</option>)}
+                                </select>
+                                <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-200">
+                                    <input type="checkbox" checked={!logoPlain} disabled={busy} onChange={(e) => setLogoPlain(!e.target.checked)} className="accent-primary" />
+                                    Fondo claro detrás del logo
+                                </label>
+                            </>
                         )}
                         {showLogo && !logoInTemplate && !tenant.logo_url && (
                             <p className="text-[11px] text-amber-700 dark:text-amber-300">
