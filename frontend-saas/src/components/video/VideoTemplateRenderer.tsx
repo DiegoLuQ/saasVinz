@@ -9,6 +9,8 @@ import { frameGeometry, splitVideoTemplate, videoFrameLayer, type VideoFramePlat
 
 const HIDDEN: React.CSSProperties = { position: 'fixed', left: -10000, top: 0, pointerEvents: 'none' };
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
+/** Nombres que se dibujan a la vez (cada uno en su lienzo oculto): las esperas se comparten. */
+const NAME_BATCH = 8;
 
 /** Imágenes que la parte necesita (fondo, adornos, logo) para esperar a que estén dibujadas. */
 function imageUrls(def: TemplateDefinition, bindings: Bindings): string[] {
@@ -27,7 +29,8 @@ type Pass = { def: TemplateDefinition; bindings: Bindings; png: boolean };
 /**
  * Dibuja fuera de pantalla las partes de una plantilla de video: el fondo (con lo que va
  * bajo el marco), lo que va sobre el marco y el nombre de cada mascota (transparente), para
- * que el motor solo pinte la foto en el marco en cada cuadro. Entrega todo como imágenes.
+ * que el motor solo pinte la foto en el marco en cada cuadro. Los nombres se dibujan en
+ * tandas de NAME_BATCH lienzos a la vez. Entrega todo como imágenes.
  */
 export default function VideoTemplateRenderer({ template, names, bindings, width, height, pixelRatio, onProgress, onDone, onError, signal }: {
     template: ImageTemplate;
@@ -42,39 +45,43 @@ export default function VideoTemplateRenderer({ template, names, bindings, width
     onError: (e: Error) => void;
     signal?: AbortSignal;
 }) {
-    const stageRef = useRef<Konva.Stage>(null);
     const parts = useMemo(() => splitVideoTemplate(template.definition), [template]);
-    // Pasadas: fondo, capas de encima y una por cada nombre distinto (los repetidos se reutilizan).
     const uniqueNames = useMemo(() => (parts.names ? [...new Set(names.filter(Boolean))] : []), [parts, names]);
-    const passes: Pass[] = useMemo(() => [
-        { def: parts.under, bindings, png: false },
-        ...(parts.over ? [{ def: parts.over, bindings, png: true }] : []),
-        ...uniqueNames.map(n => ({ def: parts.names!, bindings: { ...bindings, pet_name: n }, png: true })),
-    ], [parts, bindings, uniqueNames]);
+    // Tandas: [fondo], [encima], luego los nombres de a NAME_BATCH.
+    const batches: Pass[][] = useMemo(() => {
+        const out: Pass[][] = [[{ def: parts.under, bindings, png: false }]];
+        if (parts.over) out.push([{ def: parts.over, bindings, png: true }]);
+        for (let i = 0; i < uniqueNames.length; i += NAME_BATCH) {
+            out.push(uniqueNames.slice(i, i + NAME_BATCH).map(n => ({ def: parts.names!, bindings: { ...bindings, pet_name: n }, png: true })));
+        }
+        return out;
+    }, [parts, bindings, uniqueNames]);
+    const total = batches.reduce((n, b) => n + b.length, 0);
     const [idx, setIdx] = useState(0);
+    const stageRefs = useRef<(Konva.Stage | null)[]>([]);
     const out = useRef<Blob[]>([]);
 
     useEffect(() => {
         let cancelled = false;
         (async () => {
             try {
-                await sleep(60);
+                const batch = batches[idx];
+                await sleep(30);
                 const t0 = Date.now();
-                while (!stageRef.current && Date.now() - t0 < 10000) await sleep(100);
-                const stage = stageRef.current;
-                if (!stage) throw new Error('No se pudo preparar la plantilla');
-                const pass = passes[idx];
-                await waitStage(stage, imageUrls(pass.def, pass.bindings));
+                while (batch.some((_, i) => !stageRefs.current[i]) && Date.now() - t0 < 10000) await sleep(50);
+                const stages = batch.map((_, i) => stageRefs.current[i]);
+                if (stages.some(s => !s)) throw new Error('No se pudo preparar la plantilla');
+                await Promise.all(batch.map((p, i) => waitStage(stages[i]!, imageUrls(p.def, p.bindings))));
                 if (document.fonts?.ready) await document.fonts.ready;
-                await sleep(40);
+                await sleep(30);
                 if (cancelled || signal?.aborted) return;
-                const blob = await stage.toBlob(pass.png
+                const blobs = await Promise.all(batch.map((p, i) => stages[i]!.toBlob(p.png
                     ? { pixelRatio, mimeType: 'image/png' }
-                    : { pixelRatio, mimeType: 'image/jpeg', quality: 0.92 }) as Blob | null;
-                if (!blob) throw new Error('No se pudo dibujar la plantilla (alguna imagen no cargó)');
-                out.current[idx] = blob;
-                onProgress?.((idx + 1) / passes.length);
-                if (idx + 1 < passes.length) { setIdx(idx + 1); return; }
+                    : { pixelRatio, mimeType: 'image/jpeg', quality: 0.92 }) as Promise<Blob | null>));
+                if (blobs.some(b => !b)) throw new Error('No se pudo dibujar la plantilla (alguna imagen no cargó)');
+                out.current.push(...(blobs as Blob[]));
+                onProgress?.(out.current.length / total);
+                if (idx + 1 < batches.length) { setIdx(idx + 1); return; }
                 const frame = videoFrameLayer(template);
                 if (!frame) throw new Error('La plantilla no tiene el marco «Foto de la mascota»');
                 const nameBase = parts.over ? 2 : 1;
@@ -88,14 +95,16 @@ export default function VideoTemplateRenderer({ template, names, bindings, width
             }
         })();
         return () => { cancelled = true; };
-        // Avanza pasada por pasada; los callbacks son estables durante el trabajo.
+        // Avanza tanda por tanda; los callbacks son estables durante el trabajo.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [idx]);
 
-    const pass = passes[idx];
     return (
         <div aria-hidden style={{ ...HIDDEN, width, height }}>
-            <TemplateCanvas ref={stageRef} width={width} height={height} definition={pass.def} bindings={pass.bindings} />
+            {batches[idx].map((p, i) => (
+                <TemplateCanvas key={`${idx}-${i}`} ref={(s) => { stageRefs.current[i] = s; }}
+                    width={width} height={height} definition={p.def} bindings={p.bindings} />
+            ))}
         </div>
     );
 }

@@ -122,7 +122,7 @@ function framePath(ctx: CanvasRenderingContext2D, shape: FrameGeometry['shape'],
 /** Cuadro con plantilla: fondo fijo, la foto dentro del marco (fundido + acercamiento) y lo de encima. */
 async function drawTemplateFrame(
     ctx: CanvasRenderingContext2D, W: number, H: number, a: TemplateAssets, cache: SlideCache,
-    layers: { i: number; alpha: number; progress: number }[],
+    layers: { i: number; alpha: number; progress: number }[], t: number, D: number, count: number,
 ) {
     const { g } = a;
     const fx = g.x * W, fy = g.y * H, fw = g.w * W, fh = g.h * H;
@@ -152,12 +152,16 @@ async function drawTemplateFrame(
     }
     if (a.over) ctx.drawImage(a.over, 0, 0, W, H);
     if (a.overlays) {
-        for (const l of layers) {
-            const ov = await a.overlays.get(l.i);
+        // El nombre tiene su propio fundido: sale uno y luego entra el otro (nunca encimados).
+        for (const i of [layers[0].i - 1, layers[0].i, layers[0].i + 1]) {
+            if (i < 0 || i >= count) continue;
+            const m = nameMotion(i, t, D, count);
+            if (m.alpha <= 0) continue;
+            const ov = await a.overlays.get(i);
             if (!ov) continue;
             ctx.save();
-            ctx.globalAlpha = l.alpha;
-            ctx.drawImage(ov, 0, 0, W, H);
+            ctx.globalAlpha = m.alpha;
+            ctx.drawImage(ov, 0, m.dy * W, W, H);
             ctx.restore();
         }
     }
@@ -365,7 +369,33 @@ function drawBackdrop(ctx: CanvasRenderingContext2D, img: ImageBitmap, W: number
     ctx.restore();
 }
 
-function drawName(ctx: CanvasRenderingContext2D, name: string, W: number, H: number, st: NameStyle) {
+/** Tiempo (s) del fundido del nombre al salir y al entrar; nunca se ven dos nombres a la vez. */
+const NAME_FADE_S = 0.55;
+/** Desplazamiento vertical del nombre al entrar/salir, en fracción del ancho. */
+const NAME_DRIFT = 0.012;
+
+/**
+ * Visibilidad del nombre de la diapositiva `i` en el segundo `t`: el nombre que sale se
+ * desvanece subiendo apenas y, cuando ya no se ve, entra el siguiente desde un poco más abajo.
+ * Ambos fundidos ocurren durante el cruce de las fotos, centrados en su mitad.
+ */
+export function nameMotion(i: number, t: number, D: number, count: number): { alpha: number; dy: number } {
+    const mid = (k: number) => k * D - TRANSITION_S / 2; // mitad del cruce hacia la diapositiva k
+    let alpha = 1;
+    let dy = 0;
+    if (i > 0) {
+        const x = (t - mid(i)) / NAME_FADE_S;
+        if (x < 1) { const e = ease(x); alpha = e; dy = (1 - e) * NAME_DRIFT; }
+    }
+    if (i < count - 1) {
+        const x = (t - (mid(i + 1) - NAME_FADE_S)) / NAME_FADE_S;
+        if (x > 0) { const e = ease(x); alpha = Math.min(alpha, 1 - e); dy = -e * NAME_DRIFT; }
+    }
+    return { alpha: Math.max(0, Math.min(1, alpha)), dy };
+}
+
+/** Banda oscura al pie para que el nombre se lea (fija: no parpadea entre nombres). */
+function drawNameBand(ctx: CanvasRenderingContext2D, W: number, H: number, st: NameStyle) {
     const scale = NAME_SIZES.find(n => n.value === st.size)?.scale ?? 0.07;
     const size = Math.round(W * scale);
     const g = ctx.createLinearGradient(0, H - size * 4.5, 0, H);
@@ -374,7 +404,15 @@ function drawName(ctx: CanvasRenderingContext2D, name: string, W: number, H: num
     g.addColorStop(1, 'rgba(0,0,0,0.62)');
     ctx.fillStyle = g;
     ctx.fillRect(0, H - size * 4.5, W, size * 4.5);
+}
+
+function drawName(ctx: CanvasRenderingContext2D, name: string, W: number, H: number, st: NameStyle, alpha = 1, dy = 0) {
+    if (alpha <= 0) return;
+    const scale = NAME_SIZES.find(n => n.value === st.size)?.scale ?? 0.07;
+    const size = Math.round(W * scale);
     ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(0, dy * W);
     ctx.font = nameFont(st, size);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
@@ -475,7 +513,7 @@ export async function drawFrame(
         if (idx < slides.length - 1 && local > start) {
             layers.push({ i: idx + 1, alpha: ease((local - start) / TRANSITION_S), progress: (local - start) / visibleT });
         }
-        await drawTemplateFrame(ctx, W, H, tpl, cache, layers);
+        await drawTemplateFrame(ctx, W, H, tpl, cache, layers, t, D, slides.length);
         if (badge) drawBadge(ctx, badge, opts.brand.corner, W, H);
         const fadeT = t < FADE_IN_S ? 1 - ease(t / FADE_IN_S) : t > total - FADE_OUT_S ? ease((t - (total - FADE_OUT_S)) / FADE_OUT_S) : 0;
         if (fadeT > 0) {
@@ -493,8 +531,6 @@ export async function drawFrame(
             if (fit === 'contain') drawBackdrop(ctx, img, W, H);
             drawImage(ctx, img, W, H, fit, 1 + ZOOM * progress);
         }
-        const name = slides[i]?.name;
-        if (name) drawName(ctx, name, W, H, opts.nameStyle || DEFAULT_NAME_STYLE);
         ctx.restore();
     };
 
@@ -504,6 +540,18 @@ export async function drawFrame(
     const tStart = D - TRANSITION_S;
     if (idx < slides.length - 1 && local > tStart) {
         await paint(idx + 1, ease((local - tStart) / TRANSITION_S), (local - tStart) / visible);
+    }
+
+    // Nombres: banda fija y el texto con su propio fundido (sale uno, luego entra el otro).
+    if (slides.some(sl => sl.name)) {
+        const st = opts.nameStyle || DEFAULT_NAME_STYLE;
+        drawNameBand(ctx, W, H, st);
+        for (const i of [idx - 1, idx, idx + 1]) {
+            const name = slides[i]?.name;
+            if (!name) continue;
+            const m = nameMotion(i, t, D, slides.length);
+            drawName(ctx, name, W, H, st, m.alpha, m.dy);
+        }
     }
 
     if (badge) drawBadge(ctx, badge, opts.brand.corner, W, H);
