@@ -45,6 +45,8 @@ export default function AdminTributeVideosPage() {
     const { data: allTemplates } = useQuery({ queryKey: ['admin', 'image-templates'], queryFn: listImageTemplates });
     const templates = useMemo(() => (allTemplates || []).filter(t =>
         t.kind === 'collage' && t.is_active && (t.tenant_id == null || t.tenant_id === tenantId)), [allTemplates, tenantId]);
+    const videoTemplates = useMemo(() => (allTemplates || []).filter(t =>
+        t.kind === 'video' && t.is_active && (t.tenant_id == null || t.tenant_id === tenantId)), [allTemplates, tenantId]);
     const api = useMemo(() => (tenantId ? adminVideoApi(tenantId) : null), [tenantId]);
 
     const items = useMemo(() => tenants?.items || [], [tenants]);
@@ -135,7 +137,7 @@ export default function AdminTributeVideosPage() {
                         // El estudio usa las variantes dark: de Tailwind; el panel admin siempre es oscuro.
                         <div data-mode="dark">
                             <TributeVideoStudio key={tenantId} api={api} scope={`admin-${tenantId}`} costs={null} credits={null}
-                                tenant={config.tenant} templates={templates} bindingsBase={config.bindings} onToast={flash} />
+                                tenant={config.tenant} templates={templates} videoTemplates={videoTemplates} bindingsBase={config.bindings} onToast={flash} />
                         </div>
                     )}
                 </section>

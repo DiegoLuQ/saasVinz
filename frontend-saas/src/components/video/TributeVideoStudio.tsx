@@ -11,6 +11,10 @@ import {
 import TemplateCanvas, { type Bindings } from '@/components/admin/imageTemplates/TemplateCanvas';
 import TemplatePreviewThumb from '@/components/admin/imageTemplates/TemplatePreviewThumb';
 import CollageSlidesRenderer from '@/components/video/CollageSlidesRenderer';
+import VideoTemplateRenderer from '@/components/video/VideoTemplateRenderer';
+import LayerAdjustPanel from '@/components/tenant/redes/LayerAdjustPanel';
+import { applyOverrides, geometryPatch, type LayerOverrides } from '@/lib/admin/imageTemplates/overrides';
+import { fitsVideoTemplate, type VideoFramePlates } from '@/lib/video/videoTemplate';
 import { ASPECT_RATIOS, collageCapacity, firstName } from '@/lib/admin/imageTemplates/constants';
 import type { AspectRatio, CollageLayer, CollagePhoto, ImageTemplate, Layer } from '@/lib/admin/imageTemplates/types';
 import type { CollageItem } from '@/lib/tenant/imageTemplates';
@@ -63,7 +67,7 @@ function templateHasLogo(t: ImageTemplate | null): boolean {
 
 const isMobile = () => typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 
-type Step = 'idle' | 'collages' | 'encoding';
+type Step = 'idle' | 'collages' | 'template' | 'encoding';
 
 /**
  * Video de homenaje: la foto principal de cada mascota entregada (2 s c/u) o los collages
@@ -71,7 +75,7 @@ type Step = 'idle' | 'collages' | 'encoding';
  * una esquina. Se crea en el navegador y se descarga como MP4; no se guarda en la nube.
  * Lo usa el crematorio (paga en créditos) y el SuperAdmin (gratis), con su `api`.
  */
-export default function TributeVideoStudio({ api, scope, costs, credits, tenant, templates, bindingsBase, buyHref, onToast, onCharged }: {
+export default function TributeVideoStudio({ api, scope, costs, credits, tenant, templates, videoTemplates = [], bindingsBase, buyHref, onToast, onCharged }: {
     api: VideoApi;
     /** Clave de caché: «tenant» o «admin-<id>». */
     scope: string;
@@ -80,6 +84,8 @@ export default function TributeVideoStudio({ api, scope, costs, credits, tenant,
     credits: number | null;
     tenant: { name: string; logo_url: string | null };
     templates: ImageTemplate[];
+    /** Plantillas de video (kind 'video'): diseño con marco para el video de fotos. */
+    videoTemplates?: ImageTemplate[];
     bindingsBase: Record<string, string>;
     buyHref?: string;
     onToast: (msg: string, kind: 'success' | 'error') => void;
@@ -101,7 +107,39 @@ export default function TributeVideoStudio({ api, scope, costs, credits, tenant,
     const [removed, setRemoved] = useState<number[]>([]);
     const [order, setOrder] = useState<number[] | null>(null);
 
-    const [format, setFormat] = useState<VideoFormat>('9:16');
+    const [formatPick, setFormat] = useState<VideoFormat>('9:16');
+    // Diseño del video de fotos: null = sin plantilla (foto a pantalla completa).
+    const usableVideoTpls = useMemo(() => videoTemplates.filter(fitsVideoTemplate), [videoTemplates]);
+    const [videoTplId, setVideoTplId] = useState<number | null>(null);
+    const baseVideoTpl = kind === 'photos' ? usableVideoTpls.find(t => t.id === videoTplId) || null : null;
+    // «Ajustar elementos»: mover, achicar u ocultar capas solo en este video (la plantilla no cambia).
+    const [overrides, setOverrides] = useState<LayerOverrides>({});
+    const [adjusting, setAdjusting] = useState(false);
+    const [adjustSel, setAdjustSel] = useState<string | null>(null);
+    const [adjustTplId, setAdjustTplId] = useState<number | null>(null);
+    if ((baseVideoTpl?.id ?? null) !== adjustTplId) {
+        setAdjustTplId(baseVideoTpl?.id ?? null);
+        setOverrides({});
+        setAdjusting(false);
+        setAdjustSel(null);
+    }
+    const videoTpl = useMemo(() => (baseVideoTpl ? { ...baseVideoTpl, definition: applyOverrides(baseVideoTpl.definition, overrides) } : null),
+        [baseVideoTpl, overrides]);
+    /** El marco nunca se oculta: sin él no hay dónde poner las fotos. */
+    const setVideoOverrides = (next: LayerOverrides) => {
+        const out: LayerOverrides = {};
+        for (const [id, o] of Object.entries(next)) {
+            const isFrame = baseVideoTpl?.definition.layers.some(l => l.id === id && l.type === 'photo');
+            const { hidden, ...geo } = o;
+            out[id] = isFrame || !hidden ? geo : o;
+        }
+        setOverrides(out);
+    };
+    // Con plantilla solo se ofrecen sus formatos.
+    const formatOptions = videoTpl ? VIDEO_FORMATS.filter(f => videoTpl.supported_ratios.includes(f.value as AspectRatio)) : VIDEO_FORMATS;
+    const format: VideoFormat = formatOptions.some(f => f.value === formatPick) ? formatPick : (formatOptions[0]?.value || '9:16');
+    const [videoJob, setVideoJob] = useState<{ names: string[] } | null>(null);
+    const [previewPlates, setPreviewPlates] = useState<{ key: string; plates: VideoFramePlates; overlays: (Blob | null)[] } | null>(null);
     const [secs, setSecs] = useState<Record<VideoKind, number>>({ photos: 2, layouts: 4 });
     const [showNames, setShowNames] = useState(true);
     const [showLogo, setShowLogo] = useState(true);
@@ -182,7 +220,7 @@ export default function TributeVideoStudio({ api, scope, costs, credits, tenant,
     const toBase = costs && priceInfo && priceInfo.extra > 0 ? priceInfo.extra : 0;
     const fmt = VIDEO_FORMATS.find(f => f.value === format)!;
     const label = mode === 'month' ? (months.find(m => m.value === month)?.label || '') : (data?.label || '');
-    const logoInTemplate = kind === 'layouts' && templateHasLogo(template);
+    const logoInTemplate = (kind === 'layouts' && templateHasLogo(template)) || templateHasLogo(videoTpl);
     const brand = { show: showLogo && !logoInTemplate, corner, plain: logoPlain, logoUrl: tenant.logo_url, name: tenant.name };
     const nameStyle = useMemo(() => ({ font: nameFontV, size: nameSize }), [nameFontV, nameSize]);
 
@@ -203,6 +241,18 @@ export default function TributeVideoStudio({ api, scope, costs, credits, tenant,
         date: new Date().toLocaleDateString('es-CL', { day: 'numeric', month: 'long', year: 'numeric' }),
     });
 
+    const videoBindings: Bindings = useMemo(() => ({
+        ...bindingsBase,
+        period_label: label,
+        period_count: String(ordered.length),
+        phrase: phrase || videoTpl?.default_phrase || '',
+        date: new Date().toLocaleDateString('es-CL', { day: 'numeric', month: 'long', year: 'numeric' }),
+    }), [bindingsBase, label, ordered.length, phrase, videoTpl]);
+    const slideNames = useMemo(() => ordered.map(p => (showNames ? firstName(p.pet_name) : '')), [ordered, showNames]);
+    const previewNames = useMemo(() => slideNames.slice(0, 12), [slideNames]);
+    const previewKey = videoTpl ? `${videoTpl.id}|${format}|${previewNames.join(',')}|${JSON.stringify(videoBindings)}|${JSON.stringify(overrides)}` : '';
+    const previewReady = !videoTpl || previewPlates?.key === previewKey;
+
     const photoSlides: Slide[] = useMemo(
         () => ordered.map(p => ({ src: p.url, name: showNames ? firstName(p.pet_name) : '' })),
         [ordered, showNames],
@@ -211,11 +261,14 @@ export default function TributeVideoStudio({ api, scope, costs, credits, tenant,
     // Vista previa en vivo del video de fotos (sin codificar).
     useEffect(() => {
         if (kind !== 'photos' || !previewRef.current || !photoSlides.length || step !== 'idle') return;
-        return startPreview(previewRef.current, photoSlides.slice(0, 12),
-            { width: fmt.width / 2, height: fmt.height / 2, secondsPerSlide: seconds, fit: 'cover', brand, nameStyle });
+        if (videoTpl && !previewReady) return;
+        const frame = videoTpl && previewPlates ? previewPlates.plates : null;
+        const slides = photoSlides.slice(0, 12).map((sl, i) => (frame ? { ...sl, overlay: previewPlates!.overlays[i] } : sl));
+        return startPreview(previewRef.current, slides,
+            { width: fmt.width / 2, height: fmt.height / 2, secondsPerSlide: seconds, fit: 'cover', brand, nameStyle, frame });
         // brand se arma en cada render: se comparan sus valores.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [kind, photoSlides, seconds, fmt.width, fmt.height, step, brand.show, brand.corner, brand.plain, brand.logoUrl, brand.name, nameStyle]);
+    }, [kind, photoSlides, seconds, fmt.width, fmt.height, step, brand.show, brand.corner, brand.plain, brand.logoUrl, brand.name, nameStyle, videoTpl, previewReady, previewPlates]);
 
     useEffect(() => {
         if (!templateId && templates[0]) setTemplateId(templates[0].id);
@@ -232,11 +285,11 @@ export default function TributeVideoStudio({ api, scope, costs, credits, tenant,
 
     const filename = () => `video-homenaje-${kind === 'photos' ? 'fotos' : 'collages'}-${(label || 'mascotas').replace(/\s+/g, '-').toLowerCase()}.mp4`;
 
-    const encode = async (slides: Slide[], fit: 'cover' | 'contain', from: number) => {
+    const encode = async (slides: Slide[], fit: 'cover' | 'contain', from: number, frame: VideoFramePlates | null = null) => {
         setStep('encoding');
         setPlayingId(null);
         const musicUrl = canMusic && melody ? melody.url : null;
-        const { blob, music } = await renderVideo(slides, { width: fmt.width, height: fmt.height, secondsPerSlide: seconds, fit, brand, musicUrl, nameStyle }, {
+        const { blob, music } = await renderVideo(slides, { width: fmt.width, height: fmt.height, secondsPerSlide: seconds, fit, brand, musicUrl, nameStyle, frame }, {
             signal: abortRef.current?.signal,
             onProgress: (p) => setProgress(from + p * (1 - from)),
         });
@@ -250,6 +303,7 @@ export default function TributeVideoStudio({ api, scope, costs, credits, tenant,
     const finish = () => {
         setStep('idle');
         setJob(null);
+        setVideoJob(null);
         setProgress(0);
         abortRef.current = null;
     };
@@ -263,11 +317,13 @@ export default function TributeVideoStudio({ api, scope, costs, credits, tenant,
 
     const create = async () => {
         setConfirm(false);
+        setAdjusting(false);
+        setAdjustSel(null);
         setNoCredits(null);
         const ids = kind === 'photos' ? ordered.map(p => p.pet_id) : groups.flat().map(p => p.pet_id);
         let charge: VideoCharge;
         try {
-            charge = await api.charge({ kind, template_id: kind === 'layouts' ? template?.id : null, pet_ids: ids, label });
+            charge = await api.charge({ kind, template_id: kind === 'layouts' ? template?.id : (videoTpl?.id ?? null), pet_ids: ids, label });
         } catch (e) {
             const err = e as { message?: string; data?: { detail?: { code?: string; message?: string } } };
             if (err?.data?.detail?.code === 'no_ai_credits') setNoCredits(err.data.detail.message || 'No tienes créditos suficientes.');
@@ -278,6 +334,12 @@ export default function TributeVideoStudio({ api, scope, costs, credits, tenant,
         qc.invalidateQueries({ queryKey: ['video-history', scope] });
         abortRef.current = new AbortController();
         setProgress(0);
+        if (kind === 'photos' && videoTpl) {
+            // Primero se dibujan las partes de la plantilla (fondo, encima y cada nombre) y luego se codifica.
+            setStep('template');
+            setVideoJob({ names: slideNames });
+            return;
+        }
         if (kind === 'photos') {
             encode(photoSlides, 'cover', 0).catch(fail);
             return;
@@ -326,6 +388,24 @@ export default function TributeVideoStudio({ api, scope, costs, credits, tenant,
                             ? 'Una foto por cada mascota despedida, con su nombre y un fundido suave entre cada una.'
                             : 'Las fotos se juntan en collages con la plantilla que elijas; cada collage aparece con un fundido suave.'}
                     </p>
+                    {kind === 'photos' && usableVideoTpls.length > 0 && (
+                        <div>
+                            <label className={labelCls}>Diseño</label>
+                            <div className="grid grid-cols-3 gap-2">
+                                <button type="button" disabled={busy} onClick={() => setVideoTplId(null)}
+                                    className={`rounded-xl border-2 transition flex flex-col items-center justify-center gap-1 h-[104px] text-[10px] font-bold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-white/5 ${!videoTpl ? 'border-primary' : 'border-transparent hover:border-slate-300 dark:hover:border-white/20'}`}>
+                                    <Film size={18} /> Foto completa
+                                </button>
+                                {usableVideoTpls.map(t => (
+                                    <button key={t.id} type="button" disabled={busy} onClick={() => setVideoTplId(t.id)} title={t.name}
+                                        className={`rounded-xl overflow-hidden border-2 transition ${videoTpl?.id === t.id ? 'border-primary' : 'border-transparent hover:border-slate-300 dark:hover:border-white/20'}`}>
+                                        <TemplatePreviewThumb template={t} className="h-20 w-full" />
+                                        <span className="block truncate px-1 py-1 text-[10px] font-bold text-slate-600 dark:text-slate-300">{t.name}</span>
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                    )}
                     {kind === 'layouts' && (templates.length === 0 ? (
                         <p className="text-xs text-slate-500">Aún no hay plantillas de collage disponibles.</p>
                     ) : (
@@ -371,11 +451,11 @@ export default function TributeVideoStudio({ api, scope, costs, credits, tenant,
                             )}
                         </>
                     )}
-                    {kind === 'layouts' && (
+                    {(kind === 'layouts' || (videoTpl && videoTpl.definition.layers.some(l => l.type === 'text' && l.binding === 'phrase'))) && (
                         <div>
                             <label className={labelCls}>Frase (opcional)</label>
                             <input value={phrase} maxLength={160} disabled={busy} onChange={(e) => setPhrase(e.target.value)}
-                                placeholder={template?.default_phrase || 'Siempre en nuestro corazón'} className={inputCls} />
+                                placeholder={(kind === 'layouts' ? template : videoTpl)?.default_phrase || 'Siempre en nuestro corazón'} className={inputCls} />
                         </div>
                     )}
                 </div>
@@ -428,8 +508,8 @@ export default function TributeVideoStudio({ api, scope, costs, credits, tenant,
                 {/* Diseño */}
                 <div className={cardCls}>
                     <label className={labelCls}>Formato</label>
-                    <div className="grid grid-cols-3 gap-1 bg-slate-100 dark:bg-white/5 p-1 rounded-xl">
-                        {VIDEO_FORMATS.map(f => (
+                    <div className={`grid ${formatOptions.length >= 4 ? 'grid-cols-4' : formatOptions.length === 3 ? 'grid-cols-3' : formatOptions.length === 2 ? 'grid-cols-2' : 'grid-cols-1'} gap-1 bg-slate-100 dark:bg-white/5 p-1 rounded-xl`}>
+                        {formatOptions.map(f => (
                             <button key={f.value} type="button" disabled={busy} onClick={() => setFormat(f.value)} className={`${segCls(format === f.value)} flex-col !gap-0`} title={f.hint}>
                                 {f.label}<span className="text-[9px] font-semibold opacity-70">{f.value}</span>
                             </button>
@@ -451,7 +531,10 @@ export default function TributeVideoStudio({ api, scope, costs, credits, tenant,
                             Nombre de cada mascota al pie
                         </label>
                     )}
-                    {kind === 'photos' && showNames && (
+                    {kind === 'photos' && showNames && videoTpl && (
+                        <p className="text-[11px] text-slate-500">La letra y la posición del nombre las define el diseño.</p>
+                    )}
+                    {kind === 'photos' && showNames && !videoTpl && (
                         <div className="grid grid-cols-2 gap-2">
                             <select value={nameFontV} disabled={busy} onChange={(e) => setNameFont(e.target.value)} className={inputCls} aria-label="Tipo de letra del nombre">
                                 {NAME_FONTS.map(f => <option key={f.value} value={f.value}>{f.label}</option>)}
@@ -544,9 +627,17 @@ export default function TributeVideoStudio({ api, scope, costs, credits, tenant,
             <div className="flex-1 flex flex-col items-center gap-4 min-w-0 w-full">
                 <div className="rounded-2xl overflow-hidden shadow-xl border border-slate-200 dark:border-white/10 bg-black"
                     style={{ width: format === '9:16' ? 300 : 400, aspectRatio: `${fmt.width} / ${fmt.height}`, maxWidth: '100%' }}>
-                    {kind === 'photos' ? (
+                    {kind === 'photos' && adjusting && videoTpl && ordered[0] ? (
+                        <TemplateCanvas width={format === '9:16' ? 300 : 400} height={(format === '9:16' ? 300 : 400) * fmt.height / fmt.width}
+                            definition={videoTpl.definition} bindings={{ ...videoBindings, pet_name: slideNames[0] || '' }}
+                            photoUrl={ordered[0].url}
+                            editable selectedId={adjustSel} onSelect={setAdjustSel}
+                            onLayerChange={(id, patch) => setVideoOverrides({ ...overrides, [id]: { ...overrides[id], ...geometryPatch(patch) } })} />
+                    ) : kind === 'photos' ? (
                         ordered.length > 0
-                            ? <canvas ref={previewRef} className="w-full h-full" />
+                            ? (previewReady
+                                ? <canvas ref={previewRef} className="w-full h-full" />
+                                : <div className="w-full h-full flex flex-col items-center justify-center gap-2 text-slate-400 text-xs"><Loader2 className="animate-spin" size={22} /> Preparando el diseño…</div>)
                             : <div className="w-full h-full flex items-center justify-center text-slate-500"><Film size={40} /></div>
                     ) : template && groups[0] ? (
                         <div className="w-full h-full flex items-center justify-center">
@@ -562,8 +653,14 @@ export default function TributeVideoStudio({ api, scope, costs, credits, tenant,
                         <div className="w-full h-full flex items-center justify-center text-slate-500"><LayoutGrid size={40} /></div>
                     )}
                 </div>
+                {baseVideoTpl && !busy && ordered.length > 0 && (
+                    <LayerAdjustPanel layers={baseVideoTpl.definition.layers} overrides={overrides} onChange={setVideoOverrides}
+                        active={adjusting} onToggle={(on) => { setAdjusting(on); if (!on) setAdjustSel(null); }}
+                        selectedId={adjustSel} onSelect={setAdjustSel}
+                        noHide={baseVideoTpl.definition.layers.filter(l => l.type === 'photo').map(l => l.id)} />
+                )}
                 <p className="text-[11px] text-slate-500 text-center">
-                    {kind === 'photos' ? 'Vista previa de las primeras fotos.' : 'Vista previa del primer collage.'}
+                    {kind === 'photos' && adjusting ? 'Arrastra los elementos sobre la primera foto; al terminar, apaga «Ajustar elementos» para ver el video.' : kind === 'photos' ? 'Vista previa de las primeras fotos.' : 'Vista previa del primer collage.'}
                     {' '}Duración: <b>{mmss(duration)}</b> · {slidesCount} {kind === 'photos' ? 'fotos' : 'collages'} · {fmt.hint}
                 </p>
                 {tooLong && (
@@ -584,7 +681,7 @@ export default function TributeVideoStudio({ api, scope, costs, credits, tenant,
                         </div>
                         <div className="flex items-center justify-between text-xs text-slate-600 dark:text-slate-300">
                             <span className="flex items-center gap-1.5"><Loader2 size={12} className="animate-spin" />
-                                {step === 'collages' ? 'Preparando los collages…' : 'Creando el video…'} {Math.round(progress * 100)} %
+                                {step === 'collages' ? 'Preparando los collages…' : step === 'template' ? 'Preparando el diseño…' : 'Creando el video…'} {Math.round(progress * 100)} %
                             </span>
                             <button type="button" onClick={() => abortRef.current?.abort()} className="font-bold text-red-600 hover:underline">Cancelar</button>
                         </div>
@@ -596,7 +693,7 @@ export default function TributeVideoStudio({ api, scope, costs, credits, tenant,
                         <Clapperboard size={16} /> Crear video{costs ? ` · ${cost} crédito${cost === 1 ? '' : 's'}` : ' (sin costo)'}
                     </button>
                 )}
-                {costs && priceInfo && units > 0 && step !== 'collages' && step !== 'encoding' && (
+                {costs && priceInfo && units > 0 && !busy && (
                     <div className="w-full max-w-md rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/[0.03] px-3 py-2 text-xs text-slate-600 dark:text-slate-300 space-y-1">
                         <div className="flex justify-between gap-3">
                             <span>Hasta {unitText(kind, costs[kind].included)}</span>
@@ -672,6 +769,28 @@ export default function TributeVideoStudio({ api, scope, costs, credits, tenant,
                 </div>
             )}
 
+            {/* Vista previa con diseño: partes de la plantilla a la mitad del tamaño. */}
+            {videoTpl && !previewReady && !adjusting && step === 'idle' && ordered.length > 0 && (
+                <VideoTemplateRenderer key={previewKey}
+                    template={videoTpl} names={previewNames} bindings={videoBindings}
+                    width={fmt.width / 2} height={fmt.height / 2} pixelRatio={1}
+                    onError={() => setPreviewPlates(null)}
+                    onDone={(plates, overlays) => setPreviewPlates({ key: previewKey, plates, overlays })}
+                />
+            )}
+            {videoJob && videoTpl && step === 'template' && (
+                <VideoTemplateRenderer
+                    template={videoTpl} names={videoJob.names} bindings={videoBindings}
+                    width={fmt.width / 2} height={fmt.height / 2} pixelRatio={2}
+                    signal={abortRef.current?.signal}
+                    onProgress={(p) => setProgress(p * 0.15)}
+                    onError={fail}
+                    onDone={(plates, overlays) => {
+                        if (abortRef.current?.signal.aborted) { fail(new DOMException('Cancelado', 'AbortError')); return; }
+                        encode(photoSlides.map((sl, i) => ({ ...sl, overlay: overlays[i] })), 'cover', 0.15, plates).catch(fail);
+                    }}
+                />
+            )}
             {job && template && step === 'collages' && (
                 <CollageSlidesRenderer
                     template={template} groups={job.groups} bindingsFor={(g) => bindingsFor(g)}

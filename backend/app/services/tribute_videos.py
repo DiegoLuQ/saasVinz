@@ -164,13 +164,24 @@ def _clean_request(kind: str, template_id: Optional[int], pet_ids: list[int]) ->
     return ids
 
 
-def _check_template(db: Session, tenant_id: int, template_id: Optional[int]) -> None:
+def video_frame(t: Optional[models.ImageTemplate]) -> Optional[dict]:
+    """Marco «Foto de la mascota» de una plantilla de video (la única capa de foto)."""
+    layers = (t.definition or {}).get("layers") if t is not None and isinstance(t.definition, dict) else None
+    photos = [l for l in (layers or []) if isinstance(l, dict) and l.get("type") == "photo"]
+    return photos[0] if len(photos) == 1 else None
+
+
+def _check_template(db: Session, tenant_id: int, template_id: Optional[int], kind: str = "layouts") -> None:
+    """layouts = plantilla de collage (obligatoria); photos = plantilla de video (opcional)."""
     if not template_id:
         return
     t = db.query(models.ImageTemplate).filter(models.ImageTemplate.id == template_id).first()
-    if (t is None or not t.is_active or getattr(t, "kind", "social") != "collage"
-            or (t.tenant_id is not None and t.tenant_id != tenant_id)):
-        raise HTTPException(status_code=400, detail="Plantilla de collage no disponible.")
+    want = "video" if kind == "photos" else "collage"
+    if (t is None or not t.is_active or getattr(t, "kind", "social") != want
+            or (t.tenant_id is not None and t.tenant_id != tenant_id)
+            or (want == "video" and video_frame(t) is None)):
+        what = "de video" if want == "video" else "de collage"
+        raise HTTPException(status_code=400, detail=f"Plantilla {what} no disponible.")
 
 
 def _check_pets(db: Session, tenant_id: int, pet_ids: list[int]) -> None:
@@ -215,7 +226,7 @@ def charge(db: Session, tenant: models.Tenant, *, kind: str, template_id: Option
     if not allowed(tenant):
         raise not_in_plan()
     ids = _clean_request(kind, template_id, pet_ids)
-    _check_template(db, tenant.id, template_id)
+    _check_template(db, tenant.id, template_id, kind)
     _check_pets(db, tenant.id, ids)
     fp = fingerprint(kind, template_id, ids)
 

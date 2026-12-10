@@ -258,3 +258,43 @@ def test_aislamiento_entre_crematorios(client, auth, db, world):
         s.delete(s.get(models.ImageTemplate, t.id))
         s.commit()
         s.close()
+
+
+def test_plantilla_de_video_en_video_de_fotos(client, auth, db, world):
+    """El video de fotos acepta una plantilla de video (un solo marco); no una de collage,
+    ni una sin marco, ni una exclusiva de otro crematorio. El precio no cambia."""
+    tag = uuid.uuid4().hex[:6]
+    foto = _delivered(client, auth("a"), tag, "Marco")
+    marco = {"type": "photo", "id": "f", "x": 50, "y": 45, "width": 80, "height": 45, "shape": "rounded"}
+    s = SessionLocal()
+    apply_bypass_rls(s)
+    ok = models.ImageTemplate(name=f"Video {tag}", kind="video", is_active=True, supported_ratios=["3:4"],
+                              definition={"background": {}, "layers": [marco]})
+    sin_marco = models.ImageTemplate(name=f"Sin marco {tag}", kind="video", is_active=True, supported_ratios=["3:4"],
+                                     definition={"background": {}, "layers": []})
+    de_b = models.ImageTemplate(name=f"Video B {tag}", kind="video", is_active=True, supported_ratios=["3:4"],
+                                tenant_id=world["tenant_b"], definition={"background": {}, "layers": [marco]})
+    collage = models.ImageTemplate(name=f"Collage {tag}", kind="collage", is_active=True, supported_ratios=["9:16"],
+                                   definition={"layers": [{"type": "collage", "cols": 2, "rows": 2}]})
+    s.add_all([ok, sin_marco, de_b, collage])
+    s.commit()
+    try:
+        _set_extra(db, world["tenant_a"], extra=50)
+        for bad in (sin_marco, de_b, collage):
+            r = client.post(f"{URL}/charge", headers=auth("a"),
+                            json={"kind": "photos", "template_id": bad.id, "pet_ids": [foto]})
+            assert r.status_code == 400, (bad.name, r.text)
+        assert _balance(db, world["tenant_a"])[1] == 50
+        r = client.post(f"{URL}/charge", headers=auth("a"),
+                        json={"kind": "photos", "template_id": ok.id, "pet_ids": [foto]})
+        assert r.status_code == 200, r.text
+        assert r.json()["credits"] == tv.video_price(db, "photos", ok.id, 1)["total"]
+        # Lista de plantillas del crematorio: las de video aparecen con kind=video.
+        ids = [t["id"] for t in client.get("/api/internal/image-templates", headers=auth("a"),
+                                           params={"kind": "video", "page_size": 60}).json()["items"]]
+        assert ok.id in ids and de_b.id not in ids and collage.id not in ids
+    finally:
+        for t in (ok, sin_marco, de_b, collage):
+            s.delete(s.get(models.ImageTemplate, t.id))
+        s.commit()
+        s.close()

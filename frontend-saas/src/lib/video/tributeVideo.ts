@@ -14,6 +14,7 @@
  */
 import { ArrayBufferTarget, Muxer } from 'mp4-muxer';
 import { toLocalProxy } from '@/lib/admin/imageTemplates/proxy';
+import type { FrameGeometry, VideoFramePlates } from '@/lib/video/videoTemplate';
 
 export const FPS = 30;
 export const TRANSITION_S = 0.8;
@@ -21,12 +22,13 @@ const FADE_IN_S = 0.6;
 const FADE_OUT_S = 0.8;
 const ZOOM = 0.03;
 
-export type VideoFormat = '9:16' | '4:5' | '1:1';
+export type VideoFormat = '9:16' | '4:5' | '3:4' | '1:1';
 export type LogoCorner = 'br' | 'bl' | 'tr' | 'tl';
 
 export const VIDEO_FORMATS: { value: VideoFormat; label: string; hint: string; width: number; height: number }[] = [
     { value: '9:16', label: 'Reels / Historias', hint: '9:16 · 1080×1920', width: 1080, height: 1920 },
     { value: '4:5', label: 'Publicación', hint: '4:5 · 1080×1350', width: 1080, height: 1350 },
+    { value: '3:4', label: 'Vertical', hint: '3:4 · 1080×1440', width: 1080, height: 1440 },
     { value: '1:1', label: 'Cuadrado', hint: '1:1 · 1080×1080', width: 1080, height: 1080 },
 ];
 
@@ -42,6 +44,8 @@ export interface Slide {
     src: string | Blob;
     /** Nombre que se escribe al pie (vacío = sin nombre). */
     name?: string;
+    /** Con plantilla de video: su nombre ya dibujado con la letra de la plantilla (transparente). */
+    overlay?: Blob | null;
 }
 
 export interface Brand {
@@ -64,6 +68,99 @@ export interface VideoOptions {
     musicUrl?: string | null;
     /** Letra y tamaño del nombre al pie (por defecto Georgia mediana). */
     nameStyle?: NameStyle;
+    /** Plantilla de video: fondo y capas ya dibujados + marco donde va cada foto. */
+    frame?: VideoFramePlates | null;
+}
+
+/** Partes decodificadas de la plantilla de video (se decodifican una vez por video). */
+interface TemplateAssets {
+    under: ImageBitmap;
+    over: ImageBitmap | null;
+    overlays: SlideCache | null;
+    g: FrameGeometry;
+}
+
+async function loadTemplateAssets(opts: VideoOptions, slides: Slide[]): Promise<TemplateAssets | null> {
+    if (!opts.frame) return null;
+    const under = await createImageBitmap(opts.frame.under);
+    const over = opts.frame.over ? await createImageBitmap(opts.frame.over) : null;
+    const overlays = slides.some(sl => sl.overlay)
+        ? new SlideCache(slides.map(sl => ({ src: sl.overlay || new Blob() })))
+        : null;
+    return { under, over, overlays, g: opts.frame.geometry };
+}
+
+function closeTemplateAssets(a: TemplateAssets | null) {
+    if (!a) return;
+    a.under.close();
+    a.over?.close();
+    a.overlays?.close();
+}
+
+/** Contorno del marco (misma forma que el editor: círculo, redondeado 18 % o cuadrado). */
+function framePath(ctx: CanvasRenderingContext2D, shape: FrameGeometry['shape'], x: number, y: number, w: number, h: number) {
+    ctx.beginPath();
+    if (shape === 'circle') {
+        ctx.ellipse(x + w / 2, y + h / 2, w / 2, h / 2, 0, 0, Math.PI * 2);
+    } else if (shape === 'rounded') {
+        const rr = Math.min(w, h) * 0.18;
+        ctx.moveTo(x + rr, y);
+        ctx.lineTo(x + w - rr, y);
+        ctx.quadraticCurveTo(x + w, y, x + w, y + rr);
+        ctx.lineTo(x + w, y + h - rr);
+        ctx.quadraticCurveTo(x + w, y + h, x + w - rr, y + h);
+        ctx.lineTo(x + rr, y + h);
+        ctx.quadraticCurveTo(x, y + h, x, y + h - rr);
+        ctx.lineTo(x, y + rr);
+        ctx.quadraticCurveTo(x, y, x + rr, y);
+    } else {
+        ctx.rect(x, y, w, h);
+    }
+    ctx.closePath();
+}
+
+/** Cuadro con plantilla: fondo fijo, la foto dentro del marco (fundido + acercamiento) y lo de encima. */
+async function drawTemplateFrame(
+    ctx: CanvasRenderingContext2D, W: number, H: number, a: TemplateAssets, cache: SlideCache,
+    layers: { i: number; alpha: number; progress: number }[],
+) {
+    const { g } = a;
+    const fx = g.x * W, fy = g.y * H, fw = g.w * W, fh = g.h * H;
+    ctx.drawImage(a.under, 0, 0, W, H);
+    for (const l of layers) {
+        const img = await cache.get(l.i);
+        if (!img) continue;
+        ctx.save();
+        ctx.globalAlpha = l.alpha;
+        framePath(ctx, g.shape, fx, fy, fw, fh);
+        ctx.clip();
+        const scale = Math.max(fw / img.width, fh / img.height) * (1 + ZOOM * l.progress);
+        const w = img.width * scale;
+        const h = img.height * scale;
+        ctx.drawImage(img, fx + (fw - w) / 2, fy + (fh - h) / 2, w, h);
+        ctx.restore();
+    }
+    if (g.border > 0) {
+        ctx.save();
+        framePath(ctx, g.shape, fx, fy, fw, fh);
+        ctx.clip();
+        ctx.lineWidth = g.border * W * 2;
+        ctx.strokeStyle = g.borderColor;
+        framePath(ctx, g.shape, fx, fy, fw, fh);
+        ctx.stroke();
+        ctx.restore();
+    }
+    if (a.over) ctx.drawImage(a.over, 0, 0, W, H);
+    if (a.overlays) {
+        for (const l of layers) {
+            const ov = await a.overlays.get(l.i);
+            if (!ov) continue;
+            ctx.save();
+            ctx.globalAlpha = l.alpha;
+            ctx.drawImage(ov, 0, 0, W, H);
+            ctx.restore();
+        }
+    }
 }
 
 export type NameSize = 's' | 'm' | 'l' | 'xl';
@@ -361,7 +458,7 @@ function drawBadge(ctx: CanvasRenderingContext2D, badge: HTMLCanvasElement, corn
 /** Dibuja el cuadro del segundo `t` del video (también se usa en la vista previa). */
 export async function drawFrame(
     ctx: CanvasRenderingContext2D, t: number, slides: Slide[], cache: SlideCache, opts: VideoOptions,
-    badge: HTMLCanvasElement | null,
+    badge: HTMLCanvasElement | null, tpl: TemplateAssets | null = null,
 ) {
     const { width: W, height: H, secondsPerSlide: D, fit } = opts;
     const total = slides.length * D;
@@ -370,6 +467,23 @@ export async function drawFrame(
 
     ctx.fillStyle = '#000';
     ctx.fillRect(0, 0, W, H);
+
+    if (tpl) {
+        const visibleT = D + TRANSITION_S;
+        const layers = [{ i: idx, alpha: 1, progress: Math.min(1, (local + (idx > 0 ? TRANSITION_S : 0)) / visibleT) }];
+        const start = D - TRANSITION_S;
+        if (idx < slides.length - 1 && local > start) {
+            layers.push({ i: idx + 1, alpha: ease((local - start) / TRANSITION_S), progress: (local - start) / visibleT });
+        }
+        await drawTemplateFrame(ctx, W, H, tpl, cache, layers);
+        if (badge) drawBadge(ctx, badge, opts.brand.corner, W, H);
+        const fadeT = t < FADE_IN_S ? 1 - ease(t / FADE_IN_S) : t > total - FADE_OUT_S ? ease((t - (total - FADE_OUT_S)) / FADE_OUT_S) : 0;
+        if (fadeT > 0) {
+            ctx.fillStyle = `rgba(0,0,0,${fadeT})`;
+            ctx.fillRect(0, 0, W, H);
+        }
+        return;
+    }
 
     const paint = async (i: number, alpha: number, progress: number) => {
         const img = await cache.get(i);
@@ -411,18 +525,25 @@ export function startPreview(canvas: HTMLCanvasElement, slides: Slide[], opts: V
     const total = durationOf(slides.length, opts.secondsPerSlide);
     buildBadge(opts.brand, opts.width).then(b => { badge = b; });
     if (opts.nameStyle) loadNameFont(opts.nameStyle).catch(() => { });
+    let tpl: TemplateAssets | null = null;
+    let tplReady = !opts.frame;
+    loadTemplateAssets(opts, slides).then(a => { if (stop) closeTemplateAssets(a); else tpl = a; }).catch(() => { }).finally(() => { tplReady = true; });
     const t0 = performance.now();
     const loop = async () => {
         if (stop) return;
         const t = ((performance.now() - t0) / 1000) % Math.max(total, 0.1);
-        await cache.keep(Math.floor(t / opts.secondsPerSlide));
-        await drawFrame(ctx, t, slides, cache, opts, badge);
+        if (tplReady) {
+            const i = Math.floor(t / opts.secondsPerSlide);
+            await cache.keep(i);
+            await tpl?.overlays?.keep(i);
+            await drawFrame(ctx, t, slides, cache, opts, badge, tpl);
+        }
         if (!stop) requestAnimationFrame(loop);
     };
     canvas.width = opts.width;
     canvas.height = opts.height;
     requestAnimationFrame(loop);
-    return () => { stop = true; cache.close(); };
+    return () => { stop = true; cache.close(); closeTemplateAssets(tpl); };
 }
 
 const CODECS = ['avc1.640028', 'avc1.4d0028', 'avc1.42e028', 'avc1.640033'];
@@ -459,6 +580,7 @@ export async function renderVideo(
     const cache = new SlideCache(slides);
     const badge = await buildBadge(opts.brand, W);
     if (opts.nameStyle) await loadNameFont(opts.nameStyle);
+    const tpl = await loadTemplateAssets(opts, slides);
     const seconds = durationOf(slides.length, opts.secondsPerSlide);
     // Música: si el navegador no puede codificarla o la melodía falla, el video sale sin música.
     let music: AudioBuffer | null = null;
@@ -487,8 +609,10 @@ export async function renderVideo(
             if (signal?.aborted) throw new DOMException('Cancelado', 'AbortError');
             if (failure) throw failure;
             const t = f / FPS;
-            await cache.keep(Math.floor(t / opts.secondsPerSlide));
-            await drawFrame(ctx, t, slides, cache, opts, badge);
+            const slideI = Math.floor(t / opts.secondsPerSlide);
+            await cache.keep(slideI);
+            await tpl?.overlays?.keep(slideI);
+            await drawFrame(ctx, t, slides, cache, opts, badge, tpl);
             const frame = new VideoFrame(canvas, { timestamp: f * frameUs, duration: frameUs });
             encoder.encode(frame, { keyFrame: f % (FPS * 2) === 0 });
             frame.close();
@@ -504,6 +628,7 @@ export async function renderVideo(
     } finally {
         if (encoder.state !== 'closed') encoder.close();
         cache.close();
+        closeTemplateAssets(tpl);
     }
 }
 

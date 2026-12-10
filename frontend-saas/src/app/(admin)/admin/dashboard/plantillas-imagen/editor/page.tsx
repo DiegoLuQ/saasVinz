@@ -7,7 +7,7 @@ import {
     ArrowLeft, Save, Loader2, Type, Image as ImageIcon, Sticker, Trash2, ChevronUp, ChevronDown,
     Sparkles, Lock, AlertCircle, CheckCircle2, Layers, Settings2, AlignLeft, AlignCenter, AlignRight,
     Wand2, Globe, RotateCcw, Database, Plus, AlignHorizontalJustifyCenter, AlignVerticalJustifyCenter, Crosshair,
-    LayoutGrid, PawPrint,
+    LayoutGrid, PawPrint, Clapperboard,
 } from 'lucide-react';
 import { useAdminTenants } from '@/hooks/useAdminBootstrap';
 import { getImageUrl } from '@/lib/admin/api';
@@ -28,6 +28,7 @@ import type {
     TextBinding, TextLayer,
 } from '@/lib/admin/imageTemplates/types';
 import { TEXT_BG_DEFAULTS } from '@/lib/admin/imageTemplates/types';
+import { VIDEO_BINDINGS, VIDEO_TEMPLATE_RATIOS } from '@/lib/video/videoTemplate';
 
 const STAGE_MAX = 560;
 const SAMPLE_PHOTO_3_URL =
@@ -413,11 +414,12 @@ function TextProps({ layer, onChange, aiPreview, onAiPreview, maxChars, onMaxCha
     );
 }
 
-function PhotoProps({ layer, onChange }: { layer: PhotoLayer; onChange: (p: Partial<PhotoLayer>) => void }) {
+function PhotoProps({ layer, onChange, video }: { layer: PhotoLayer; onChange: (p: Partial<PhotoLayer>) => void; video?: boolean }) {
     return (
         <div className="space-y-4">
+            {video && <p className="text-[11px] text-white/50">Por este marco pasa la foto de cada mascota del video (se recorta para llenarlo).</p>}
             <div className="grid grid-cols-2 gap-3">
-                <Field label="Contenido">
+                {!video && <Field label="Contenido">
                     <select value={layer.source === 'ai' ? 'ai' : (layer.slot || 'photo_1')} className={inputCls}
                         onChange={(e) => {
                             const v = e.target.value;
@@ -428,7 +430,7 @@ function PhotoProps({ layer, onChange }: { layer: PhotoLayer; onChange: (p: Part
                         {PHOTO_SLOTS.map(s => <option key={s.value} value={s.value} className="bg-slate-900">{`Mascota · ${s.label}`}</option>)}
                         <option value="ai" className="bg-slate-900">Ilustración IA</option>
                     </select>
-                </Field>
+                </Field>}
                 <Field label="Forma">
                     <select value={layer.shape} onChange={(e) => onChange({ shape: e.target.value as PhotoLayer['shape'] })} className={inputCls}>
                         <option value="circle" className="bg-slate-900">Círculo / óvalo</option>
@@ -491,6 +493,7 @@ function EditorInner() {
         ai_text_max_chars: MAX_AI_TEXT_CHARS, tenant_id: null, is_active: true, kind: 'social',
     });
     const isCollage = form.kind === 'collage';
+    const isVideo = form.kind === 'video';
     const tenants = useAdminTenants();
     // Vista previa IA del editor (no se guarda en la plantilla): texto de la capa
     // "Texto IA", foto de prueba (Foto 1) e ilustración generada en la pestaña IA.
@@ -707,6 +710,18 @@ function EditorInner() {
         const hasCollage = form.definition.layers.some(l => l.type === 'collage');
         if (isCollage && !hasCollage) { showToast('Agrega la capa «Collage de fotos»', 'error'); setTab('capas'); return; }
         if (!isCollage && hasCollage) { showToast('La capa de collage solo va en plantillas de tipo Collage', 'error'); setTab('plantilla'); return; }
+        if (isVideo) {
+            const photos = form.definition.layers.filter(l => l.type === 'photo');
+            if (photos.length !== 1 || photos.some(l => l.type === 'photo' && l.source === 'ai')) {
+                showToast('Un video lleva un solo marco «Foto de la mascota»', 'error'); setTab('capas'); return;
+            }
+            if (form.definition.layers.some(l => l.type === 'text' && !VIDEO_BINDINGS.includes(l.binding))) {
+                showToast('Un video solo usa el nombre de la mascota y datos del crematorio: quita los otros datos', 'error'); setTab('capas'); return;
+            }
+            if (!form.supported_ratios.some(x => VIDEO_TEMPLATE_RATIOS.includes(x))) {
+                showToast('Elige un formato de video: 9:16, 4:5, 3:4 o 1:1', 'error'); setTab('plantilla'); return;
+            }
+        }
         if (isCollage && form.definition.layers.some(l => l.type === 'photo' || (l.type === 'text' && ['ai_text', 'pet_name', 'species', 'breed', 'age', 'size', 'birth_date', 'death_date', 'life_range', 'owner_name', 'owner_phone', 'owner_email'].includes(l.binding)))) {
             showToast('Un collage no usa fotos ni datos de una mascota: quita esas capas', 'error'); setTab('capas'); return;
         }
@@ -783,7 +798,7 @@ function EditorInner() {
                 {/* Panel lateral */}
                 <div className="w-full xl:w-[400px] shrink-0 bg-white/5 border border-white/10 rounded-2xl p-4 xl:max-h-[calc(100vh-180px)] xl:overflow-y-auto">
                     <div className="flex gap-1 mb-4 bg-black/20 p-1 rounded-xl">
-                        {([['plantilla', 'Plantilla', Settings2], ['capas', 'Capas', Layers], ['ia', 'IA', Sparkles]] as const).filter(([key]) => !(isCollage && key === 'ia')).map(([key, label, Icon]) => (
+                        {([['plantilla', 'Plantilla', Settings2], ['capas', 'Capas', Layers], ['ia', 'IA', Sparkles]] as const).filter(([key]) => !((isCollage || isVideo) && key === 'ia')).map(([key, label, Icon]) => (
                             <button key={key} onClick={() => setTab(key)}
                                 className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-bold transition-colors ${tab === key ? 'bg-primary text-white' : 'text-white/60 hover:text-white'}`}>
                                 <Icon size={13} /> {label}
@@ -794,10 +809,15 @@ function EditorInner() {
                     {tab === 'plantilla' && (
                         <div className="space-y-4">
                             <Field label="Tipo de plantilla">
-                                <div className="grid grid-cols-2 gap-2">
-                                    {([['social', 'Diseño por mascota', PawPrint], ['collage', 'Collage de fotos', LayoutGrid]] as const).map(([k, label, Icon]) => (
+                                <div className="grid grid-cols-3 gap-2">
+                                    {([['social', 'Diseño por mascota', PawPrint], ['collage', 'Collage de fotos', LayoutGrid], ['video', 'Video', Clapperboard]] as const).map(([k, label, Icon]) => (
                                         <button key={k} type="button" disabled={locked}
-                                            onClick={() => setForm(f => ({ ...f, kind: k }))}
+                                            onClick={() => setForm(f => ({
+                                                ...f, kind: k,
+                                                // Un video necesita algún formato de video (Reels, publicación, 3:4 o cuadrado).
+                                                supported_ratios: k === 'video' && !f.supported_ratios.some(x => VIDEO_TEMPLATE_RATIOS.includes(x))
+                                                    ? ['9:16'] : f.supported_ratios,
+                                            }))}
                                             className={`flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-bold disabled:opacity-50 ${form.kind === k ? 'bg-primary text-white' : 'bg-white/5 text-white/60'}`}>
                                             <Icon size={13} /> {label}
                                         </button>
@@ -806,7 +826,9 @@ function EditorInner() {
                                 <p className="text-[11px] text-white/40 mt-1.5">
                                     {isCollage
                                         ? 'Junta las fotos de las mascotas despedidas en un mes o las últimas N (Diseños para Redes → Collage).'
-                                        : 'Un diseño para una mascota: sus fotos, datos e IA.'}
+                                        : isVideo
+                                            ? 'Diseño del video de homenaje de fotos: fondo, logo y adornos fijos, y un marco «Foto de la mascota» por donde pasa cada foto con su nombre. Formatos de video: 9:16, 4:5, 3:4 y 1:1.'
+                                            : 'Un diseño para una mascota: sus fotos, datos e IA.'}
                                 </p>
                             </Field>
                             <Field label="Nombre">
@@ -898,7 +920,15 @@ function EditorInner() {
                                         <LayoutGrid size={16} /> Collage de fotos
                                     </button>
                                 )}
-                                {!isCollage && <>
+                                {isVideo && (
+                                    <button disabled={definition.layers.some(l => l.type === 'photo')}
+                                        title={definition.layers.some(l => l.type === 'photo') ? 'Ya tiene el marco: un video lleva uno solo' : undefined}
+                                        onClick={() => addLayer({ ...newPhotoLayer('photo_1'), x: 50, y: 45, width: 80, height: 45, shape: 'rounded', border_width: 0, glow_blur: 0 })}
+                                        className="col-span-2 flex flex-col items-center gap-1 py-3 rounded-lg bg-primary/15 hover:bg-primary/25 text-white text-[11px] font-bold disabled:opacity-40">
+                                        <ImageIcon size={16} /> Foto de la mascota (marco)
+                                    </button>
+                                )}
+                                {!isCollage && !isVideo && <>
                                 <button onClick={() => {
                                     const used = new Set(definition.layers.filter((l): l is PhotoLayer => l.type === 'photo' && l.source !== 'ai').map(l => l.slot || 'photo_1'));
                                     addLayer(newPhotoLayer(PHOTO_SLOTS.find(s => !used.has(s.value))?.value || 'photo_1'));
@@ -972,7 +1002,7 @@ function EditorInner() {
                                             aiPreview={aiText} onAiPreview={setAiPreviewText} maxChars={maxChars} kind={form.kind}
                                             onMaxChars={(v) => setForm(f => ({ ...f, ai_text_max_chars: v }))} />
                                     )}
-                                    {selected.type === 'photo' && <PhotoProps layer={selected} onChange={(p) => updateLayer(selected.id, p)} />}
+                                    {selected.type === 'photo' && <PhotoProps layer={selected} video={isVideo} onChange={(p) => updateLayer(selected.id, p)} />}
                                     {selected.type === 'collage' && <CollageProps layer={selected} onChange={(p) => updateLayer(selected.id, p)} />}
                                     {selected.type === 'sticker' && (
                                         <StickerProps layer={selected} onChange={(p) => updateLayer(selected.id, p)}
@@ -983,7 +1013,7 @@ function EditorInner() {
                         </div>
                     )}
 
-                    {tab === 'ia' && !isCollage && (
+                    {tab === 'ia' && !isCollage && !isVideo && (
                         <AiTab form={form} setForm={setForm} aiMeta={aiMeta} aiRatio={aiRatio} showToast={showToast}
                             hasAiText={definition.layers.some(l => l.type === 'text' && l.binding === 'ai_text')}
                             hasAiImage={!!aiLayer}

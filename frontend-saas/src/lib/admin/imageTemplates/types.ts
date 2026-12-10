@@ -153,7 +153,8 @@ export interface CollagePhoto {
 
 export type Layer = TextLayer | PhotoLayer | StickerLayer | CollageLayer;
 
-export type TemplateKind = 'social' | 'collage';
+/** social = diseño por mascota; collage = varias mascotas; video = marco para el video de homenaje. */
+export type TemplateKind = 'social' | 'collage' | 'video';
 
 export interface TemplateDefinition {
     background: BackgroundDef;

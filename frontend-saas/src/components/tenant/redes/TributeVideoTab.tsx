@@ -26,6 +26,10 @@ function VideoTab() {
         queryKey: ['tenant', 'image-templates', 'collage'],
         queryFn: () => listTenantImageTemplates(1, 60, 'collage'),
     });
+    const { data: videoTplPage } = useQuery({
+        queryKey: ['tenant', 'image-templates', 'video'],
+        queryFn: () => listTenantImageTemplates(1, 60, 'video'),
+    });
     const { data: bindings } = useQuery({ queryKey: ['tenant', 'render-data', 'none'], queryFn: () => getRenderData(null) });
 
     if (isLoading) return <div className="py-20 flex justify-center"><Loader2 className="animate-spin text-primary" size={28} /></div>;
@@ -38,7 +42,7 @@ function VideoTab() {
     return (
         <TributeVideoStudio
             api={tenantVideoApi} scope="tenant" costs={config.costs} credits={config.credits.available}
-            tenant={config.tenant} templates={templatesPage?.items || []} bindingsBase={bindings || {}}
+            tenant={config.tenant} templates={templatesPage?.items || []} videoTemplates={videoTplPage?.items || []} bindingsBase={bindings || {}}
             buyHref={canOpen('/dashboard/configuracion?tab=creditos') ? '/dashboard/configuracion?tab=creditos' : undefined}
             onToast={showToast}
             onCharged={() => qc.invalidateQueries({ queryKey: ['video-config'] })}

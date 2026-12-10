@@ -10,7 +10,7 @@ import { hasOverrides, layerName, type LayerOverride, type LayerOverrides } from
  * achica capas de la plantilla solo en su diseño. La plantilla no cambia; los
  * ajustes viajan en la receta del diseño.
  */
-export default function LayerAdjustPanel({ layers, overrides, onChange, active, onToggle, selectedId, onSelect }: {
+export default function LayerAdjustPanel({ layers, overrides, onChange, active, onToggle, selectedId, onSelect, noHide = [] }: {
     /** Capas de la plantilla original (incluye las ocultas). */
     layers: Layer[];
     overrides: LayerOverrides;
@@ -19,6 +19,8 @@ export default function LayerAdjustPanel({ layers, overrides, onChange, active, 
     onToggle: (on: boolean) => void;
     selectedId: string | null;
     onSelect: (id: string | null) => void;
+    /** Capas que se pueden mover pero no ocultar (p. ej. el marco del video). */
+    noHide?: string[];
 }) {
     /** Reemplaza el ajuste de una capa (null = como viene en la plantilla). */
     const replace = (id: string, o: LayerOverride | null) => {
@@ -80,7 +82,7 @@ export default function LayerAdjustPanel({ layers, overrides, onChange, active, 
                                             onClick={() => replace(l.id, hidden ? { hidden: true } : null)}
                                             className="p-1 rounded text-slate-400 hover:text-primary"><RotateCcw size={12} /></button>
                                     )}
-                                    <button type="button" title={hidden ? 'Mostrar' : 'Ocultar en este diseño'}
+                                    {!noHide.includes(l.id) && <button type="button" title={hidden ? 'Mostrar' : 'Ocultar en este diseño'}
                                         onClick={() => {
                                             if (!hidden && isSel) onSelect(null);
                                             if (hidden && !moved) replace(l.id, null);
@@ -88,7 +90,7 @@ export default function LayerAdjustPanel({ layers, overrides, onChange, active, 
                                         }}
                                         className={`p-1 rounded ${hidden ? 'text-slate-400 hover:text-primary' : 'text-slate-500 hover:text-red-500'}`}>
                                         {hidden ? <EyeOff size={13} /> : <Eye size={13} />}
-                                    </button>
+                                    </button>}
                                 </div>
                             );
                         })}

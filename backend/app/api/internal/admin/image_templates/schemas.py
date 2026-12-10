@@ -78,7 +78,7 @@ class ImageTemplateBase(BaseModel):
     tenant_id: Optional[int] = None
     is_active: bool = True
     # 'social' = diseño por mascota; 'collage' = varias mascotas entregadas
-    kind: Literal["social", "collage"] = "social"
+    kind: Literal["social", "collage", "video"] = "social"
 
 
 class ImageTemplateCreate(ImageTemplateBase):
@@ -97,7 +97,7 @@ class ImageTemplateUpdate(BaseModel):
     ai_text_max_chars: Optional[int] = Field(None, ge=20, le=500)
     tenant_id: Optional[int] = None
     is_active: Optional[bool] = None
-    kind: Optional[Literal["social", "collage"]] = None
+    kind: Optional[Literal["social", "collage", "video"]] = None
 
 
 class ImageTemplateInDB(ImageTemplateBase):
