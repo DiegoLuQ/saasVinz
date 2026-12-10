@@ -135,6 +135,19 @@ def list_active_image_templates(
     return {"total": total, "page": page, "page_size": page_size, "items": rows}
 
 
+@router.get("/pet-collage/default")
+def pet_collage_default(db: Session = Depends(get_db), tenant_id: int = Depends(get_tenant_id)):
+    """Plantilla predeterminada del collage de la mascota (global; None = la primera que sirva).
+    Solo planes con certificados:collage_mascota (misma regla que el resto: PRO y ULTRA)."""
+    from app.services import pet_collage
+    from app.services.plan_features import tenant_has
+    if not tenant_has(_tenant(db, tenant_id), pet_collage.FEATURE):
+        raise HTTPException(status_code=403, detail={
+            "code": "feature_not_in_plan", "feature": pet_collage.FEATURE,
+            "message": "El collage de la mascota no está incluido en tu plan."})
+    return {"template_id": pet_collage.default_template_id(db), "max_photos": pet_collage.MAX_PHOTOS}
+
+
 @router.get("/collage/photos", dependencies=[Depends(COLLAGE_FEATURE)])
 def collage_photos(
     month: Optional[str] = None,

@@ -1,5 +1,5 @@
 """
-Créditos IA para las plantillas de redes.
+Créditos para las plantillas de redes.
 
 Reglas:
 - 1 crédito = 1 diseño (plantilla + mascota) con `ai_attempts_per_credit`
@@ -165,7 +165,7 @@ def open_session(db: Session, tenant: models.Tenant, *, template_id: int, pet_id
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail={"code": "no_ai_credits",
-                    "message": "No te quedan créditos de IA. Pide más al administrador de Vinzer."},
+                    "message": "No te quedan créditos. Pide más al administrador de Vinzer."},
         )
     _price, attempts, days = _config(db)
     s = models.AiDesignSession(
@@ -232,6 +232,34 @@ def release_attempt(db: Session, session_id: int) -> None:
     if s is not None and s.attempts_used > 0:
         s.attempts_used -= 1
     db.commit()
+
+
+def spend(db: Session, tenant: models.Tenant, amount: int, *, reason: str, note: Optional[str] = None,
+          user_id: Optional[int] = None) -> dict:
+    """Gasta `amount` créditos de una vez (videos de homenaje y otros usos que no son un
+    diseño con IA): primero el bolsillo mensual y luego el extra, con la fila de saldo
+    bloqueada. No hace commit (lo hace quien llama, junto con su registro). 409
+    `no_ai_credits` si no alcanza (el frontend ofrece comprar)."""
+    bal = get_balance(db, tenant, lock=True)
+    available = bal.monthly_remaining + bal.extra_remaining
+    if amount > available:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={"code": "no_ai_credits", "needed": amount, "available": available,
+                    "message": f"Necesitas {amount} créditos y tienes {available}."},
+        )
+    from_monthly = min(bal.monthly_remaining, amount)
+    from_extra = amount - from_monthly
+    if from_monthly:
+        bal.monthly_remaining -= from_monthly
+        _ledger(db, tenant.id, "monthly", -from_monthly, reason, note=note, user_id=user_id)
+    if from_extra:
+        bal.extra_remaining -= from_extra
+        _ledger(db, tenant.id, "extra", -from_extra, reason, note=note, user_id=user_id)
+    db.flush()
+    return {"monthly": from_monthly, "extra": from_extra,
+            "available": bal.monthly_remaining + bal.extra_remaining}
 
 
 def grant_extra(db: Session, tenant: models.Tenant, amount: int, *, reason: str,
@@ -338,7 +366,7 @@ def review_purchase(db: Session, purchase_id: int, *, approve: bool, note: Optio
         _ledger(db, p.tenant_id, "extra", p.quantity, "purchase",
                 note=f"Compra #{p.id} ({'transferencia' if p.method == 'transfer' else 'otro medio'})", user_id=user_id)
         _notify_tenant(db, p.tenant_id, "Compra de créditos aprobada",
-                       f"Se sumaron {p.quantity} créditos de IA a tu saldo.")
+                       f"Se sumaron {p.quantity} créditos a tu saldo.")
     else:
         _notify_tenant(db, p.tenant_id, "Compra de créditos rechazada",
                        f"Tu solicitud de {p.quantity} créditos fue rechazada: {p.review_note}", priority="high")

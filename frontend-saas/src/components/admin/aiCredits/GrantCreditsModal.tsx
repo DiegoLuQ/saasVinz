@@ -15,7 +15,7 @@ export interface GrantTarget {
     extra_remaining: number;
 }
 
-/** Regalo / venta manual (+) o ajuste (±) del saldo extra de créditos IA de un crematorio. */
+/** Regalo / venta manual (+) o ajuste (±) del saldo extra de créditos de un crematorio. */
 export default function GrantCreditsModal({ row, onClose, onDone, onError }: {
     row: GrantTarget; onClose: () => void; onDone: (msg: string) => void; onError: (msg: string) => void;
 }) {

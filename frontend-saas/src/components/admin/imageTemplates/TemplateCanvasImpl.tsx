@@ -9,6 +9,7 @@ import type {
 } from '@/lib/admin/imageTemplates/types';
 import { TEXT_BG_DEFAULTS } from '@/lib/admin/imageTemplates/types';
 import { collageLayoutOf, firstName, sampleCollagePhotos } from '@/lib/admin/imageTemplates/constants';
+import { toLocalProxy } from '@/lib/admin/imageTemplates/proxy';
 
 /** Valores de los datos: textos por TextBinding y URLs de imagen por ImageBinding. */
 export type Bindings = Partial<Record<TextBinding | ImageBinding, string>>;
@@ -40,18 +41,6 @@ function resolveText(layer: TextLayer, bindings: Bindings): string {
     return bindings[layer.binding] || '';
 }
 
-function toLocalProxy(url: string | null | undefined): string {
-    if (!url) return '';
-    try {
-        if (typeof window !== 'undefined' && url.startsWith('http')) {
-            const parsed = new URL(url);
-            if (parsed.hostname !== window.location.hostname) {
-                return `/api/image-proxy?url=${encodeURIComponent(url)}`;
-            }
-        }
-    } catch { }
-    return url;
-}
 
 function useImage(src: string | null | undefined): HTMLImageElement | null {
     // Se guarda junto a su src: si cambia la fuente, la imagen anterior deja de devolverse.

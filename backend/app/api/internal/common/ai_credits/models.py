@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, DateTime, Text, ForeignKey, Numeric
+from sqlalchemy import Boolean, Column, Integer, String, DateTime, Text, ForeignKey, Numeric
 from app.database import Base
 from app.utils import tz
 
@@ -41,7 +41,7 @@ class AiCreditLedger(Base):
     tenant_id = Column(Integer, ForeignKey("sys_tenants.id", ondelete="CASCADE"), nullable=False, index=True)
     bucket = Column(String(10), nullable=False)  # 'monthly' | 'extra'
     delta = Column(Integer, nullable=False)
-    # monthly_grant | monthly_expire | gift | purchase | consume | refund | adjust
+    # monthly_grant | monthly_expire | gift | purchase | consume | refund | adjust | video
     reason = Column(String(20), nullable=False)
     note = Column(Text, nullable=True)
     session_id = Column(Integer, ForeignKey("sys_ai_design_sessions.id", ondelete="SET NULL"), nullable=True)
@@ -69,5 +69,27 @@ class AiCreditPurchase(Base):
     review_note = Column(Text, nullable=True)
     reviewed_by = Column(Integer, ForeignKey("sys_users.id", ondelete="SET NULL"), nullable=True)
     reviewed_at = Column(DateTime(timezone=True), nullable=True)
+    created_by = Column(Integer, ForeignKey("sys_users.id", ondelete="SET NULL"), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=tz.get_now)
+
+
+class VideoExport(Base):
+    """Video de homenaje cobrado (services/tribute_videos.py). El video se crea en el
+    navegador y no se guarda: esta fila es el registro del cobro. `charge_token` permite
+    volver a descargar el MISMO video (misma `fingerprint`) sin cobrar hasta `expires_at`."""
+    __tablename__ = "sys_video_exports"
+
+    id = Column(Integer, primary_key=True, index=True)
+    tenant_id = Column(Integer, ForeignKey("sys_tenants.id", ondelete="CASCADE"), nullable=False, index=True)
+    kind = Column(String(20), nullable=False)  # 'photos' | 'layouts'
+    template_id = Column(Integer, ForeignKey("sys_image_templates.id", ondelete="SET NULL"), nullable=True)
+    photos_count = Column(Integer, nullable=False, default=0)
+    label = Column(String(120), nullable=True)
+    credits = Column(Integer, nullable=False, default=0)
+    by_creator = Column(Boolean, nullable=False, default=False)
+    fingerprint = Column(String(64), nullable=False)
+    charge_token = Column(String(64), nullable=False, unique=True)
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    downloads = Column(Integer, nullable=False, default=0)
     created_by = Column(Integer, ForeignKey("sys_users.id", ondelete="SET NULL"), nullable=True)
     created_at = Column(DateTime(timezone=True), default=tz.get_now)

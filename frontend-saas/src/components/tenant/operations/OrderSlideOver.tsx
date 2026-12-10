@@ -808,6 +808,7 @@ export default function OrderSlideOver({ isOpen, onClose, cremation, onUpdateSta
                                     dedication={exp.pet.dedication}
                                     photoUrl={exp.pet.photos[0]}
                                     photos={exp.pet.photos}
+                                    petPhotos={exp.pet.pet_photos}
                                     farewellTemplateConfig={exp.deliverables.farewell_template?.config}
                                     certificate={{ enabled: exp.deliverables.certificate.enabled, issued: exp.deliverables.certificate.issued.length }}
                                     certMissing={missingDates.map((k) => DATE_LABELS[k].toLowerCase())}

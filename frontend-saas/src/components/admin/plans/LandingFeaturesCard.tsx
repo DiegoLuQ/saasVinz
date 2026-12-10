@@ -37,6 +37,10 @@ function planOffers(plan: PlanData, key: string): boolean {
         const name = planCode(plan);
         return key === 'integraciones:formulario_incrustable' ? name === 'ULTRA' : ['PRO', 'ULTRA'].includes(name);
     }
+    if (key === 'certificados:video_homenaje') {
+        const v = features[key];
+        return modules.includes('certificados') && (typeof v === 'boolean' ? v : ['PRO', 'ULTRA'].includes(planCode(plan)));
+    }
     return modules.includes(key.split(':')[0]) && features[key] !== false;
 }
 

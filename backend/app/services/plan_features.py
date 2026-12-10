@@ -49,6 +49,9 @@ NAME_FALLBACK: dict[str, set[str]] = {
     # Diseño del catálogo de planes: tema que asigna Vinzer + textos de portada y sellos
     # del crematorio (services/catalog_themes.py)
     "configuracion:tema_catalogo": {"PRO", "ULTRA"},
+    # Videos de homenaje (services/tribute_videos.py): se pagan con créditos, solo PRO y ULTRA.
+    "certificados:video_homenaje": {"PRO", "ULTRA"},
+    "certificados:collage_mascota": {"PRO", "ULTRA"},
 }
 
 

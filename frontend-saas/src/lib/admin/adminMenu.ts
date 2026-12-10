@@ -61,7 +61,7 @@ export const ADMIN_MENU: AdminMenuSection[] = [
                 ]
             },
             { href: '/dashboard/planes', icon: Layers, label: 'Planes' },
-            { href: '/dashboard/creditos-ia', icon: Coins, label: 'Créditos IA' },
+            { href: '/dashboard/creditos-ia', icon: Coins, label: 'Créditos' },
             { href: '/dashboard/centro-costos', icon: WalletCards, label: 'Centro de costos' },
         ]
     },
@@ -102,6 +102,7 @@ export const ADMIN_MENU: AdminMenuSection[] = [
                     { href: '/dashboard/disenos', label: 'Certificados de cremación' },
                     { href: '/dashboard/despedidas', label: 'Tarjetas de homenaje' },
                     { href: '/dashboard/plantillas-imagen', label: 'Diseños gráficos (Canvas)' },
+                    { href: '/dashboard/videos-homenaje', label: 'Videos de homenaje' },
                 ]
             },
             { href: '/dashboard/biblioteca', icon: Library, label: 'Biblioteca de medios' },

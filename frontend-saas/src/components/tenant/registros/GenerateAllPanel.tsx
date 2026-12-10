@@ -22,7 +22,7 @@ import { useFeatures } from '@/hooks/useFeatures';
 export type StepKey = 'cliente' | 'mascota' | 'orden' | AutoDocKind;
 type StepState = 'pending' | 'running' | 'done' | 'error' | 'skipped' | 'queued';
 
-const NO_CREDITS_DETAIL = 'Omitida: sin créditos IA';
+const NO_CREDITS_DETAIL = 'Omitida: sin créditos';
 const QUEUED_DETAIL = 'En segundo plano: aparecerá en la orden y la campana te avisará';
 /** El modal de progreso se cierra solo a los 5 s si aún no termina (sigue en segundo plano). */
 const AUTO_CLOSE_MS = 5000;
@@ -260,7 +260,7 @@ export default function GenerateAllPanel({ submission, existing, canRun, tenant,
         const initial: Partial<Record<StepKey, StepStatus>> = {};
         if (withProcess) (['cliente', 'mascota', 'orden'] as const).forEach(k => { initial[k] = { state: 'pending' }; });
         kinds.forEach(k => { initial[k] = { state: 'pending' }; });
-        // Sin créditos IA: la imagen para redes no se genera, pero se muestra como omitida (no es un error)
+        // Sin créditos: la imagen para redes no se genera, pero se muestra como omitida (no es un error)
         if (socialSkippedNoCredits) initial.social = { state: 'skipped', detail: NO_CREDITS_DETAIL };
         stepsRef.current = initial;
         setSteps(initial);
@@ -410,10 +410,10 @@ export default function GenerateAllPanel({ submission, existing, canRun, tenant,
     const kindNote = (k: AutoDocKind): React.ReactNode => {
         if (k === 'social') {
             if (socialNoPhoto) return <span className="text-amber-600 dark:text-amber-400">Sin foto de la mascota</span>;
-            if (noCreditsForSocial) return <span className="text-amber-600 dark:text-amber-400">Sin créditos IA: se omitirá</span>;
+            if (noCreditsForSocial) return <span className="text-amber-600 dark:text-amber-400">Sin créditos: se omitirá</span>;
             return (
                 <span className="text-sky-700 dark:text-sky-300 flex items-center gap-1">
-                    <Clock size={11} /> En segundo plano{socialUsesAi ? (openSession ? ' · sin crédito extra' : ' · usa 1 crédito IA') : ''}
+                    <Clock size={11} /> En segundo plano{socialUsesAi ? (openSession ? ' · sin crédito extra' : ' · usa 1 crédito') : ''}
                 </span>
             );
         }
@@ -547,7 +547,7 @@ export default function GenerateAllPanel({ submission, existing, canRun, tenant,
                                         <p className="text-sm font-black text-slate-900 dark:text-white">{fmtSecs(elapsedTotal)}</p>
                                     </div>
                                     <div className="rounded-xl bg-slate-50 dark:bg-white/5 p-2.5">
-                                        <p className="text-[10px] uppercase tracking-wider text-slate-500 font-bold">Crédito IA</p>
+                                        <p className="text-[10px] uppercase tracking-wider text-slate-500 font-bold">Crédito</p>
                                         <p className="text-sm font-black text-slate-900 dark:text-white">{runInfo.creditUsed ? '1 usado' : '0'}</p>
                                     </div>
                                 </div>
@@ -561,7 +561,7 @@ export default function GenerateAllPanel({ submission, existing, canRun, tenant,
                                         <MinusCircle size={14} className="mt-0.5 shrink-0" />
                                         <div className="flex-1 space-y-1.5">
                                             <p>
-                                                <b>Imagen para redes omitida:</b> no tienes créditos IA. Lo demás se creó normalmente;
+                                                <b>Imagen para redes omitida:</b> no tienes créditos. Lo demás se creó normalmente;
                                                 puedes generarla después desde la orden («Generar lo que falta») o en Diseños para Redes.
                                             </p>
                                             {canOpen('/dashboard/configuracion?tab=creditos') && (
@@ -659,7 +659,7 @@ export default function GenerateAllPanel({ submission, existing, canRun, tenant,
                             <p className="rounded-2xl bg-violet-50 dark:bg-violet-500/10 border border-violet-200 dark:border-violet-500/20 p-3 text-xs text-violet-800 dark:text-violet-200">
                                 {openSession
                                     ? <>No se usará otro crédito: este diseño ya tiene uno abierto (quedan {socialSession?.attempts_left} intentos).</>
-                                    : <>La imagen para redes usará <b>1 crédito IA</b>: tienes {credits?.available ?? 0} y te quedarán {Math.max((credits?.available ?? 1) - 1, 0)}. No tienes que esperarla.</>}
+                                    : <>La imagen para redes usará <b>1 crédito</b>: tienes {credits?.available ?? 0} y te quedarán {Math.max((credits?.available ?? 1) - 1, 0)}. No tienes que esperarla.</>}
                             </p>
                         )}
                         {confirm.kinds.includes('social') && socialNoPhoto && (
@@ -669,7 +669,7 @@ export default function GenerateAllPanel({ submission, existing, canRun, tenant,
                         )}
                         {confirm.kinds.includes('social') && noCreditsForSocial && !socialNoPhoto && canOpen('/dashboard/configuracion?tab=creditos') && (
                             <p className="text-xs text-amber-700 dark:text-amber-300">
-                                Sin créditos IA la imagen para redes se omite. <Link href="/dashboard/configuracion?tab=creditos" className="underline font-bold">Comprar créditos</Link>
+                                Sin créditos la imagen para redes se omite. <Link href="/dashboard/configuracion?tab=creditos" className="underline font-bold">Comprar créditos</Link>
                             </p>
                         )}
 

@@ -111,14 +111,14 @@ export default function CostCenterPage() {
                     <Tile label="Pagado en el mes" value={clp(s.paid)} hint={previousHint(s)} />
                     <Tile label="Por pagar" value={clp(s.pending)} hint={s.overdue ? `${clp(s.overdue)} vencido` : s.is_current || s.is_future ? 'Nada vencido' : 'Mes cerrado'} tone={s.overdue ? 'text-red-300' : undefined} />
                     <Tile label="Costo mensual promedio" value={clp(s.monthly_average)} hint="Gastos activos hoy; anual ÷ 12" />
-                    <Tile label="Ingresos del mes" value={clp(s.income.total)} hint={`Suscripciones ${clp(s.income.subscriptions)} · créditos IA ${clp(s.income.ai_credits)}`} />
+                    <Tile label="Ingresos del mes" value={clp(s.income.total)} hint={`Suscripciones ${clp(s.income.subscriptions)} · créditos ${clp(s.income.ai_credits)}`} />
                     <Tile label="Resultado" className="col-span-2 lg:col-span-1" value={clp(s.result)} hint={s.pending ? `${clp(s.result - s.pending)} si pagas lo pendiente` : 'Ingresos − gastos pagados'} tone={s.result < 0 ? 'text-red-300' : 'text-emerald-300'} />
                 </div>
 
                 <div className="grid gap-4 lg:grid-cols-[1.5fr_1fr]">
                     <div className={`${cardCls} p-5`}>
                         <IncomeExpenseChart series={s.series} selected={s.month} onSelect={setMonth} />
-                        <p className="mt-3 text-[11px] text-white/45">Ingresos: cobros confirmados y compras de créditos IA aprobadas, sin crematorios demo. No incluye memoriales vendidos a familias, que se cobran fuera del sistema.</p>
+                        <p className="mt-3 text-[11px] text-white/45">Ingresos: cobros confirmados y compras de créditos aprobadas, sin crematorios demo. No incluye memoriales vendidos a familias, que se cobran fuera del sistema.</p>
                     </div>
                     <div className={`${cardCls} p-5`}>
                         <h2 className="text-white font-bold">Por categoría</h2>

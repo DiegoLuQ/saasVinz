@@ -46,7 +46,7 @@ export interface PublicPlan {
     features?: Record<string, boolean>;
     /** Claves de «Funciones en la web» que el plan incluye (ver fetchPlanHighlights). */
     offers?: string[];
-    /** Créditos IA incluidos al mes (1 crédito = 1 diseño con IA). */
+    /** Créditos incluidos al mes (1 crédito = 1 diseño con IA). */
     ai_monthly_credits?: number;
     /** Precio del crédito adicional del plan, en USD y en CLP (tipo de cambio fijo). */
     ai_extra_credit_usd?: number | null;

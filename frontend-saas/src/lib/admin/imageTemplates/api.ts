@@ -84,3 +84,12 @@ export function purgeTemplateExports(id: number, unlock: boolean): Promise<{
 }> {
     return apiRequest(`${BASE}/${id}/exports?unlock=${unlock}`, { method: 'DELETE' });
 }
+
+/** Collage de la mascota (orden → Imágenes generadas): plantilla predeterminada global. */
+export function getPetCollageDefault(): Promise<{ template_id: number | null }> {
+    return apiRequest(`${BASE}/pet-collage/default`);
+}
+
+export function setPetCollageDefault(template_id: number | null): Promise<{ template_id: number | null }> {
+    return apiRequest(`${BASE}/pet-collage/default`, { method: 'PUT', body: { template_id } });
+}

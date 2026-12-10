@@ -4,7 +4,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Images, Eye, Download, Loader2, X, Sparkles, AlertCircle, RefreshCw, Link2, LayoutTemplate, Trash2, Wand2 } from 'lucide-react';
+import { Images, Eye, Download, Loader2, X, Sparkles, AlertCircle, RefreshCw, Link2, LayoutTemplate, LayoutGrid, Trash2, Wand2 } from 'lucide-react';
 import { listTemplateExports, deleteTemplateExport, type TemplateExport } from '@/lib/tenant/imageTemplates';
 import { apiRequest, getImageUrl } from '@/lib/tenant/api';
 import { useToast } from '@/app/(tenant)/tenant/context/ToastContext';
@@ -12,6 +12,9 @@ import { RecipeDesignView, isRecipeDesign, useDesignDownload } from '@/component
 import AssignExistingImageModal from './AssignExistingImageModal';
 import GenerateMissingModal from './GenerateMissingModal';
 import RedoFarewellCardModal from './RedoFarewellCardModal';
+import PetCollageModal from './PetCollageModal';
+import PetCollageCard from './PetCollageCard';
+import { useFeatures } from '@/hooks/useFeatures';
 
 const KIND_LABEL: Record<TemplateExport['kind'], string> = {
     digital: 'Tarjeta digital',
@@ -61,6 +64,8 @@ interface Props {
     photoUrl?: string | null;
     /** Fotos de la mascota (para elegir al rehacer la tarjeta). */
     photos?: string[];
+    /** Fotos de la ficha de la mascota (las que subió la familia, principal primero): collage. */
+    petPhotos?: string[];
     farewellTemplateConfig?: Record<string, unknown> | null;
     certificate?: { enabled: boolean; issued: number };
     certMissing?: string[];
@@ -70,7 +75,12 @@ interface Props {
  * Imágenes entregables de la mascota de la orden (tarjeta digital y diseño para
  * redes en segundo plano), con vista previa, descarga y generación con IA.
  */
-export default function GeneratedImagesSection({ orderId, petId, petName, dedication, photoUrl, photos, farewellTemplateConfig, certificate, certMissing }: Props) {
+export default function GeneratedImagesSection({ orderId, petId, petName, dedication, photoUrl, photos, petPhotos, farewellTemplateConfig, certificate, certMissing }: Props) {
+    const { hasFeature } = useFeatures();
+    // Collage de la mascota (hasta 3 fotos, solo PRO/ULTRA): se arma y descarga en el navegador.
+    const collagePhotos = (petPhotos?.length ? petPhotos : photos || []).filter(Boolean);
+    const collageOn = hasFeature('certificados:collage_mascota', false) && !!petId && collagePhotos.length > 0;
+    const [collageOpen, setCollageOpen] = useState(false);
     const { showToast } = useToast();
     const queryClient = useQueryClient();
     const [zoom, setZoom] = useState<TemplateExport | null>(null);
@@ -205,6 +215,16 @@ export default function GeneratedImagesSection({ orderId, petId, petName, dedica
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
+                    {collageOn && (
+                        <button
+                            type="button"
+                            onClick={() => setCollageOpen(true)}
+                            className="px-3 py-1.5 rounded-xl bg-fuchsia-500/15 hover:bg-fuchsia-500/25 text-fuchsia-700 dark:text-fuchsia-300 border border-fuchsia-500/30 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
+                            title="Collage con hasta 3 fotos de la mascota para entregar a la familia (se descarga, no se guarda)"
+                        >
+                            <LayoutGrid size={13} /> Collage de la mascota
+                        </button>
+                    )}
                     {petId && (
                         <button
                             type="button"
@@ -271,6 +291,11 @@ export default function GeneratedImagesSection({ orderId, petId, petName, dedica
                         </button>
                     )}
                 </div>
+            )}
+
+            {/* Collage de la mascota, ya armado (no se guarda: se dibuja al abrir la orden) */}
+            {collageOn && petId && (
+                <PetCollageCard petId={petId} petName={petName} photos={collagePhotos} onEdit={() => setCollageOpen(true)} />
             )}
 
             {/* Contenido principal: listado o estado vacío */}
@@ -366,6 +391,10 @@ export default function GeneratedImagesSection({ orderId, petId, petName, dedica
                         if (orderId) queryClient.invalidateQueries({ queryKey: ['expediente', orderId] });
                     }}
                 />
+            )}
+
+            {collageOpen && petId && (
+                <PetCollageModal petId={petId} petName={petName} photos={collagePhotos} onClose={() => setCollageOpen(false)} />
             )}
 
             {assigning && petId && (

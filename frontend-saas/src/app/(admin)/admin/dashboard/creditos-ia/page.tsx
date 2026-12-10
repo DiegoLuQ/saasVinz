@@ -8,6 +8,8 @@ import {
 } from 'lucide-react';
 import { apiRequest } from '@/lib/admin/api';
 import GrantCreditsModal from '@/components/admin/aiCredits/GrantCreditsModal';
+import { getVideoReport } from '@/lib/video/api';
+import VideoCostsCard from '@/components/admin/videos/VideoCostsCard';
 
 const BASE = '/api/internal/creator/ai-credits';
 
@@ -154,7 +156,7 @@ export default function CreditosIaPage() {
 
             <div className="mb-8">
                 <h1 className="text-3xl font-bold text-white tracking-tight flex items-center gap-3">
-                    <Coins className="text-primary" size={28} /> Créditos IA
+                    <Coins className="text-primary" size={28} /> Créditos
                 </h1>
                 <p className="text-white/50 mt-2 text-sm max-w-3xl">
                     1 crédito = 1 diseño con IA (plantilla + mascota) con varios intentos. Los planes entregan créditos cada mes
@@ -359,6 +361,7 @@ function ReportTab() {
     return (
         <div className="space-y-6">
             <ProviderBalances />
+            <VideoSummary />
 
             <div className="flex items-center gap-3">
                 <label className="text-sm text-white/60">Mes</label>
@@ -626,8 +629,11 @@ function ConfigTab({ flash }: { flash: (t: string, type?: 'success' | 'error') =
 
     return (
         <div className="grid lg:grid-cols-2 gap-6 items-start">
-            {settings && <SettingsForm key={JSON.stringify(settings)} initial={settings} flash={flash}
-                onSaved={() => qc.invalidateQueries({ queryKey: ['admin', 'ai-credits'] })} />}
+            <div className="space-y-6">
+                {settings && <SettingsForm key={JSON.stringify(settings)} initial={settings} flash={flash}
+                    onSaved={() => qc.invalidateQueries({ queryKey: ['admin', 'ai-credits'] })} />}
+                <VideoCostsCard flash={flash} />
+            </div>
             <div className={`${cardCls} p-6 space-y-4`}>
                 <div>
                     <h3 className="text-white font-bold">Créditos por plan</h3>
@@ -646,6 +652,51 @@ function ConfigTab({ flash }: { flash: (t: string, type?: 'success' | 'error') =
                 {plans?.map(p => <PlanCreditsRow key={`${p.id}-${p.ai_monthly_credits}-${p.ai_extra_credit_price_usd}`} plan={p} rate={settings?.usd_clp_rate ?? null} flash={flash}
                     onSaved={() => qc.invalidateQueries({ queryKey: ['admin', 'ai-credits'] })} />)}
             </div>
+        </div>
+    );
+}
+
+/** Resumen de videos de homenaje de los últimos 6 meses. */
+function VideoSummary() {
+    const { data } = useQuery({ queryKey: ['admin', 'video-report'], queryFn: () => getVideoReport(6) });
+    if (!data) return null;
+    return (
+        <div className={`${cardCls} p-6 space-y-4`}>
+            <div className="flex items-baseline justify-between gap-3">
+                <h3 className="text-white font-bold">Videos de homenaje · últimos 6 meses</h3>
+                <span className="text-xs text-white/50">{data.totals.videos} videos · {data.totals.credits} créditos cobrados</span>
+            </div>
+            {data.series.length === 0 ? (
+                <p className="text-sm text-white/40">Aún no se crean videos.</p>
+            ) : (
+                <div className="grid md:grid-cols-2 gap-6">
+                    <table className="w-full text-sm">
+                        <thead><tr className="text-[10px] uppercase tracking-wider text-white/40">
+                            <th className="text-left py-1">Mes</th><th className="text-right">Fotos</th><th className="text-right">Collages</th><th className="text-right">Regalo</th><th className="text-right">Créditos</th>
+                        </tr></thead>
+                        <tbody className="text-white/80">
+                            {data.series.map(r => (
+                                <tr key={r.month} className="border-t border-white/5">
+                                    <td className="py-1.5">{r.month}</td><td className="text-right">{r.photos}</td><td className="text-right">{r.layouts}</td>
+                                    <td className="text-right">{r.free}</td><td className="text-right font-bold">{r.credits}</td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                    <table className="w-full text-sm">
+                        <thead><tr className="text-[10px] uppercase tracking-wider text-white/40">
+                            <th className="text-left py-1">Crematorio</th><th className="text-right">Videos</th><th className="text-right">Créditos</th>
+                        </tr></thead>
+                        <tbody className="text-white/80">
+                            {data.tenants.map(t => (
+                                <tr key={t.tenant_id} className="border-t border-white/5">
+                                    <td className="py-1.5 truncate">{t.name}</td><td className="text-right">{t.videos}</td><td className="text-right font-bold">{t.credits}</td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+            )}
         </div>
     );
 }

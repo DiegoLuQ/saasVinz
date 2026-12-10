@@ -276,6 +276,8 @@ from app.api.internal.creator.ai_providers.router import router as creator_ai_pr
 app.include_router(creator_ai_providers_router, prefix="/api/internal/creator/ai-providers", tags=["Creator - Plataformas IA"])
 from app.api.internal.creator.ai_credits.router import router as creator_ai_credits_router
 app.include_router(creator_ai_credits_router, prefix="/api/internal/creator/ai-credits", tags=["Creator - Créditos IA"])
+from app.api.internal.creator.videos.router import router as creator_videos_router
+app.include_router(creator_videos_router, prefix="/api/internal/creator/videos", tags=["Creator - Videos de homenaje"])
 app.include_router(creator_templates_router, prefix="/api/internal/creator/document-templates", tags=["Creator - Plantillas de Documentos"])
 app.include_router(creator_receipts_router, prefix="/api/internal/creator", tags=["Creator - Recibos"])
 app.include_router(creator_farewell_router, prefix="/api/internal/creator/farewell-templates", tags=["Creator - Plantillas de Despedida"])
@@ -319,6 +321,8 @@ from app.api.internal.common.image_templates.router import router as image_templ
 app.include_router(image_templates_router, prefix="/api/internal/image-templates", tags=["Plantillas de Imagen (Redes)"])
 from app.api.internal.common.ai_credits.router import router as ai_credits_router
 app.include_router(ai_credits_router, prefix="/api/internal/ai-credits", tags=["Créditos IA"])
+from app.api.internal.common.tribute_videos.router import router as tribute_videos_router
+app.include_router(tribute_videos_router, prefix="/api/internal/videos", tags=["Videos de homenaje"])
 from app.api.internal.common.auto_documents.router import router as auto_documents_router
 app.include_router(auto_documents_router, prefix="/api/internal/auto-documents", tags=["Documentos automáticos"])
 from app.api.internal.common.official_links.router import router as official_links_router

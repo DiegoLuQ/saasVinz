@@ -12,7 +12,7 @@ const selectCls = 'w-full bg-white border border-slate-300 text-slate-900 dark:b
 const ROWS: { kind: AutoDocKind; title: string; hint: string; icon: typeof Award }[] = [
     { kind: 'certificate', title: 'Certificado de cremación', hint: 'Se genera y queda en el Repositorio de documentos.', icon: Award },
     { kind: 'digital', title: 'Imagen digital (tarjeta de homenaje)', hint: 'Con el nombre, la dedicatoria y la foto de la mascota. Queda en «Mis diseños generados».', icon: Heart },
-    { kind: 'social', title: 'Imagen para redes sociales', hint: 'Si la plantilla usa IA (texto o ilustración), consume 1 crédito IA por diseño.', icon: Sparkles },
+    { kind: 'social', title: 'Imagen para redes sociales', hint: 'Si la plantilla usa IA (texto o ilustración), consume 1 crédito por diseño.', icon: Sparkles },
 ];
 
 /**
@@ -96,7 +96,7 @@ export function AutoDocumentsTab() {
                                     {kind === 'social' && chosenSocial && (chosenSocial.has_ai_text || chosenSocial.has_ai_image) && (
                                         <p className="text-[11px] text-violet-600 dark:text-violet-300 mt-2">
                                             Esta plantilla genera {[chosenSocial.has_ai_text && 'texto', chosenSocial.has_ai_image && 'ilustración'].filter(Boolean).join(' e ')} con IA:
-                                            cada registro procesado usará 1 crédito IA (se avisa antes de generar).
+                                            cada registro procesado usará 1 crédito (se avisa antes de generar).
                                         </p>
                                     )}
                                 </div>

@@ -70,7 +70,7 @@ export default function Navbar() {
     const { canOpen } = useCanOpen();
     const [showPalette, setShowPalette] = useState(false);
     const [showUserMenu, setShowUserMenu] = useState(false);
-    // Créditos IA del crematorio: se consultan al abrir el menú de usuario
+    // Créditos del crematorio: se consultan al abrir el menú de usuario
     // (misma query que Diseños para Redes, así se mantienen sincronizados).
     const { data: aiUsage } = useQuery({
         queryKey: ['tenant', 'image-templates', 'ai-usage'],
@@ -599,7 +599,7 @@ export default function Navbar() {
                                                 <div className="mt-2.5 rounded-xl bg-violet-50 px-2.5 py-2 dark:bg-violet-500/10">
                                                     <div className="flex items-center justify-between">
                                                         <span className="flex items-center gap-1.5 text-[11px] font-bold text-violet-700 dark:text-violet-300">
-                                                            <Coins size={13} /> Créditos IA
+                                                            <Coins size={13} /> Créditos
                                                         </span>
                                                         <span className="text-sm font-black tabular-nums text-violet-700 dark:text-violet-200">
                                                             {aiCredits ? `${available}/${total}` : '…'}

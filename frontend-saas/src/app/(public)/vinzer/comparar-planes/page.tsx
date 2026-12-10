@@ -39,7 +39,7 @@ export default async function CompararPlanesPage() {
     const plans: PublicPlan[] = [...(rawPlans ?? [])].sort((a, b) => (a.display_order - b.display_order) || (a.price - b.price));
     const pct = discount?.pct ?? 0;
 
-    // Créditos IA: precio del crédito adicional por plan (CLP con el tipo de cambio fijo).
+    // Créditos: precio del crédito adicional por plan (CLP con el tipo de cambio fijo).
     const creditPrices = plans.map((p) => p.ai_extra_credit_clp ?? 0).filter((v) => v > 0);
     const maxCredit = Math.max(0, ...creditPrices);
     const minCredit = creditPrices.length ? Math.min(...creditPrices) : 0;
@@ -64,7 +64,7 @@ export default async function CompararPlanesPage() {
                 { name: 'Órdenes de cremación al mes', description: 'Órdenes que puedes ingresar por mes calendario', cells: plans.map((p) => `${p.max_orders} / mes`) },
                 { name: 'Usuarios incluidos', description: 'Cuentas para tu equipo', cells: plans.map((p) => `${p.max_users} ${p.max_users === 1 ? 'usuario' : 'usuarios'}`) },
                 {
-                    name: 'Créditos de homenaje IA incluidos',
+                    name: 'Créditos incluidos',
                     description: '1 crédito = 1 diseño con IA para una mascota. Se renuevan cada mes.',
                     cells: plans.map((p) => {
                         const n = p.ai_monthly_credits ?? 0;

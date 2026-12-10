@@ -17,6 +17,7 @@ import {
     ImagePlus,
     Eraser,
     CheckCircle2,
+    Star,
 } from 'lucide-react';
 
 import {
@@ -25,10 +26,20 @@ import {
     updateImageTemplate,
     duplicateImageTemplate,
     getTemplatesUsage,
+    getPetCollageDefault,
+    setPetCollageDefault,
 } from '@/lib/admin/imageTemplates/api';
-import { TEMPLATE_FONTS_URL } from '@/lib/admin/imageTemplates/constants';
+import { TEMPLATE_FONTS_URL, collageCapacity } from '@/lib/admin/imageTemplates/constants';
 import { useAdminTenants } from '@/hooks/useAdminBootstrap';
-import type { ImageTemplate, TemplateUsage } from '@/lib/admin/imageTemplates/types';
+import type { CollageLayer, ImageTemplate, TemplateUsage } from '@/lib/admin/imageTemplates/types';
+
+/** ¿Sirve para el «Collage de la mascota»? Collage activo, global, de 1 a 3 fotos (mismo criterio que el backend). */
+function fitsPetCollage(t: ImageTemplate): boolean {
+    if (t.kind !== 'collage' || !t.is_active || t.tenant_id != null) return false;
+    const l = t.definition?.layers?.find((x): x is CollageLayer => x.type === 'collage');
+    const c = l ? collageCapacity(l) : 0;
+    return c >= 1 && c <= 3;
+}
 import TemplatePreviewThumb, { templateRatio } from '@/components/admin/imageTemplates/TemplatePreviewThumb';
 import TemplateUsageModal from '@/components/admin/imageTemplates/TemplateUsageModal';
 import TemplateExampleModal from '@/components/admin/imageTemplates/TemplateExampleModal';
@@ -83,6 +94,14 @@ export default function PlantillasImagenPage() {
             updateImageTemplate(id, { is_active }),
         onSuccess: () => qc.invalidateQueries({ queryKey: ['admin', 'image-templates'] }),
         onError: (err: Error) => setErrorMsg(err.message || 'Error al actualizar'),
+    });
+
+    // Plantilla predeterminada del «Collage de la mascota» (la orden lo muestra ya armado).
+    const { data: petCollage } = useQuery({ queryKey: ['admin', 'pet-collage-default'], queryFn: getPetCollageDefault });
+    const petCollageMutation = useMutation({
+        mutationFn: (id: number | null) => setPetCollageDefault(id),
+        onSuccess: (res) => qc.setQueryData(['admin', 'pet-collage-default'], res),
+        onError: (err: Error) => setErrorMsg(err.message || 'No se pudo cambiar la predeterminada'),
     });
 
     const duplicateMutation = useMutation({
@@ -168,6 +187,11 @@ export default function PlantillasImagenPage() {
                             onPurge={() => setPurgeTemplate(t)}
                             onEdit={() => router.push(`/dashboard/plantillas-imagen/editor?id=${t.id}`)}
                             onDuplicate={() => duplicateMutation.mutate(t.id)}
+                            petCollage={fitsPetCollage(t) ? {
+                                isDefault: petCollage?.template_id === t.id,
+                                busy: petCollageMutation.isPending,
+                                onToggle: () => petCollageMutation.mutate(petCollage?.template_id === t.id ? null : t.id),
+                            } : undefined}
                             onToggleActive={() =>
                                 toggleActiveMutation.mutate({ id: t.id, is_active: !t.is_active })
                             }
@@ -281,6 +305,7 @@ function TemplateCard({
     onEdit,
     onDuplicate,
     onToggleActive,
+    petCollage,
 }: {
     template: ImageTemplate;
     onDelete: () => void;
@@ -292,6 +317,8 @@ function TemplateCard({
     onEdit: () => void;
     onDuplicate: () => void;
     onToggleActive: () => void;
+    /** Solo en collages de 1 a 3 fotos (globales y activos). */
+    petCollage?: { isDefault: boolean; busy: boolean; onToggle: () => void };
 }) {
     const tenants = useAdminTenants();
     const ratios = template.supported_ratios.join(' · ');
@@ -392,6 +419,19 @@ function TemplateCard({
                     <button onClick={onPurge} title="Eliminar en todos los crematorios los diseños e imágenes creados con esta plantilla"
                         className="mt-2 w-full flex items-center justify-center gap-1.5 rounded-lg border border-red-500/20 bg-red-500/5 hover:bg-red-500/15 text-red-300 px-2 py-1.5 text-[11px] font-bold transition-colors">
                         <Eraser size={12} /> Eliminar lo creado con esta plantilla
+                    </button>
+                )}
+
+                {petCollage && (
+                    <button onClick={petCollage.onToggle} disabled={petCollage.busy}
+                        title={petCollage.isDefault
+                            ? 'Quitar como predeterminada (la orden usará la primera plantilla de 1 a 3 fotos)'
+                            : 'Las órdenes mostrarán el collage de la mascota ya armado con esta plantilla'}
+                        className={`mt-2 w-full flex items-center justify-center gap-1.5 rounded-lg border px-2 py-1.5 text-[11px] font-bold transition-colors disabled:opacity-50 ${petCollage.isDefault
+                            ? 'border-amber-400/50 bg-amber-400/15 text-amber-200 hover:bg-amber-400/25'
+                            : 'border-white/10 bg-white/[0.03] text-white/70 hover:border-amber-400/40 hover:text-amber-200'}`}>
+                        <Star size={12} fill={petCollage.isDefault ? 'currentColor' : 'none'} />
+                        {petCollage.isDefault ? 'Predeterminada · Collage de la mascota' : 'Usar como predeterminada para el collage de la mascota'}
                     </button>
                 )}
 

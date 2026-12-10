@@ -7,7 +7,7 @@ import { apiRequest } from '@/lib/admin/api';
 import { useToast } from '@/app/(tenant)/tenant/context/ToastContext';
 import GrantCreditsModal, { type GrantTarget } from '@/components/admin/aiCredits/GrantCreditsModal';
 
-/** "Regalar / Asignar créditos" IA desde la ficha del crematorio (mismo saldo que Créditos IA → Saldos). */
+/** "Regalar / Asignar créditos" desde la ficha del crematorio (mismo saldo que Créditos → Saldos). */
 export default function TenantCreditsButton({ tenantId }: { tenantId?: number }) {
     const { showToast } = useToast();
     const qc = useQueryClient();
