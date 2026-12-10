@@ -5,7 +5,7 @@ import type Konva from 'konva';
 import TemplateCanvas, { type Bindings } from '@/components/admin/imageTemplates/TemplateCanvas';
 import { waitStage } from '@/components/video/CollageSlidesRenderer';
 import type { ImageTemplate, TemplateDefinition } from '@/lib/admin/imageTemplates/types';
-import { frameGeometry, splitVideoTemplate, videoFrameLayer, type VideoFramePlates } from '@/lib/video/videoTemplate';
+import { frameGeometry, hasPhotoBackdrop, splitVideoTemplate, videoFrameLayer, type VideoFramePlates } from '@/lib/video/videoTemplate';
 
 const HIDDEN: React.CSSProperties = { position: 'fixed', left: -10000, top: 0, pointerEvents: 'none' };
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
@@ -49,13 +49,14 @@ export default function VideoTemplateRenderer({ template, names, bindings, width
     const uniqueNames = useMemo(() => (parts.names ? [...new Set(names.filter(Boolean))] : []), [parts, names]);
     // Tandas: [fondo], [encima], luego los nombres de a NAME_BATCH.
     const batches: Pass[][] = useMemo(() => {
-        const out: Pass[][] = [[{ def: parts.under, bindings, png: false }]];
+        // Con fondo de foto desenfocada la parte de abajo lleva transparencia (PNG).
+        const out: Pass[][] = [[{ def: parts.under, bindings, png: hasPhotoBackdrop(template.definition) }]];
         if (parts.over) out.push([{ def: parts.over, bindings, png: true }]);
         for (let i = 0; i < uniqueNames.length; i += NAME_BATCH) {
             out.push(uniqueNames.slice(i, i + NAME_BATCH).map(n => ({ def: parts.names!, bindings: { ...bindings, pet_name: n }, png: true })));
         }
         return out;
-    }, [parts, bindings, uniqueNames]);
+    }, [parts, bindings, uniqueNames, template]);
     const total = batches.reduce((n, b) => n + b.length, 0);
     const [idx, setIdx] = useState(0);
     const stageRefs = useRef<(Konva.Stage | null)[]>([]);

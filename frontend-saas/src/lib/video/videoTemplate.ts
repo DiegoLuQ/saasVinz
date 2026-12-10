@@ -1,3 +1,4 @@
+import { DEFAULT_BACKDROP_DIM, radiusFrac } from '@/lib/admin/imageTemplates/backdrop';
 import type { AspectRatio, ImageTemplate, Layer, PhotoLayer, TemplateDefinition, TextBinding } from '@/lib/admin/imageTemplates/types';
 
 /**
@@ -43,6 +44,10 @@ export interface FrameGeometry {
     /** Caja del marco en fracciones del lienzo (0..1). */
     x: number; y: number; w: number; h: number;
     shape: PhotoLayer['shape'];
+    /** Redondeo (fracción del lado menor) de la forma «Redondeada». */
+    radius: number;
+    /** Fondo = la foto de cada mascota ampliada y desenfocada, con este oscurecido (0–1). null = fondo de la plantilla. */
+    backdropDim: number | null;
     /** Grosor del borde en fracción del ancho del lienzo. */
     border: number;
     borderColor: string;
@@ -54,6 +59,8 @@ export function frameGeometry(layer: PhotoLayer): FrameGeometry {
     return {
         x: layer.x / 100 - w / 2, y: layer.y / 100 - h / 2, w, h,
         shape: layer.shape,
+        radius: radiusFrac(layer),
+        backdropDim: layer.backdrop ? Math.max(0, Math.min(90, layer.backdrop_dim ?? DEFAULT_BACKDROP_DIM)) / 100 : null,
         border: (layer.border_width || 0) / REF_WIDTH,
         borderColor: layer.border_color || '#ffffff',
     };
@@ -75,6 +82,9 @@ export function splitVideoTemplate(def: TemplateDefinition): { under: TemplateDe
         names: names.length ? { background: TRANSPARENT, layers: names } : null,
     };
 }
+
+/** ¿El fondo es la foto desenfocada? (la parte de abajo entonces es transparente). */
+export const hasPhotoBackdrop = (def: TemplateDefinition) => def.layers.some(l => l.type === 'photo' && !!l.backdrop);
 
 /** Partes ya dibujadas de una plantilla de video, listas para el motor. */
 export interface VideoFramePlates {

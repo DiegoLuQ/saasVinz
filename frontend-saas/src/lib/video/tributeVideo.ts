@@ -15,6 +15,7 @@
 import { ArrayBufferTarget, Muxer } from 'mp4-muxer';
 import { toLocalProxy } from '@/lib/admin/imageTemplates/proxy';
 import type { FrameGeometry, VideoFramePlates } from '@/lib/video/videoTemplate';
+import { blurredCover } from '@/lib/admin/imageTemplates/backdrop';
 
 export const FPS = 30;
 export const TRANSITION_S = 0.8;
@@ -98,12 +99,12 @@ function closeTemplateAssets(a: TemplateAssets | null) {
 }
 
 /** Contorno del marco (misma forma que el editor: círculo, redondeado 18 % o cuadrado). */
-function framePath(ctx: CanvasRenderingContext2D, shape: FrameGeometry['shape'], x: number, y: number, w: number, h: number) {
+function framePath(ctx: CanvasRenderingContext2D, shape: FrameGeometry['shape'], x: number, y: number, w: number, h: number, rFrac: number) {
     ctx.beginPath();
     if (shape === 'circle') {
         ctx.ellipse(x + w / 2, y + h / 2, w / 2, h / 2, 0, 0, Math.PI * 2);
     } else if (shape === 'rounded') {
-        const rr = Math.min(w, h) * 0.18;
+        const rr = Math.min(w, h) * rFrac;
         ctx.moveTo(x + rr, y);
         ctx.lineTo(x + w - rr, y);
         ctx.quadraticCurveTo(x + w, y, x + w, y + rr);
@@ -119,6 +120,9 @@ function framePath(ctx: CanvasRenderingContext2D, shape: FrameGeometry['shape'],
     ctx.closePath();
 }
 
+/** Fondo desenfocado de cada foto (se calcula una vez por foto decodificada). */
+const BACKDROPS = new WeakMap<ImageBitmap, HTMLCanvasElement>();
+
 /** Cuadro con plantilla: fondo fijo, la foto dentro del marco (fundido + acercamiento) y lo de encima. */
 async function drawTemplateFrame(
     ctx: CanvasRenderingContext2D, W: number, H: number, a: TemplateAssets, cache: SlideCache,
@@ -126,13 +130,31 @@ async function drawTemplateFrame(
 ) {
     const { g } = a;
     const fx = g.x * W, fy = g.y * H, fw = g.w * W, fh = g.h * H;
+    if (g.backdropDim !== null) {
+        // Fondo: la misma foto ampliada y desenfocada, con el mismo fundido que la foto del marco.
+        for (const l of layers) {
+            const img = await cache.get(l.i);
+            if (!img) continue;
+            let blurred = BACKDROPS.get(img);
+            if (!blurred) { blurred = blurredCover(img, img.width, img.height, W, H); BACKDROPS.set(img, blurred); }
+            ctx.save();
+            ctx.globalAlpha = l.alpha;
+            ctx.imageSmoothingQuality = 'high';
+            ctx.drawImage(blurred, 0, 0, W, H);
+            ctx.restore();
+        }
+        if (g.backdropDim > 0) {
+            ctx.fillStyle = `rgba(0,0,0,${g.backdropDim})`;
+            ctx.fillRect(0, 0, W, H);
+        }
+    }
     ctx.drawImage(a.under, 0, 0, W, H);
     for (const l of layers) {
         const img = await cache.get(l.i);
         if (!img) continue;
         ctx.save();
         ctx.globalAlpha = l.alpha;
-        framePath(ctx, g.shape, fx, fy, fw, fh);
+        framePath(ctx, g.shape, fx, fy, fw, fh, g.radius);
         ctx.clip();
         const scale = Math.max(fw / img.width, fh / img.height) * (1 + ZOOM * l.progress);
         const w = img.width * scale;
@@ -142,11 +164,11 @@ async function drawTemplateFrame(
     }
     if (g.border > 0) {
         ctx.save();
-        framePath(ctx, g.shape, fx, fy, fw, fh);
+        framePath(ctx, g.shape, fx, fy, fw, fh, g.radius);
         ctx.clip();
         ctx.lineWidth = g.border * W * 2;
         ctx.strokeStyle = g.borderColor;
-        framePath(ctx, g.shape, fx, fy, fw, fh);
+        framePath(ctx, g.shape, fx, fy, fw, fh, g.radius);
         ctx.stroke();
         ctx.restore();
     }

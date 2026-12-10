@@ -86,11 +86,17 @@ export interface PhotoLayer {
     width: number;
     height: number;
     shape: PhotoShape;
+    /** Redondeo de la forma «Redondeada» (% del lado menor, 0–50; ausente = 18). */
+    radius?: number;
     border_color: string;
     border_width: number;
     /** Resplandor/difuminado alrededor de la foto (como el editor HTML original). */
     glow_color?: string;
     glow_blur?: number;
+    /** Solo plantillas de video: el fondo es la misma foto ampliada y desenfocada (cambia con cada foto). */
+    backdrop?: boolean;
+    /** Oscurecido de ese fondo (%, ausente = 35). */
+    backdrop_dim?: number;
 }
 
 export interface StickerLayer {
@@ -121,6 +127,8 @@ export interface CollageLayer {
     /** Separación entre fotos (% del ancho de la caja). */
     gap: number;
     shape: PhotoShape;
+    /** Redondeo de la forma «Redondeada» (% del lado menor, 0–50; ausente = 18, o 6 en los tipo Diseño). */
+    radius?: number;
     border_color: string;
     border_width: number;
     glow_color?: string;

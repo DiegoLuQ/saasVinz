@@ -7,6 +7,7 @@ import type {
     TemplateDefinition, Layer, TextLayer, PhotoLayer, StickerLayer, PhotoFills, PhotoFill, TextBinding, ImageBinding,
     CollageLayer, CollagePhoto,
 } from '@/lib/admin/imageTemplates/types';
+import { blurredCover, DEFAULT_BACKDROP_DIM, LAYOUT_RADIUS, radiusFrac } from '@/lib/admin/imageTemplates/backdrop';
 import { TEXT_BG_DEFAULTS } from '@/lib/admin/imageTemplates/types';
 import { collageLayoutOf, firstName, sampleCollagePhotos } from '@/lib/admin/imageTemplates/constants';
 import { toLocalProxy } from '@/lib/admin/imageTemplates/proxy';
@@ -154,7 +155,8 @@ function PhotoNode({ layer, fill, ...common }: NodeCommon & { layer: PhotoLayer;
     const glow = (layer.glow_blur || 0) * k;
     const border = (layer.border_width || 0) * k;
     const isCircle = layer.shape === 'circle';
-    const radius = layer.shape === 'rounded' ? Math.min(w, h) * 0.18 : 0;
+    const rFrac = radiusFrac(layer);
+    const radius = layer.shape === 'rounded' ? Math.min(w, h) * rFrac : 0;
 
     return (
         <LayerGroup layer={layer} w={w} h={h} {...common}>
@@ -169,7 +171,7 @@ function PhotoNode({ layer, fill, ...common }: NodeCommon & { layer: PhotoLayer;
                         shadowColor={layer.glow_color || '#ffffff'} shadowBlur={glow} shadowOpacity={1} />
                 )
             )}
-            <Group clipFunc={(ctx: Konva.Context) => shapePath(ctx, layer.shape, w, h)}>
+            <Group clipFunc={(ctx: Konva.Context) => shapePath(ctx, layer.shape, w, h, rFrac)}>
                 {image ? (
                     <KImage image={image} {...coverRect(image, w, h, fill?.zoom, fill?.offset_x, fill?.offset_y)} />
                 ) : (
@@ -319,7 +321,7 @@ function CollageNode({ layer, photos, ...common }: NodeCommon & { layer: Collage
                     const y0 = c.y * boxH + (c.y > 0.001 ? half : 0);
                     const y1 = (c.y + c.h) * boxH - (c.y + c.h < 0.999 ? half : 0);
                     return <CollageCell key={i} layer={cellLayer} photo={pick(i)} x={x0} y={y0} w={Math.max(4, x1 - x0)} h={Math.max(4, y1 - y0)}
-                        nameH={0} k={k} width={width} rFrac={0.06} overlayName />;
+                        nameH={0} k={k} width={width} rFrac={radiusFrac(layer, LAYOUT_RADIUS)} overlayName />;
                 })}
             </LayerGroup>
         );
@@ -343,7 +345,7 @@ function CollageNode({ layer, photos, ...common }: NodeCommon & { layer: Collage
                 const r = Math.floor(i / cols);
                 const x = c * (cellW + gap) + (cellW - side) / 2;
                 const y = r * (cellH + nameH + gap) + (cellH - side) / 2;
-                return <CollageCell key={i} layer={layer} photo={p} x={x} y={y} w={side} h={side} nameH={nameH} nameW={cellW + gap * 0.85} k={k} width={width} />;
+                return <CollageCell key={i} layer={layer} photo={p} x={x} y={y} w={side} h={side} nameH={nameH} nameW={cellW + gap * 0.85} k={k} width={width} rFrac={radiusFrac(layer)} />;
             })}
         </LayerGroup>
     );
@@ -451,9 +453,27 @@ function TextNode({ layer, value, ...common }: NodeCommon & { layer: TextLayer; 
     );
 }
 
-function Background({ definition, width, height }: { definition: TemplateDefinition; width: number; height: number }) {
+/** Fondo de las plantillas de video con «foto desenfocada»: la foto del marco, ampliada y oscurecida. */
+function PhotoBackdrop({ url, dim, width, height }: { url: string | null | undefined; dim: number; width: number; height: number }) {
+    const image = useImage(url);
+    const blurred = useMemo(() => (image ? blurredCover(image, image.width, image.height, width, height) : null), [image, width, height]);
+    // Sin foto (las partes fijas del video) queda transparente: el video pone la foto de cada mascota.
+    if (!blurred) return null;
+    return (
+        <>
+            <KImage name="bg" image={blurred} width={width} height={height} />
+            <Rect name="bg" width={width} height={height} fill="#000000" opacity={dim / 100} />
+        </>
+    );
+}
+
+function Background({ definition, width, height, backdropUrl }: { definition: TemplateDefinition; width: number; height: number; backdropUrl?: string | null }) {
     const bg = definition.background;
     const image = useImage(bg?.type === 'image' ? bg.value : null);
+    const frame = definition.layers.find((l): l is PhotoLayer => l.type === 'photo' && !!l.backdrop);
+    if (frame) {
+        return <PhotoBackdrop url={backdropUrl} dim={frame.backdrop_dim ?? DEFAULT_BACKDROP_DIM} width={width} height={height} />;
+    }
     if (bg?.type === 'image') {
         return (
             <>
@@ -540,7 +560,8 @@ export default function TemplateCanvasImpl({
             } : undefined}
         >
             <KLayer ref={layerRef}>
-                <Background definition={definition} width={width} height={height} />
+                <Background definition={definition} width={width} height={height}
+                    backdropUrl={(() => { const f = definition.layers.find((l): l is PhotoLayer => l.type === 'photo' && !!l.backdrop); return f ? fillFor(f)?.url : null; })()} />
                 {definition.layers.map((layer: Layer) => {
                     if (layer.type === 'photo') {
                         return <PhotoNode key={layer.id} layer={layer} fill={fillFor(layer)} {...common} />;
