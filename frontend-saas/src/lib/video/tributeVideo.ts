@@ -47,6 +47,8 @@ export interface Slide {
 export interface Brand {
     show: boolean;
     corner: LogoCorner;
+    /** Sin pastilla clara detrás (solo una sombra suave para que se lea). */
+    plain?: boolean;
     logoUrl?: string | null;
     name: string;
 }
@@ -60,6 +62,59 @@ export interface VideoOptions {
     brand: Brand;
     /** Melodía de la Biblioteca (la misma de los memoriales); null = sin música. */
     musicUrl?: string | null;
+    /** Letra y tamaño del nombre al pie (por defecto Georgia mediana). */
+    nameStyle?: NameStyle;
+}
+
+export type NameSize = 's' | 'm' | 'l' | 'xl';
+export interface NameStyle { font: string; size: NameSize }
+
+/** Letras para el nombre: las mismas de las plantillas + la clásica del sistema. */
+export const NAME_FONTS: { value: string; label: string }[] = [
+    { value: 'Georgia', label: 'Georgia (Clásica)' },
+    { value: 'Playfair Display', label: 'Playfair (Elegante)' },
+    { value: 'Cormorant Garamond', label: 'Cormorant (Editorial)' },
+    { value: 'Lora', label: 'Lora (Serif suave)' },
+    { value: 'Cinzel', label: 'Cinzel (Placa)' },
+    { value: 'Great Vibes', label: 'Great Vibes (Caligráfica)' },
+    { value: 'Alex Brush', label: 'Alex Brush (Pincel)' },
+    { value: 'Dancing Script', label: 'Dancing Script (Manuscrita)' },
+    { value: 'Montserrat', label: 'Montserrat (Moderna)' },
+    { value: 'Quicksand', label: 'Quicksand (Redondeada)' },
+];
+
+export const NAME_SIZES: { value: NameSize; label: string; scale: number }[] = [
+    { value: 's', label: 'Pequeño', scale: 0.05 },
+    { value: 'm', label: 'Mediano', scale: 0.07 },
+    { value: 'l', label: 'Grande', scale: 0.09 },
+    { value: 'xl', label: 'Muy grande', scale: 0.11 },
+];
+
+export const DEFAULT_NAME_STYLE: NameStyle = { font: 'Georgia', size: 'm' };
+
+/** Las caligráficas solo existen en peso normal (en negrita se deforman). */
+const SCRIPT_FONTS = ['Great Vibes', 'Alex Brush'];
+const nameFont = (st: NameStyle, px: number) => {
+    const fam = st.font === 'Georgia' ? "Georgia, 'Times New Roman', serif" : `'${st.font}', Georgia, serif`;
+    return `${SCRIPT_FONTS.includes(st.font) ? 400 : 700} ${px}px ${fam}`;
+};
+
+const FONTS_URL =
+    'https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700&family=Cormorant+Garamond:wght@700' +
+    '&family=Lora:wght@700&family=Cinzel:wght@700&family=Great+Vibes&family=Alex+Brush' +
+    '&family=Dancing+Script:wght@700&family=Montserrat:wght@700&family=Quicksand:wght@700&display=swap';
+
+/** Carga la letra elegida antes de dibujar (el canvas no espera a que llegue). */
+export async function loadNameFont(st: NameStyle): Promise<void> {
+    if (st.font === 'Georgia' || typeof document === 'undefined') return;
+    if (!document.getElementById('vz-video-fonts')) {
+        const link = document.createElement('link');
+        link.id = 'vz-video-fonts';
+        link.rel = 'stylesheet';
+        link.href = FONTS_URL;
+        document.head.appendChild(link);
+    }
+    try { await document.fonts.load(nameFont(st, 48), 'Ab'); } catch { /* se usa la de respaldo */ }
 }
 
 export const videoSupported = (): boolean =>
@@ -213,8 +268,9 @@ function drawBackdrop(ctx: CanvasRenderingContext2D, img: ImageBitmap, W: number
     ctx.restore();
 }
 
-function drawName(ctx: CanvasRenderingContext2D, name: string, W: number, H: number) {
-    const size = Math.round(W * 0.07);
+function drawName(ctx: CanvasRenderingContext2D, name: string, W: number, H: number, st: NameStyle) {
+    const scale = NAME_SIZES.find(n => n.value === st.size)?.scale ?? 0.07;
+    const size = Math.round(W * scale);
     const g = ctx.createLinearGradient(0, H - size * 4.5, 0, H);
     g.addColorStop(0, 'rgba(0,0,0,0)');
     g.addColorStop(0.55, 'rgba(0,0,0,0.28)');
@@ -222,7 +278,7 @@ function drawName(ctx: CanvasRenderingContext2D, name: string, W: number, H: num
     ctx.fillStyle = g;
     ctx.fillRect(0, H - size * 4.5, W, size * 4.5);
     ctx.save();
-    ctx.font = `700 ${size}px Georgia, 'Times New Roman', serif`;
+    ctx.font = nameFont(st, size);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
     ctx.shadowColor = 'rgba(0,0,0,0.6)';
@@ -260,9 +316,15 @@ async function buildBadge(brand: Brand, W: number): Promise<HTMLCanvasElement | 
         const h = Math.round(logo.height * s);
         c.width = w + pad * 2;
         c.height = h + pad * 2;
-        ctx.fillStyle = 'rgba(255,255,255,0.85)';
-        roundRect(ctx, 0, 0, c.width, c.height, pad * 1.2);
-        ctx.fill();
+        if (brand.plain) {
+            // Sin pastilla: sombra suave para que el logo se lea sobre fotos claras u oscuras.
+            ctx.shadowColor = 'rgba(0,0,0,0.55)';
+            ctx.shadowBlur = pad * 0.9;
+        } else {
+            ctx.fillStyle = 'rgba(255,255,255,0.85)';
+            roundRect(ctx, 0, 0, c.width, c.height, pad * 1.2);
+            ctx.fill();
+        }
         ctx.drawImage(logo, pad, pad, w, h);
         logo.close();
         return c;
@@ -274,11 +336,16 @@ async function buildBadge(brand: Brand, W: number): Promise<HTMLCanvasElement | 
     const tw = Math.min(ctx.measureText(text).width, W * 0.5);
     c.width = Math.ceil(tw + pad * 2);
     c.height = Math.ceil(size * 1.4 + pad * 1.2);
-    ctx.fillStyle = 'rgba(255,255,255,0.85)';
-    roundRect(ctx, 0, 0, c.width, c.height, c.height / 2);
-    ctx.fill();
+    if (!brand.plain) {
+        ctx.fillStyle = 'rgba(255,255,255,0.85)';
+        roundRect(ctx, 0, 0, c.width, c.height, c.height / 2);
+        ctx.fill();
+    } else {
+        ctx.shadowColor = 'rgba(0,0,0,0.7)';
+        ctx.shadowBlur = size * 0.4;
+    }
     ctx.font = `700 ${size}px system-ui, -apple-system, 'Segoe UI', sans-serif`;
-    ctx.fillStyle = '#0f172a';
+    ctx.fillStyle = brand.plain ? '#ffffff' : '#0f172a';
     ctx.textBaseline = 'middle';
     ctx.fillText(text, pad, c.height / 2, W * 0.5);
     return c;
@@ -313,7 +380,7 @@ export async function drawFrame(
             drawImage(ctx, img, W, H, fit, 1 + ZOOM * progress);
         }
         const name = slides[i]?.name;
-        if (name) drawName(ctx, name, W, H);
+        if (name) drawName(ctx, name, W, H, opts.nameStyle || DEFAULT_NAME_STYLE);
         ctx.restore();
     };
 
@@ -343,6 +410,7 @@ export function startPreview(canvas: HTMLCanvasElement, slides: Slide[], opts: V
     let badge: HTMLCanvasElement | null = null;
     const total = durationOf(slides.length, opts.secondsPerSlide);
     buildBadge(opts.brand, opts.width).then(b => { badge = b; });
+    if (opts.nameStyle) loadNameFont(opts.nameStyle).catch(() => { });
     const t0 = performance.now();
     const loop = async () => {
         if (stop) return;
@@ -390,6 +458,7 @@ export async function renderVideo(
     const ctx = canvas.getContext('2d', { alpha: false })!;
     const cache = new SlideCache(slides);
     const badge = await buildBadge(opts.brand, W);
+    if (opts.nameStyle) await loadNameFont(opts.nameStyle);
     const seconds = durationOf(slides.length, opts.secondsPerSlide);
     // Música: si el navegador no puede codificarla o la melodía falla, el video sale sin música.
     let music: AudioBuffer | null = null;
