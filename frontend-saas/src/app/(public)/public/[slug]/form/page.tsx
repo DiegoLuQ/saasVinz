@@ -614,6 +614,26 @@ export default function TenantFormPage() {
                         </motion.div>
                     )}
 
+                    {/* «Ten en cuenta» del crematorio (ya lo leyó en el resumen): tarjeta breve, plegada */}
+                    {formConfig.family_notice && (
+                        <motion.details
+                            initial={{ opacity: 0, y: 10 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            transition={{ delay: 0.24 }}
+                            className="group mb-8 rounded-3xl px-5 py-4 bg-white/70 dark:bg-slate-800/40 border border-slate-200/80 dark:border-white/10 text-left"
+                        >
+                            <summary className="cursor-pointer list-none flex items-center justify-between gap-3 text-[10px] uppercase font-black tracking-[0.2em] text-slate-600 dark:text-slate-300">
+                                Ten en cuenta
+                                <span className="text-[11px] normal-case tracking-normal font-semibold text-primary group-open:hidden">Ver</span>
+                                <span className="text-[11px] normal-case tracking-normal font-semibold text-primary hidden group-open:inline">Ocultar</span>
+                            </summary>
+                            <p className="mt-2 text-xs text-slate-700 dark:text-slate-200 font-medium leading-relaxed whitespace-pre-line">
+                                {formConfig.family_notice}
+                            </p>
+                            {ownerData.email?.trim() && <p className="mt-2 text-[11px] text-slate-400">También te lo enviamos por correo.</p>}
+                        </motion.details>
+                    )}
+
                     {/* Video del crematorio configurado para el final (welcome_modal.video_position = 'end') */}
                     {endVideo && (
                         <motion.div

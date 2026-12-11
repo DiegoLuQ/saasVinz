@@ -12,6 +12,7 @@ También concentra los tramos de peso (srv_weight_pricing), definidos como
 "hasta X kg": el tramo i cubre (max anterior, max_i]; el último puede ser
 abierto (max_weight NULL).
 """
+import re
 from typing import Any
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
@@ -137,6 +138,28 @@ def form_phase_layout(raw: Any, form_id: str | None) -> tuple[list[str], dict[st
     return list(PHASE_KEYS), names
 
 
+MAX_FAMILY_NOTICE = 800
+
+
+def clean_family_notice(v: Any) -> str | None:
+    """«Ten en cuenta» (horarios, entrega de cenizas…): texto plano de varias líneas,
+    sin espacios al final ni más de una línea en blanco seguida; vacío = None."""
+    text = str(v or "").replace("\r\n", "\n").replace("\r", "\n")
+    text = "".join(ch for ch in text if ch == "\n" or ch == "\t" or ord(ch) >= 32).replace("\t", " ")
+    lines = [ln.rstrip() for ln in text.split("\n")]
+    text = re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
+    return text[:MAX_FAMILY_NOTICE].rstrip() or None
+
+
+def family_notice_for(cfg: dict, form_id: str | None) -> str | None:
+    """Aviso del formulario: el del formulario personalizado, o el general si está vacío."""
+    if form_id:
+        cf = next((c for c in cfg.get("custom_forms") or [] if c.get("id") == form_id), None)
+        if cf and cf.get("family_notice"):
+            return cf["family_notice"]
+    return cfg.get("family_notice")
+
+
 def _int_or_none(v) -> int | None:
     try:
         n = int(v)
@@ -185,6 +208,7 @@ def normalize_form_config(raw: Any) -> dict:
     }
 
     delivery_notice = str(raw.get("delivery_notice") or "").strip() or None
+    family_notice = clean_family_notice(raw.get("family_notice"))
 
     saved_welcome = raw.get("welcome_modal") if isinstance(raw.get("welcome_modal"), dict) else {}
     welcome_modal = {
@@ -240,6 +264,7 @@ def normalize_form_config(raw: Any) -> dict:
                 "phases": cf.get("phases") if isinstance(cf.get("phases"), dict) else DEFAULT_PHASES,
                 "include_health_status": bool(cf.get("include_health_status", False)),
                 "delivery_notice": str(cf.get("delivery_notice") or "").strip() or None,
+                "family_notice": clean_family_notice(cf.get("family_notice")),
                 "fields": cf_fields,
                 "welcome_modal": cf_welcome,
                 "associated_service_id": str(cf.get("associated_service_id") or "").strip() or None,
@@ -265,6 +290,7 @@ def normalize_form_config(raw: Any) -> dict:
         "price_list_id": _int_or_none(raw.get("price_list_id")),
         "memories": memories,
         "delivery_notice": delivery_notice,
+        "family_notice": family_notice,
         "welcome_modal": welcome_modal,
         "custom_forms": custom_forms,
         # Fondo elegido por formulario (services/form_backgrounds.py); se edita aparte
@@ -293,6 +319,7 @@ def form_config_with_meta(raw: Any) -> dict:
         "price_list_id": cfg["price_list_id"],
         "memories": cfg["memories"],
         "delivery_notice": cfg["delivery_notice"],
+        "family_notice": cfg["family_notice"],
         "welcome_modal": cfg["welcome_modal"],
         "custom_forms": cfg["custom_forms"],
     }

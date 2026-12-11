@@ -217,6 +217,7 @@ class FormConfigUpdate(BaseModel):
     price_list_id: Optional[int] = None  # tabla de precios (rangos de peso) del formulario; None = General
     memories: Dict[str, bool] = Field(default_factory=dict)
     delivery_notice: Optional[str] = None
+    family_notice: Optional[str] = None  # «Ten en cuenta» (horarios, entrega…)
     welcome_modal: Optional[Dict[str, Any]] = None
     custom_forms: Optional[List[Dict[str, Any]]] = None
 
@@ -368,6 +369,7 @@ def update_form_config(
         "price_list_id": payload.price_list_id,
         "memories": payload.memories,
         "delivery_notice": payload.delivery_notice,
+        "family_notice": payload.family_notice,
         "welcome_modal": payload.welcome_modal,
         "custom_forms": payload.custom_forms,
     })

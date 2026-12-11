@@ -215,6 +215,7 @@ def render_vinzer_email(
     preheader: str | None = None,
     review_card: dict | None = None,
     whatsapp_card: dict | None = None,
+    notice: dict | None = None,
 ) -> str:
     """HTML del correo. Los textos son planos (se escapan).
 
@@ -272,6 +273,14 @@ def render_vinzer_email(
             for k, v in rows)
         body += (f'<table role="presentation" cellpadding="0" cellspacing="0" width="100%" '
                  f'style="margin: 4px 0 16px 0; border-top: 1px solid #e2e8f0; border-bottom: 1px solid #e2e8f0;">{cells}</table>')
+    if notice and notice.get("text"):
+        # Aviso del crematorio a la familia («Ten en cuenta»: horarios, entrega…), texto de varias líneas
+        body += (
+            '<div style="margin: 4px 0 16px 0; padding: 14px 16px; border-radius: 14px; background: #fffbeb; border: 1px solid #fde68a;">'
+            f'<p style="margin: 0 0 6px 0; font-size: 11px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; color: #92400e;">{esc(notice.get("title") or "")}</p>'
+            f'<p style="margin: 0; font-size: 14px; line-height: 1.55; color: #451a03; white-space: pre-wrap;">{esc(notice["text"])}</p>'
+            '</div>'
+        )
     button = ""
     if button_label and button_url:
         url = esc(button_url, quote=True)
@@ -441,6 +450,7 @@ async def send_action_email(
     preheader: str | None = None,
     review_card: dict | None = None,
     whatsapp_card: dict | None = None,
+    notice: dict | None = None,
 ) -> None:
     """Correo transaccional: título, párrafos (texto plano) y un botón opcional.
     Con `brand` sale con la marca de un crematorio («Crematorio X vía Vinzer»);
@@ -450,7 +460,7 @@ async def send_action_email(
     if not recipients:
         return  # solo direcciones de ejemplo: no se envía
     html_body = render_vinzer_email(title, paragraphs, button_label, button_url, footer, kicker, brand, rows, image_url, products,
-                                    highlight, preheader, review_card, whatsapp_card)
+                                    highlight, preheader, review_card, whatsapp_card, notice)
     if not reply_to:
         reply_to = _brand().get("correo") or None
     await fm.send_message(MessageSchema(

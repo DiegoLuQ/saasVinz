@@ -16,7 +16,7 @@ from app.api.internal.common.media_service import MediaService
 from app.core.rate_limiter import limiter
 from app.services.recaptcha import verify_recaptcha
 from app.services.form_submission_notifications import failed_photos_text
-from app.services.public_form_config import apply_form_config_to_submission, normalize_form_config
+from app.services.public_form_config import apply_form_config_to_submission, family_notice_for, normalize_form_config
 from app.core.tenant_context import apply_tenant_rls, apply_bypass_rls
 from app.utils.upload_validation import read_and_validate_image, enforce_max_files, MAX_PUBLIC_FORM_PHOTOS
 
@@ -656,6 +656,7 @@ async def submit_public_form(
                 pet_dict=pet_dict,
                 enriched_services=enriched_services,
                 whatsapp_card=wa_card,
+                family_notice=family_notice_for(normalize_form_config(tenant.form_config), form_preset_id),
             )
         )
     except Exception as e:

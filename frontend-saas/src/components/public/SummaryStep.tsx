@@ -634,6 +634,18 @@ export default function SummaryStep({ ownerData, petData, selectedServices, serv
                 </div>
             )}
 
+            {/* «Ten en cuenta» del crematorio: horarios, entrega… (se lee antes de enviar) */}
+            {formConfig?.family_notice && (
+                <div className="rounded-2xl border border-amber-200/80 dark:border-amber-900/40 bg-amber-50/60 dark:bg-amber-950/20 p-4">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-amber-800 dark:text-amber-300">
+                        Ten en cuenta antes de enviar
+                    </p>
+                    <p className="text-xs text-amber-900/90 dark:text-amber-200/90 mt-1.5 font-medium leading-relaxed whitespace-pre-line">
+                        {formConfig.family_notice}
+                    </p>
+                </div>
+            )}
+
             {/* Nota de privacidad */}
             <div className="text-center pt-2">
                 <p className="text-[10px] text-slate-400 dark:text-slate-500 font-medium leading-relaxed max-w-sm mx-auto">

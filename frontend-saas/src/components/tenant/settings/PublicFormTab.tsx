@@ -65,6 +65,7 @@ import {
     PHASE_KEYS,
     MAX_PHASE_NAME,
     MAX_PHASE_PHRASE,
+    MAX_FAMILY_NOTICE,
     HUELLA_TEMPLATE,
     cleanPhaseOrder,
     type PhaseKey,
@@ -263,6 +264,7 @@ export function PublicFormTab() {
 
     // Plazo o nota de entrega de cenizas (general)
     const [deliveryNotice, setDeliveryNotice] = useState<string>('');
+    const [familyNotice, setFamilyNotice] = useState<string>('');
 
     // Formularios específicos personalizados (Presets) y cuál es el formulario oficial en uso
     const [customForms, setCustomForms] = useState<CustomFormPreset[]>([]);
@@ -294,6 +296,7 @@ export function PublicFormTab() {
     }, []);
     const [presetIncludeHealth, setPresetIncludeHealth] = useState(false);
     const [presetDeliveryNotice, setPresetDeliveryNotice] = useState('');
+    const [presetFamilyNotice, setPresetFamilyNotice] = useState('');
     const [presetFields, setPresetFields] = useState<FieldRow[]>([]);
     const [presetSectionTab, setPresetSectionTab] = useState<'owner' | 'pet'>('owner');
     const [presetWelcomeCustom, setPresetWelcomeCustom] = useState(false);
@@ -364,6 +367,7 @@ export function PublicFormTab() {
                 if (cfg.delivery_notice) {
                     setDeliveryNotice(cfg.delivery_notice);
                 }
+                setFamilyNotice(cfg.family_notice || '');
                 if (cfg.welcome_modal) {
                     setWelcomeModal({ ...DEFAULT_WELCOME_MODAL_CONFIG, ...cfg.welcome_modal });
                 }
@@ -630,6 +634,7 @@ export function PublicFormTab() {
                 weight_pricing_mode: weightMode,
                 price_list_id: formPriceListId,
                 delivery_notice: deliveryNotice.trim() || null,
+                family_notice: familyNotice.trim() || null,
                 welcome_modal: wm,
                 custom_forms: forms,
                 memories,
@@ -793,6 +798,7 @@ export function PublicFormTab() {
         setPresetPhaseLabels({});
         setPresetIncludeHealth(false);
         setPresetDeliveryNotice('');
+        setPresetFamilyNotice('');
         setPresetFields(fields.map(f => ({ ...f })));
         setPresetSectionTab('owner');
         setPresetWelcomeCustom(false);
@@ -855,6 +861,7 @@ export function PublicFormTab() {
         setPresetPhaseLabels({ ...(preset.phase_labels || {}) });
         setPresetIncludeHealth(Boolean(preset.include_health_status));
         setPresetDeliveryNotice(preset.delivery_notice || '');
+        setPresetFamilyNotice(preset.family_notice || '');
 
         const initializedFields = fields.map(f => {
             const override = preset.fields?.[f.key as FormFieldKey];
@@ -973,6 +980,7 @@ export function PublicFormTab() {
             })(),
             include_health_status: presetIncludeHealth || Boolean(presetFields.find(f => f.key === 'healthStatus')?.visible),
             delivery_notice: presetDeliveryNotice.trim() || undefined,
+            family_notice: presetFamilyNotice.trim() || undefined,
             fields: presetFieldsMap,
             welcome_modal: presetWelcomeCustom ? {
                 enabled: true,
@@ -1006,6 +1014,7 @@ export function PublicFormTab() {
         setPresetPhaseLabels({});
         setPresetIncludeHealth(false);
         setPresetDeliveryNotice('');
+        setPresetFamilyNotice('');
         setPresetWelcomeCustom(false);
         setPresetWelcomeTitle('');
         setPresetWelcomeMessage('');
@@ -2140,6 +2149,25 @@ export function PublicFormTab() {
                                 Puedes dejarlo vacío si no deseas mostrar un plazo automático.
                             </p>
                         </div>
+
+                        {/* 3. «Ten en cuenta»: horarios, entrega, recomendaciones */}
+                        <div className="p-5 sm:p-6 rounded-3xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900/40 space-y-3 shadow-xs">
+                            <div>
+                                <h5 className="font-extrabold text-slate-900 dark:text-white text-sm sm:text-base">Ten en cuenta (mensaje para la familia)</h5>
+                                <p className="text-xs text-slate-600 dark:text-muted-foreground">
+                                    Horario de atención, cómo y cuándo se entregan las cenizas, qué traer… La familia lo ve antes de enviar (en el resumen), en la pantalla final y en el correo de confirmación.
+                                </p>
+                            </div>
+                            <textarea
+                                value={familyNotice}
+                                onChange={e => setFamilyNotice(e.target.value)}
+                                rows={5}
+                                maxLength={MAX_FAMILY_NOTICE}
+                                placeholder={'Ej: Atendemos de lunes a sábado de 9:00 a 19:00.\nLas cenizas se entregan en nuestras instalaciones o a domicilio, previa coordinación.'}
+                                className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 rounded-xl py-3 px-4 outline-none focus:border-primary transition-all font-medium leading-relaxed"
+                            />
+                            <p className="text-[11px] text-slate-500 dark:text-muted-foreground text-right">{familyNotice.length}/{MAX_FAMILY_NOTICE}</p>
+                        </div>
                     </section>
                 )}
 
@@ -3132,6 +3160,24 @@ export function PublicFormTab() {
                                                 placeholder="Ej: Entrega en 48 horas hábiles"
                                                 maxLength={200}
                                                 className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white placeholder:text-slate-400 rounded-xl py-2.5 px-3.5 text-xs sm:text-sm font-medium outline-none focus:border-primary"
+                                            />
+                                        </div>
+
+                                        {/* «Ten en cuenta» específico */}
+                                        <div className="rounded-2xl border border-slate-200 dark:border-white/10 bg-slate-50/70 dark:bg-slate-950/40 p-4 space-y-2">
+                                            <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-slate-200">
+                                                Ten en cuenta: mensaje específico (Opcional)
+                                            </label>
+                                            <p className="text-xs text-slate-500 dark:text-muted-foreground">
+                                                Si lo dejas vacío, se usa el «Ten en cuenta» general del crematorio.
+                                            </p>
+                                            <textarea
+                                                value={presetFamilyNotice}
+                                                onChange={e => setPresetFamilyNotice(e.target.value)}
+                                                rows={4}
+                                                maxLength={MAX_FAMILY_NOTICE}
+                                                placeholder="Ej: Horarios y forma de entrega propios de este formulario"
+                                                className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white placeholder:text-slate-400 rounded-xl py-2.5 px-3.5 text-xs sm:text-sm font-medium outline-none focus:border-primary leading-relaxed"
                                             />
                                         </div>
                                     </div>
