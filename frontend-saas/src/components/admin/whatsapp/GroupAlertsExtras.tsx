@@ -7,7 +7,7 @@
  */
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ChevronDown, Loader2, X } from 'lucide-react';
+import { AlertTriangle, ChevronDown, Loader2, RefreshCw, X } from 'lucide-react';
 import { apiRequest } from '@/lib/admin/api';
 import { formatChileDate, formatChileTime } from '@/lib/dates';
 import {
@@ -112,6 +112,71 @@ export function HistoryList({ history, names }: { history: GroupAlertLast[]; nam
                     })}
                 </div>
             )}
+        </div>
+    );
+}
+
+type Member = {
+    phone: string | null; role: 'superadmin' | 'admin' | 'member'; name: string;
+    tenant: { account_code?: string; external_ref?: string; tenant_name?: string } | null;
+    is_chip: boolean; is_official: boolean; is_this_tenant: boolean;
+};
+type Members = {
+    subject: string; count: number; announce_only: boolean; participants: Member[]; can_publish: boolean;
+    chip: { phone: string | null; in_group: boolean; role: string | null };
+    official: { phone: string | null; in_group: boolean; role: string | null };
+};
+
+const ROLE_LABEL: Record<string, string> = { superadmin: 'Creador del grupo', admin: 'Admin', member: 'Miembro' };
+const fmt = (p?: string | null) => (p ? `+${p.replace(/^(56)(9)(\d{4})(\d{4})$/, '$1 $2 $3 $4')}` : '—');
+
+/** Miembros en vivo de un grupo (EvoAPI GET /v1/broadcast/groups/{code}/participants), con el
+ *  chip que publica las alertas y el teléfono oficial del crematorio marcados. */
+export function GroupMembers({ slug, group }: { slug: string; group: string }) {
+    const q = useQuery<Members>({
+        queryKey: ['creator-whatsapp-group-members', slug, group],
+        queryFn: () => apiRequest(`/api/internal/creator/whatsapp/tenants/${slug}/groups/members?group=${encodeURIComponent(group)}`),
+        retry: false,
+        staleTime: 30_000,
+    });
+    if (q.isLoading) return <p className="mt-2 text-white/40 flex items-center gap-2"><Loader2 size={12} className="animate-spin" /> Consultando miembros…</p>;
+    if (q.isError || !q.data) return <p className="mt-2 text-rose-300">No se pudo leer los miembros ({(q.error as Error)?.message || 'EvoAPI no respondió'}).</p>;
+    const d = q.data;
+    return (
+        <div className="mt-2 rounded-lg border border-white/10 bg-black/20 p-3 space-y-2">
+            <div className="flex flex-wrap gap-x-4 gap-y-1">
+                <span className={d.chip.in_group ? 'text-emerald-300' : 'text-rose-300'}>
+                    Chip que envía ({fmt(d.chip.phone)}): {d.chip.in_group ? `en el grupo · ${ROLE_LABEL[d.chip.role || 'member']}` : 'NO está en el grupo'}
+                </span>
+                <span className={d.official.in_group ? 'text-sky-300' : 'text-white/40'}>
+                    Teléfono oficial ({fmt(d.official.phone)}): {d.official.in_group ? `en el grupo · ${ROLE_LABEL[d.official.role || 'member']}` : 'no está'}
+                </span>
+                <button type="button" onClick={() => q.refetch()} className="text-white/50 hover:text-white flex items-center gap-1">
+                    <RefreshCw size={11} className={q.isFetching ? 'animate-spin' : ''} /> Actualizar
+                </button>
+            </div>
+            {!d.can_publish && (
+                <p className="text-amber-200 flex gap-1.5"><AlertTriangle size={12} className="shrink-0 mt-0.5" />
+                    {!d.chip.in_group
+                        ? 'Las alertas no se pueden publicar: agrega el número del chip al grupo en WhatsApp.'
+                        : 'El grupo es «Solo anuncios» y el chip no es administrador: hazlo admin en WhatsApp.'}
+                </p>
+            )}
+            <div className="max-h-56 overflow-y-auto divide-y divide-white/5">
+                {d.participants.map((p, i) => (
+                    <div key={`${p.phone}-${i}`} className="py-1.5 flex flex-wrap items-center gap-2">
+                        <span className="font-mono">{fmt(p.phone)}</span>
+                        {p.name && <span className="text-white/60">{p.name}</span>}
+                        <span className="text-white/40">{ROLE_LABEL[p.role]}</span>
+                        {p.is_chip && <span className="text-[10px] uppercase font-bold px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300">Chip que envía</span>}
+                        {p.is_official && <span className="text-[10px] uppercase font-bold px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300">Teléfono oficial</span>}
+                        {p.tenant && !p.is_this_tenant && (
+                            <span className="text-[10px] uppercase font-bold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300">Crematorio: {p.tenant.tenant_name || p.tenant.external_ref}</span>
+                        )}
+                    </div>
+                ))}
+            </div>
+            <p className="text-white/30">{d.count} participantes · datos en vivo de EvoAPI.</p>
         </div>
     );
 }

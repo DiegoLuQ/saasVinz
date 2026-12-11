@@ -398,6 +398,33 @@ def list_groups(account_code: str) -> list[dict]:
     return out
 
 
+PARTICIPANT_ROLES = ("superadmin", "admin")
+
+
+def group_participants(group_code: str) -> dict:
+    """GET /v1/broadcast/groups/{group_code}/participants → miembros del grupo en vivo:
+    {group_code, subject, count, participants: [{phone, role superadmin|admin|member, name, tenant}]}.
+    `tenant` lo cruza EvoAPI con el `tenant_phone` (teléfono oficial) de cada cuenta:
+    {account_code, external_ref, tenant_name} o None."""
+    from urllib.parse import quote
+    _, data = _request("GET", f"/v1/broadcast/groups/{quote(group_code, safe='')}/participants",
+                       headers={"x-api-key": connection()["api_key"]}, timeout=8.0)
+    people = []
+    for p in data.get("participants") or []:
+        if not isinstance(p, dict):
+            continue
+        phone = normalize_phone(p.get("phone")) or "".join(ch for ch in str(p.get("id") or "").split("@")[0] if ch.isdigit()) or None
+        tenant = p.get("tenant") if isinstance(p.get("tenant"), dict) else None
+        people.append({
+            "phone": phone,
+            "role": p.get("admin") if p.get("admin") in PARTICIPANT_ROLES else "member",
+            "name": str(p.get("name") or "")[:80],
+            "tenant": {k: tenant.get(k) for k in ("account_code", "external_ref", "tenant_name")} if tenant else None,
+        })
+    return {"group_code": data.get("group_code") or group_code, "subject": str(data.get("subject") or "")[:120],
+            "count": data.get("count") if isinstance(data.get("count"), int) else len(people), "participants": people}
+
+
 def channel_connect(account_code: str) -> dict:
     return _request("POST", f"/v1/accounts/{account_code}/channel/connect", timeout=30.0)[1]
 
