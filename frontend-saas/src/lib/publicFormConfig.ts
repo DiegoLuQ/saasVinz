@@ -89,6 +89,8 @@ export interface CustomFormPreset {
     phases?: Partial<PhaseConfig>;
     include_health_status?: boolean;
     delivery_notice?: string | null;
+    /** «Ten en cuenta» propio del formulario (vacío = el general). */
+    family_notice?: string | null;
     fields?: Partial<Record<FormFieldKey, FormFieldSetting>>;
     welcome_modal?: WelcomeModalConfig | null;
     associated_service_id?: string | null;
@@ -200,6 +202,8 @@ export interface PublicFormConfig {
     weight_pricing_mode: WeightPricingMode;
     memories: MemoriesConfig;
     delivery_notice?: string | null;
+    /** «Ten en cuenta»: horarios, entrega de cenizas… (varias líneas; resumen, pantalla final y correo). */
+    family_notice?: string | null;
     welcome_modal?: WelcomeModalConfig;
     custom_forms?: CustomFormPreset[];
 }
@@ -279,6 +283,7 @@ export const DEFAULT_FORM_CONFIG: PublicFormConfig = {
     weight_pricing_mode: 'surcharge',
     memories: DEFAULT_MEMORIES_CONFIG,
     delivery_notice: null,
+    family_notice: null,
     welcome_modal: DEFAULT_WELCOME_MODAL_CONFIG,
     custom_forms: [],
 };
@@ -293,6 +298,7 @@ export function resolveFormConfig(raw?: Partial<PublicFormConfig> | null): Publi
         weight_pricing_mode: raw?.weight_pricing_mode === 'table' ? 'table' : 'surcharge',
         memories:{ ...DEFAULT_MEMORIES_CONFIG, ...(raw?.memories || {}) },
         delivery_notice: raw?.delivery_notice || null,
+        family_notice: raw?.family_notice || null,
         welcome_modal: {
             ...DEFAULT_WELCOME_MODAL_CONFIG,
             ...(raw?.welcome_modal || {}),
@@ -326,3 +332,6 @@ export function tierForWeight(tiers: WeightTier[], weight: number): WeightTier |
 
 export const formatCLP = (value: number) =>
     new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP', maximumFractionDigits: 0 }).format(value);
+
+/** Largo máximo del «Ten en cuenta» (igual que MAX_FAMILY_NOTICE del backend). */
+export const MAX_FAMILY_NOTICE = 800;

@@ -457,6 +457,7 @@ export function useTenantForm(
                 healthStatus: matched.include_health_status ? { visible: true, required: true, label: matched.fields?.healthStatus?.label } : (matched.fields?.healthStatus || base.fields.healthStatus),
             },
             delivery_notice: matched.delivery_notice || base.delivery_notice,
+            family_notice: matched.family_notice || base.family_notice,
             welcome_modal: mergeWelcomeModal(base.welcome_modal, matched.welcome_modal),
         };
         return { formConfig: merged, customFormPreset: matched };
