@@ -469,3 +469,34 @@ def test_canal_desconocido_no_pisa_el_numero_compartido(db):
     db.expire_all()
     assert res == "unknown_channel"
     assert (db.query(models.SaaSConfig).first().evoapi_state or {}).get("shared_channel") == before.get("shared_channel")
+
+
+def test_miembros_del_grupo_marca_chip_y_telefono_oficial(monkeypatch):
+    """GET /v1/broadcast/groups/{code}/participants: el chip que publica y el teléfono oficial
+    salen marcados; un grupo que no es del chip de este crematorio = ValueError."""
+    from types import SimpleNamespace
+    from app.services import evoapi, whatsapp_group_alerts as wga
+
+    t = SimpleNamespace(id=7, slug="x", phone="+56 9 1111 2222", evoapi_account_code="acc_7",
+                        evoapi_config={"mode": "dedicated_ultra", "channel": {"phone": "56933334444"}})
+    monkeypatch.setattr(evoapi, "list_groups", lambda code: [
+        {"group_code": "grp_1", "name": "Equipo", "jid": "1@g.us", "announce_only": True}])
+    monkeypatch.setattr(evoapi, "channel_status", lambda code: {"phone_number": "56933334444"})
+    monkeypatch.setattr(evoapi, "_request", lambda *a, **k: (200, {
+        "subject": "Equipo", "count": 3, "participants": [
+            {"id": "56900000000@s.whatsapp.net", "phone": "56900000000", "admin": None, "tenant": None},
+            {"id": "56911112222@s.whatsapp.net", "phone": "56911112222", "admin": "superadmin",
+             "tenant": {"account_code": "acc_7", "external_ref": "tenant_7", "tenant_name": "X"}},
+            {"id": "56933334444@s.whatsapp.net", "phone": "56933334444", "admin": None, "tenant": None},
+        ]}))
+    monkeypatch.setattr(evoapi, "connection", lambda: {"api_key": "k"})
+    r = wga.group_members(t, "grp_1")
+    assert [p["phone"] for p in r["participants"]][:2] == ["56933334444", "56911112222"]
+    assert r["chip"] == {"phone": "56933334444", "in_group": True, "role": "member"}
+    assert r["official"]["in_group"] and r["official"]["role"] == "superadmin"
+    assert r["participants"][1]["is_this_tenant"]
+    # «Solo anuncios» y el chip no es admin: no puede publicar
+    assert r["announce_only"] and not r["can_publish"]
+    import pytest
+    with pytest.raises(ValueError):
+        wga.group_members(t, "grp_de_otro")

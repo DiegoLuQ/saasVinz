@@ -15,7 +15,7 @@ import { AlertTriangle, CheckCircle2, Copy, Eye, Loader2, Megaphone, QrCode, Ref
 import { apiRequest } from '@/lib/admin/api';
 import { formatChileDate, formatChileTime } from '@/lib/dates';
 import { GROUP_BLOCK_LABEL, GROUP_DELIVERY_LABEL, type EvoGroup, type EvoTenant, type GroupHealth } from '@/lib/admin/whatsappEvo';
-import { HealthBadge, HistoryList, PreviewModal } from './GroupAlertsExtras';
+import { GroupMembers, HealthBadge, HistoryList, PreviewModal } from './GroupAlertsExtras';
 
 const card = 'bg-white/5 border border-white/10 rounded-2xl p-6 space-y-4';
 const select = 'bg-[#0a192f] border border-white/10 rounded-lg px-2.5 py-1.5 text-xs outline-none focus:border-emerald-500 max-w-[260px]';
@@ -43,6 +43,7 @@ export default function GroupAlertsCard({ slug, tenant, onSaved }: {
     const [busy, setBusy] = useState<string | null>(null);
     const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
     const [qrFor, setQrFor] = useState<string | null>(null);
+    const [membersFor, setMembersFor] = useState<string | null>(null);
     const [preview, setPreview] = useState<string | null>(null);
     if (!ga) return null;
 
@@ -159,6 +160,10 @@ export default function GroupAlertsCard({ slug, tenant, onSaved }: {
                                             <Megaphone size={11} /> Solo anuncios
                                         </span>
                                     )}
+                                    <button type="button" onClick={() => setMembersFor(membersFor === g.group_code ? null : g.group_code)}
+                                        className="text-white/50 hover:text-white flex items-center gap-1">
+                                        <Users size={11} /> {membersFor === g.group_code ? 'Ocultar miembros' : 'Ver miembros'}
+                                    </button>
                                     {g.invite_url && (
                                         <>
                                             <button type="button" onClick={() => copy(g.invite_url!)} className="text-white/50 hover:text-white flex items-center gap-1">
@@ -171,6 +176,7 @@ export default function GroupAlertsCard({ slug, tenant, onSaved }: {
                                         </>
                                     )}
                                 </div>
+                                {membersFor === g.group_code && <GroupMembers slug={slug} group={g.group_code} />}
                                 {qrFor === g.group_code && g.invite_url && (
                                     <div className="mt-2 flex items-center gap-3">
                                         <div className="bg-white p-2 rounded-lg"><QRCodeSVG value={g.invite_url} size={132} /></div>

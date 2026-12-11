@@ -522,6 +522,21 @@ def tenant_groups(identifier: str, db: Session = Depends(get_db), creator: model
             "checked_at": tz.get_now().isoformat()}
 
 
+@router.get("/tenants/{identifier}/groups/members")
+def tenant_group_members(identifier: str, group: str, db: Session = Depends(get_db),
+                         creator: models.User = Depends(get_current_creator)):
+    """Miembros en vivo de un grupo del chip (GET /v1/broadcast/groups/{code}/participants), con
+    el chip que publica y el teléfono oficial del crematorio marcados."""
+    t = _tenant(db, identifier)
+    _require_dedicated(t)
+    try:
+        return whatsapp_group_alerts.group_members(t, group)
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except evoapi.EvoApiError as e:
+        _evo_error(e)
+
+
 @router.get("/tenants/{identifier}/group-alerts/health")
 def group_alerts_health(identifier: str, db: Session = Depends(get_db), creator: models.User = Depends(get_current_creator)):
     """Conexión de cada evento sin depender de que EvoAPI responda (si no responde: «sin verificar»)."""
