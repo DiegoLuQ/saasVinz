@@ -122,7 +122,7 @@ type Member = {
     is_chip: boolean; is_official: boolean; is_this_tenant: boolean;
 };
 type Members = {
-    subject: string; count: number; announce_only: boolean; participants: Member[]; can_publish: boolean;
+    subject: string; count: number; announce_only: boolean; participants: Member[]; can_publish: boolean; managed: boolean;
     chip: { phone: string | null; in_group: boolean; role: string | null };
     official: { phone: string | null; in_group: boolean; role: string | null };
 };
@@ -145,9 +145,13 @@ export function GroupMembers({ slug, group }: { slug: string; group: string }) {
     return (
         <div className="mt-2 rounded-lg border border-white/10 bg-black/20 p-3 space-y-2">
             <div className="flex flex-wrap gap-x-4 gap-y-1">
-                <span className={d.chip.in_group ? 'text-emerald-300' : 'text-rose-300'}>
-                    Chip que envía ({fmt(d.chip.phone)}): {d.chip.in_group ? `en el grupo · ${ROLE_LABEL[d.chip.role || 'member']}` : 'NO está en el grupo'}
-                </span>
+                {d.managed ? (
+                    <span className="text-emerald-300">Publica el bot administrador de EvoAPI</span>
+                ) : d.chip.phone ? (
+                    <span className={d.chip.in_group ? 'text-emerald-300' : 'text-rose-300'}>
+                        Chip que envía ({fmt(d.chip.phone)}): {d.chip.in_group ? `en el grupo · ${ROLE_LABEL[d.chip.role || 'member']}` : 'NO está en el grupo'}
+                    </span>
+                ) : null}
                 <span className={d.official.in_group ? 'text-sky-300' : 'text-white/40'}>
                     Teléfono oficial ({fmt(d.official.phone)}): {d.official.in_group ? `en el grupo · ${ROLE_LABEL[d.official.role || 'member']}` : 'no está'}
                 </span>

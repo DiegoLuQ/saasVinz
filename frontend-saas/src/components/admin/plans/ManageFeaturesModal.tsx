@@ -229,8 +229,8 @@ export const FEATURES_REGISTRY: Record<string, ModuleDef> = {
                     {
                         key: 'operaciones:whatsapp_grupo',
                         label: 'Alerta al grupo de WhatsApp del equipo',
-                        description: 'Cada formulario web publica una tarjeta en el grupo de WhatsApp del crematorio. Sale desde el chip propio: requiere cuenta ULTRA y que el SuperAdmin guarde el código del grupo.',
-                        defaultFor: (code) => code.trim().toUpperCase() === 'ULTRA',
+                        description: 'Cada formulario web publica una tarjeta en el grupo de WhatsApp del crematorio. La publica el bot administrador del grupo en EvoAPI: requiere la cuenta de WhatsApp automático activa y que el SuperAdmin elija el grupo.',
+                        defaultFor: (code) => ['PRO', 'ULTRA'].includes(code.trim().toUpperCase()),
                     },
                 ],
             },

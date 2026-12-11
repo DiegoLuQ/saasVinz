@@ -104,6 +104,7 @@ def overview(db: Session = Depends(get_db), creator: models.User = Depends(get_c
     rows = [_tenant_out(t) for t in tenants if t.evoapi_account_code or evoapi.plan_allows(t)]
     return {
         "configured": evoapi.configured(),
+        "enabled": evoapi.enabled(),
         "admin_configured": evoapi.admin_configured(),
         "webhook_secret_configured": evoapi.webhook_secret_configured(),
         "environment": "production" if settings.IS_PRODUCTION else "test",
@@ -126,6 +127,8 @@ def status(creator: models.User = Depends(get_current_creator)):
     """«¿EvoAPI está ON?»: GET /v1/health con lo guardado, midiendo cuánto tarda. Sin claves."""
     import time
     now = tz.get_now().isoformat(timespec="seconds")
+    if not evoapi.enabled():
+        return {"state": "disabled", "checked_at": now}
     if not evoapi.configured():
         return {"state": "not_configured", "checked_at": now}
     t0 = time.monotonic()
@@ -172,7 +175,30 @@ def _connection_out(db: Session) -> dict:
         "keys": hints,
         "updated_at": raw.get("updated_at"),
         "webhook_path": "/api/public/webhooks/evoapi",
+        "enabled": evoapi.enabled(),
+        "enabled_at": raw.get("enabled_at"),
     }
+
+
+class EnabledRequest(BaseModel):
+    enabled: bool
+
+
+@router.put("/connection/enabled")
+def set_connection_enabled(data: EnabledRequest, db: Session = Depends(get_db),
+                           creator: models.User = Depends(get_current_creator)):
+    """Activa / desactiva la conexión con EvoAPI sin borrar las claves. Desactivada: Vinzer deja
+    de llamar a EvoAPI (avisos por wa.me, sin QR de Moon, sin alertas a grupos ni vigilancia)."""
+    cfg = db.query(models.SaaSConfig).first()
+    if not cfg:
+        raise HTTPException(status_code=500, detail="Falta la configuración global")
+    current = dict(cfg.evoapi_connection or {}) if isinstance(cfg.evoapi_connection, dict) else {}
+    current.update({"enabled": bool(data.enabled), "enabled_at": tz.get_now().isoformat(), "enabled_by": creator.id})
+    cfg.evoapi_connection = current
+    db.commit()
+    evoapi.reset_connection_cache()
+    logger.warning("Conexión con EvoAPI %s por el usuario %s", "ACTIVADA" if data.enabled else "DESACTIVADA", creator.id)
+    return _connection_out(db)
 
 
 def _clean_base_url(url: str) -> str:
@@ -205,8 +231,8 @@ def save_connection(data: ConnectionRequest, db: Session = Depends(get_db),
             new[f] = current[f]
     if not new.get("api_key"):
         raise HTTPException(status_code=400, detail="Falta la API Key")
-    for kept in ("delivery", "push_events", "push_settings"):  # modo de envío y PUSH se guardan aparte
-        if current.get(kept):
+    for kept in ("delivery", "push_events", "push_settings", "enabled", "enabled_at", "enabled_by"):  # se guardan aparte
+        if kept in current:
             new[kept] = current[kept]
     new.update({"updated_at": tz.get_now().isoformat(), "updated_by": creator.id})
     cfg.evoapi_connection = new
@@ -343,7 +369,22 @@ def tenant_detail(identifier: str, light: bool = False, db: Session = Depends(ge
         "sender": evoapi.moon_channel(t) if t.evoapi_account_code else None,
         # WhatsApp conectados en EvoAPI (para elegir el teléfono de atención)
         "active_numbers": evoapi.active_numbers() if evoapi.configured() else [],
+        "moon_activity": _moon_activity(db, t),
     }
+
+
+def _moon_activity(db: Session, t: models.Tenant) -> dict:
+    """Guía «Moon (familias)»: última vez que se ofreció Moon y que una familia lo activó."""
+    from sqlalchemy import text as sql
+    row = db.execute(sql("""
+        SELECT max(created_at) AS offered,
+               max(CAST(wa_state AS jsonb)->>'activated_at') AS activated,
+               count(*) FILTER (WHERE CAST(wa_state AS jsonb)->>'activated_at' IS NOT NULL) AS activations
+        FROM web_form_submissions WHERE tenant_id = :tid AND wa_code IS NOT NULL
+    """), {"tid": t.id}).mappings().first() or {}
+    offered = row.get("offered")
+    return {"last_offered_at": offered.isoformat() if offered else None,
+            "last_activated_at": row.get("activated"), "activations": int(row.get("activations") or 0)}
 
 
 class AccountRequest(BaseModel):
@@ -415,6 +456,25 @@ def patch_account(identifier: str, data: AccountPatch, db: Session = Depends(get
     if data.status == "active":
         evoapi_workflow.sync(db, t)
     db.commit()
+    return _tenant_out(t)
+
+
+class MoonOfferRequest(BaseModel):
+    enabled: bool
+
+
+@router.put("/tenants/{identifier}/moon-offer")
+def set_moon_offer(identifier: str, data: MoonOfferRequest, db: Session = Depends(get_db),
+                   creator: models.User = Depends(get_current_creator)):
+    """Interruptor por crematorio: ofrecer Moon (QR / botón «Activar los avisos») a las familias
+    en el formulario y los correos. Apagado = no se ofrece; la cuenta, los avisos a quienes ya
+    activaron y las alertas al grupo siguen igual."""
+    t = _tenant(db, identifier)
+    cfg = dict(t.evoapi_config or {})
+    cfg["offer_moon"] = bool(data.enabled)
+    t.evoapi_config = cfg
+    db.commit()
+    db.refresh(t)
     return _tenant_out(t)
 
 
@@ -510,10 +570,10 @@ def toggle_push_event(key: str, data: PushEventToggle, db: Session = Depends(get
 
 @router.get("/tenants/{identifier}/groups")
 def tenant_groups(identifier: str, db: Session = Depends(get_db), creator: models.User = Depends(get_current_creator)):
-    """Grupos de WhatsApp de la cuenta ULTRA del crematorio (GET /v1/accounts/{code}/groups) +
+    """Grupos de WhatsApp asignados al crematorio en EvoAPI (GET /v1/accounts/{code}/groups) +
     la conexión de cada evento con su grupo (`health`)."""
     t = _tenant(db, identifier)
-    code = _require_dedicated(t)
+    code = _require_account(t)
     try:
         groups = evoapi.list_groups(code)
     except evoapi.EvoApiError as e:
@@ -528,7 +588,7 @@ def tenant_group_members(identifier: str, group: str, db: Session = Depends(get_
     """Miembros en vivo de un grupo del chip (GET /v1/broadcast/groups/{code}/participants), con
     el chip que publica y el teléfono oficial del crematorio marcados."""
     t = _tenant(db, identifier)
-    _require_dedicated(t)
+    _require_account(t)
     try:
         return whatsapp_group_alerts.group_members(t, group)
     except ValueError as e:
@@ -542,7 +602,7 @@ def group_alerts_health(identifier: str, db: Session = Depends(get_db), creator:
     """Conexión de cada evento sin depender de que EvoAPI responda (si no responde: «sin verificar»)."""
     t = _tenant(db, identifier)
     groups = None
-    if t.evoapi_account_code and evoapi.tenant_config(t)["mode"] == evoapi.MODE_DEDICATED:
+    if t.evoapi_account_code:
         try:
             groups = evoapi.list_groups(t.evoapi_account_code)
         except evoapi.EvoApiError as e:
@@ -593,7 +653,7 @@ def save_group_alerts(identifier: str, data: GroupAlertsRequest, db: Session = D
 GROUP_BLOCK_TEXT = {
     "not_configured": "EvoAPI no está configurado",
     "not_in_plan": "El plan no incluye la alerta al grupo de WhatsApp",
-    "needs_dedicated": "Necesita la cuenta con chip propio (ULTRA) activa",
+    "needs_account": "Necesita la cuenta de WhatsApp automático activa",
     "no_group": "Primero elige el grupo de este evento",
     "unknown_event": "Evento desconocido",
 }
@@ -611,6 +671,13 @@ def test_group_alerts(identifier: str, event: str = whatsapp_group_alerts.FORM_S
         raise HTTPException(status_code=502, detail=f"EvoAPI no publicó la alerta: {r['error']}")
     db.refresh(t)
     return _tenant_out(t)
+
+
+def _require_account(t: models.Tenant) -> str:
+    """Grupos: cualquier cuenta EvoAPI (compartida o chip propio); los publica el bot admin."""
+    if not t.evoapi_account_code:
+        raise HTTPException(status_code=409, detail="Primero crea la cuenta de WhatsApp automático")
+    return t.evoapi_account_code
 
 
 def _require_dedicated(t: models.Tenant) -> str:

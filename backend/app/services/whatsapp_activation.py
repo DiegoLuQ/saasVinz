@@ -103,7 +103,7 @@ def offer(db: Session, tenant, submission, renew: bool = False) -> dict | None:
     El texto del mensaje es SIEMPRE el mismo para un registro (mismo código): es la constancia
     de que la familia aceptó los avisos. renew=True (correos posteriores) da 7 días más a un
     código vencido que nunca se usó, sin cambiarlo."""
-    if not evoapi.active_mode(tenant):
+    if not evoapi.active_mode(tenant) or not evoapi.tenant_config(tenant)["offer_moon"]:
         return None
     channel = evoapi.moon_channel(tenant)  # nunca el teléfono del crematorio
     if not channel:

@@ -103,6 +103,21 @@ def test_sin_whatsapp_automatico_no_hay_boton(db, setup):
     assert wa.offer(db, setup["tenant"], setup["sub"]) is None
 
 
+def test_interruptor_por_crematorio_apaga_moon(client, auth, db, setup):
+    """«Ofrecer Moon» apagado en un crematorio: sin QR / botón; la cuenta sigue activa."""
+    r = client.put(f"/api/internal/creator/whatsapp/tenants/{setup['tenant'].slug}/moon-offer",
+                   headers=auth("creator"), json={"enabled": False})
+    assert r.status_code == 200 and r.json()["offer_moon"] is False and r.json()["status"] == "active"
+    db.expire_all()
+    assert wa.offer(db, setup["tenant"], setup["sub"]) is None
+    assert client.put(f"/api/internal/creator/whatsapp/tenants/{setup['tenant'].slug}/moon-offer",
+                      headers=auth("a"), json={"enabled": True}).status_code in (401, 403)
+    client.put(f"/api/internal/creator/whatsapp/tenants/{setup['tenant'].slug}/moon-offer",
+               headers=auth("creator"), json={"enabled": True})
+    db.expire_all()
+    assert wa.offer(db, setup["tenant"], setup["sub"]) is not None
+
+
 def test_resumen_con_total_y_a_cotizar(setup):
     lines, total = wa.summary(setup["sub"])
     assert lines == ["Plan Eterno", "Huellita en yeso", "Ceremonia (a cotizar)", "Tamaño: Mediano"]
@@ -308,3 +323,17 @@ def test_formato_codigo_7_y_antiguo_5():
     assert CODE_RE.search("vz 7kq3m9a").group(1) == "7kq3m9a"
     assert CODE_RE.search("Código VZ-7K3M9").group(1) == "7K3M9"
     assert CODE_RE.search("VZ-7K3M9A") is None  # 6 no es un largo válido
+
+
+def test_actividad_de_moon_en_la_ficha(client, auth, db, setup, monkeypatch):
+    """La guía «Moon (familias)» sabe si alguna familia ya activó los avisos."""
+    from app.services import evoapi
+    monkeypatch.setattr(evoapi, "moon_channel", lambda t: None)
+    monkeypatch.setattr(evoapi, "active_numbers", lambda: [])
+    sub = setup["sub"]
+    sub.wa_code = f"VZ-{uuid.uuid4().hex[:7].upper()}"
+    sub.wa_state = {"activated_at": "2026-12-10T10:00:00+00:00"}
+    db.commit()
+    r = client.get(f"/api/internal/creator/whatsapp/tenants/{setup['tenant'].slug}", headers=auth("creator"))
+    act = r.json()["moon_activity"]
+    assert act["activations"] >= 1 and act["last_activated_at"] and act["last_offered_at"]

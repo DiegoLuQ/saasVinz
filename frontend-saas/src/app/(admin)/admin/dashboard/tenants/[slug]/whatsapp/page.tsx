@@ -2,6 +2,8 @@
 
 /**
  * Ficha del crematorio → WhatsApp: la cuenta EvoAPI del crematorio, gestionada solo por Vinzer.
+ * Tres pestañas (?seccion=moon|chip|grupos): Moon (familias) = cuenta, modo y oferta de Moon;
+ * Chip dedicado (ULTRA) = asistente, respaldo y QR del número propio; Alertas a grupos.
  * PRO = número compartido; ULTRA = chip propio (QR en la videollamada con el crematorio,
  * respaldo por el número compartido si el chip se cae). Suspender corta los envíos.
  * Backend: app/api/internal/creator/whatsapp/router.py.
@@ -15,6 +17,8 @@ import { apiRequest } from '@/lib/admin/api';
 import { formatChileDate, formatChileTime } from '@/lib/dates';
 import SentDataModal from '@/components/admin/whatsapp/SentDataModal';
 import GroupAlertsCard from '@/components/admin/whatsapp/GroupAlertsCard';
+import { GuideButton, guideConfirmedAt } from '@/components/admin/whatsapp/SetupGuide';
+import { ChipGuide, chipGuideId, MoonGuide, moonGuideId } from '@/components/admin/whatsapp/WhatsappGuides';
 import { channelBadge, formatPhone, MODE_LABEL, type EvoMode, type EvoTenant } from '@/lib/admin/whatsappEvo';
 
 const card = 'bg-white/5 border border-white/10 rounded-2xl p-6 space-y-4';
@@ -24,12 +28,33 @@ const btn = 'px-4 py-2.5 rounded-xl text-sm font-bold flex items-center gap-2 tr
 const errText = (e: unknown, fallback: string) => (e instanceof Error && e.message) || fallback;
 const qrSrc = (b64: string) => (b64.startsWith('data:') ? b64 : `data:image/png;base64,${b64}`);
 
+type Section = 'moon' | 'chip' | 'grupos';
+const SECTIONS: { id: Section; label: string }[] = [
+    { id: 'moon', label: 'Moon (familias)' },
+    { id: 'chip', label: 'Chip dedicado (ULTRA)' },
+    { id: 'grupos', label: 'Alertas a grupos' },
+];
+function initialSection(): Section {
+    if (typeof window === 'undefined') return 'moon';
+    const s = new URLSearchParams(window.location.search).get('seccion') as Section | null;
+    return s && SECTIONS.some(x => x.id === s) ? s : 'moon';
+}
+
 export default function TenantWhatsappPage() {
     const slug = useParams().slug as string;
     const qc = useQueryClient();
     const key = ['creator-whatsapp-tenant', slug];
     const [showSent, setShowSent] = useState(false);
-    const { data: t, isLoading } = useQuery<EvoTenant>({
+    const [section, setSectionState] = useState<Section>(initialSection);
+    const [guide, setGuide] = useState<'moon' | 'chip' | null>(null);
+    const [guideTick, setGuideTick] = useState(0); // fuerza releer «Configuración lista» al cerrar
+    const setSection = (s: Section) => {
+        setSectionState(s);
+        const url = new URL(window.location.href);
+        url.searchParams.set('seccion', s);
+        window.history.replaceState(null, '', url.toString());
+    };
+    const { data: t, isLoading, isFetching } = useQuery<EvoTenant>({
         queryKey: key,
         queryFn: () => apiRequest(`/api/internal/creator/whatsapp/tenants/${slug}`),
     });
@@ -110,6 +135,10 @@ export default function TenantWhatsappPage() {
         finally { setBusy(null); }
     };
 
+    const setMoonOffer = (enabled: boolean) => run('moon', () => apiRequest(`/api/internal/creator/whatsapp/tenants/${slug}/moon-offer`, {
+        method: 'PUT', body: { enabled },
+    }).then(r => qc.setQueryData(key, r)), enabled ? 'Moon se vuelve a ofrecer a las familias' : 'Moon ya no se ofrece a las familias de este crematorio');
+
     const syncWorkflow = () => run('workflow', () => apiRequest(`/api/internal/creator/whatsapp/tenants/${slug}/workflow/sync`, { method: 'POST' })
         .then(r => qc.setQueryData(key, (old: EvoTenant | undefined) => ({ ...(old || {}), ...(r as EvoTenant) }))),
         'Flujo operativo enviado a EvoAPI');
@@ -133,6 +162,30 @@ export default function TenantWhatsappPage() {
 
     return (
         <div className="space-y-6 max-w-4xl">
+            <div className="flex flex-wrap items-center gap-2">
+                {SECTIONS.map(s => (
+                    <button key={s.id} type="button" onClick={() => setSection(s.id)}
+                        className={`px-4 py-2 rounded-xl text-sm font-bold transition-colors ${section === s.id ? 'bg-emerald-500 text-black' : 'bg-white/5 text-white/60 hover:bg-white/10'}`}>
+                        {s.label}
+                    </button>
+                ))}
+                {section !== 'grupos' && (
+                    <span className="ml-auto" key={guideTick}>
+                        <GuideButton confirmed={!!guideConfirmedAt(section === 'moon' ? moonGuideId(slug) : chipGuideId(slug))}
+                            onClick={() => setGuide(section === 'moon' ? 'moon' : 'chip')} />
+                    </span>
+                )}
+            </div>
+            {guide === 'moon' && (
+                <MoonGuide tenant={t} refreshing={isFetching} onRefresh={refresh}
+                    onClose={() => { setGuide(null); setGuideTick(x => x + 1); }} onConfirmed={() => setGuideTick(x => x + 1)} />
+            )}
+            {guide === 'chip' && (
+                <ChipGuide tenant={t} refreshing={isFetching} onRefresh={refresh}
+                    onClose={() => { setGuide(null); setGuideTick(x => x + 1); }} onConfirmed={() => setGuideTick(x => x + 1)} />
+            )}
+
+            {section === 'moon' && <>
             <div className={card}>
                 <div className="flex items-start justify-between gap-4">
                     <div>
@@ -208,6 +261,25 @@ export default function TenantWhatsappPage() {
                         </button>
                     </div>
                 )}
+
+                {hasAccount && (
+                    <div className={`rounded-xl border px-4 py-3 flex flex-wrap items-center gap-3 ${t.offer_moon === false ? 'border-amber-500/30 bg-amber-500/5' : 'border-white/10'}`}>
+                        <div className="flex-1 min-w-[220px] text-sm">
+                            <div className="font-bold">Ofrecer Moon a las familias</div>
+                            <div className="text-xs text-white/50 mt-0.5">
+                                {t.offer_moon === false
+                                    ? 'Apagado: el formulario y los correos de este crematorio no muestran el QR ni el botón «Activar los avisos». La cuenta, los avisos a familias que ya activaron y las alertas al grupo siguen igual.'
+                                    : 'Encendido: al enviar el formulario la familia ve el QR / botón para activar los avisos con Moon (también en los correos).'}
+                            </div>
+                        </div>
+                        <label className="flex items-center gap-2 text-sm cursor-pointer">
+                            {busy === 'moon' && <Loader2 size={13} className="animate-spin" />}
+                            <input type="checkbox" className="w-4 h-4 accent-emerald-500" checked={t.offer_moon !== false}
+                                disabled={!!busy} onChange={e => setMoonOffer(e.target.checked)} />
+                            {t.offer_moon === false ? 'Apagado' : 'Encendido'}
+                        </label>
+                    </div>
+                )}
             </div>
 
             <div className={card}>
@@ -251,8 +323,11 @@ export default function TenantWhatsappPage() {
                         <label className="text-xs uppercase font-bold text-white/40 mb-1 block">Nombre del angelito</label>
                         {dedicated ? (
                             <>
-                                <input className={input} value={curAssistant} maxLength={30} onChange={e => setAssistant(e.target.value)} placeholder="Moon" />
-                                <p className="text-[11px] text-white/30 mt-1">El asistente que se presenta a la familia y firma los avisos desde el chip propio. Vacío = «Moon».</p>
+                                <div className={`${input} opacity-80`}>{curAssistant || 'Moon'}</div>
+                                <p className="text-[11px] text-white/30 mt-1">
+                                    Con chip propio se edita en la pestaña{' '}
+                                    <button type="button" onClick={() => setSection('chip')} className="underline hover:text-white/60">Chip dedicado</button>.
+                                </p>
                             </>
                         ) : (
                             <>
@@ -262,15 +337,6 @@ export default function TenantWhatsappPage() {
                             </>
                         )}
                     </div>
-                    {dedicated && (
-                        <label className="flex items-start gap-3 rounded-xl border border-white/10 p-3 cursor-pointer h-fit mt-5">
-                            <input type="checkbox" className="w-4 h-4 mt-0.5 accent-emerald-500" checked={curFallback} onChange={e => setFallback(e.target.checked)} />
-                            <span className="text-sm">
-                                Respaldo por el número de Vinzer
-                                <span className="block text-xs text-white/40">Si el chip se desconecta, el aviso sale con la plantilla oficial por el número compartido.</span>
-                            </span>
-                        </label>
-                    )}
                 </div>
                 <div className="flex flex-wrap gap-2 pt-1">
                     <button onClick={saveAccount} disabled={!!busy || !t.configured} className={`${btn} bg-emerald-500 hover:bg-emerald-400 text-black`}>
@@ -291,8 +357,44 @@ export default function TenantWhatsappPage() {
                     <p className="text-xs text-amber-300">Cambiar de modo actualiza la cuenta existente (misma referencia {t.external_ref}).</p>
                 )}
             </div>
+            </>}
 
-            {hasAccount && t.mode === 'dedicated_ultra' && (
+            {section === 'chip' && !(hasAccount && t.mode === 'dedicated_ultra') && (
+                <div className={card}>
+                    <h4 className="font-bold flex items-center gap-2"><Smartphone size={18} /> Chip dedicado (ULTRA)</h4>
+                    <p className="text-sm text-white/50">
+                        {hasAccount
+                            ? 'Este crematorio usa el número compartido de Vinzer. Para darle su propio número, en la pestaña Moon (familias) elige «Chip propio (ULTRA)» y guarda.'
+                            : 'Primero crea la cuenta en la pestaña Moon (familias) con «Chip propio (ULTRA)».'}
+                    </p>
+                    <button type="button" onClick={() => setSection('moon')} className={`${btn} bg-white/10 hover:bg-white/15 w-fit`}>Ir a Moon (familias)</button>
+                </div>
+            )}
+
+            {section === 'chip' && hasAccount && t.mode === 'dedicated_ultra' && (
+                <div className={card}>
+                    <h4 className="font-bold">Asistente y respaldo</h4>
+                    <div className="grid sm:grid-cols-2 gap-3">
+                        <div>
+                            <label className="text-xs uppercase font-bold text-white/40 mb-1 block">Nombre del angelito / asistente</label>
+                            <input className={input} value={curAssistant} maxLength={30} onChange={e => setAssistant(e.target.value)} placeholder="Moon" />
+                            <p className="text-[11px] text-white/30 mt-1">Se presenta a la familia y firma los avisos desde el chip propio. Vacío = «Moon».</p>
+                        </div>
+                        <label className="flex items-start gap-3 rounded-xl border border-white/10 p-3 cursor-pointer h-fit mt-5">
+                            <input type="checkbox" className="w-4 h-4 mt-0.5 accent-emerald-500" checked={curFallback} onChange={e => setFallback(e.target.checked)} />
+                            <span className="text-sm">
+                                Respaldo por el número de Vinzer
+                                <span className="block text-xs text-white/40">Si el chip se desconecta, el aviso sale con la plantilla oficial por el número compartido.</span>
+                            </span>
+                        </label>
+                    </div>
+                    <button onClick={saveAccount} disabled={!!busy || !t.configured} className={`${btn} bg-emerald-500 hover:bg-emerald-400 text-black w-fit`}>
+                        {busy === 'save' ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle2 size={14} />} Guardar
+                    </button>
+                </div>
+            )}
+
+            {section === 'chip' && hasAccount && t.mode === 'dedicated_ultra' && (
                 <div className={card}>
                     <div className="flex items-center justify-between gap-3">
                         <h4 className="font-bold flex items-center gap-2"><Smartphone size={18} /> Chip del crematorio</h4>
@@ -343,7 +445,19 @@ export default function TenantWhatsappPage() {
                 </div>
             )}
 
-            {hasAccount && (t.mode === 'dedicated_ultra' || t.group_alerts?.plan_allows) && (
+            {section === 'grupos' && !hasAccount && (
+                <div className={card}>
+                    <p className="text-sm text-white/50">Las alertas a grupos necesitan la cuenta de WhatsApp automático: créala en la pestaña Moon (familias).</p>
+                </div>
+            )}
+
+            {section === 'grupos' && hasAccount && !t.group_alerts?.plan_allows && (
+                <div className={card}>
+                    <p className="text-sm text-amber-200">El plan de este crematorio no incluye las alertas a grupos (PRO y ULTRA las tienen).</p>
+                </div>
+            )}
+
+            {section === 'grupos' && hasAccount && (t.mode === 'dedicated_ultra' || t.group_alerts?.plan_allows) && (
                 <GroupAlertsCard slug={slug} tenant={t}
                     onSaved={r => qc.setQueryData(key, (old: EvoTenant | undefined) => ({ ...(old || {}), ...r }))} />
             )}
