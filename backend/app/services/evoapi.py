@@ -392,26 +392,37 @@ def list_groups(account_code: str) -> list[dict]:
     identificador del grupo es su JID (…@g.us)."""
     _, data = _request("GET", f"/v1/accounts/{account_code}/groups",
                        headers={"x-api-key": connection()["api_key"]}, timeout=8.0)
-    out = []
-    for g in data.get("groups") or []:
-        if not isinstance(g, dict):
-            continue
-        code = str(g.get("group_code") or g.get("jid") or "").strip()
-        if not code:
-            continue
-        participants = g.get("participants")
-        out.append({
-            "group_code": code,
-            "name": str(g.get("name") or g.get("subject") or code)[:120],
-            "jid": g.get("jid"),
-            "invite_url": g.get("invite_url"),
-            "announce_only": bool(g.get("announce_only")),
-            "participants": participants if isinstance(participants, int) else None,
-            "is_admin": g.get("is_admin") if isinstance(g.get("is_admin"), bool) else None,
-            # Grupo creado y administrado por EvoAPI (publica su bot admin, sirve también en PRO)
-            "is_managed_broadcast": bool(g.get("is_managed_broadcast")),
-        })
-    return out
+    return [r for r in (_group_row(g) for g in data.get("groups") or []) if r]
+
+
+def _group_row(g) -> dict | None:
+    if not isinstance(g, dict):
+        return None
+    code = str(g.get("group_code") or g.get("jid") or "").strip()
+    if not code:
+        return None
+    participants = g.get("participants")
+    assigned = g.get("assigned") if isinstance(g.get("assigned"), dict) else None
+    return {
+        "group_code": code,
+        "name": str(g.get("name") or g.get("subject") or code)[:120],
+        "jid": g.get("jid"),
+        "invite_url": g.get("invite_url"),
+        "announce_only": bool(g.get("announce_only")),
+        "participants": participants if isinstance(participants, int) else None,
+        "is_admin": g.get("is_admin") if isinstance(g.get("is_admin"), bool) else None,
+        # Grupo creado y administrado por EvoAPI (publica su bot admin, sirve también en PRO)
+        "is_managed_broadcast": bool(g.get("is_managed_broadcast")),
+        # Crematorio dueño del grupo (None = grupo compartido «Global»)
+        "assigned": {k: assigned.get(k) for k in ("account_code", "external_ref", "tenant_name")} if assigned else None,
+    }
+
+
+def list_all_groups() -> list[dict]:
+    """GET /v1/broadcast/groups → TODOS los grupos administrados de EvoAPI, cada uno con
+    `assigned` {account_code, external_ref, tenant_name} o None (compartido «Global»)."""
+    _, data = _request("GET", "/v1/broadcast/groups", headers={"x-api-key": connection()["api_key"]}, timeout=8.0)
+    return [r for r in (_group_row(g) for g in data.get("groups") or []) if r]
 
 
 PARTICIPANT_ROLES = ("superadmin", "admin")

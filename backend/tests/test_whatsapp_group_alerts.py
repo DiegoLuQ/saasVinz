@@ -30,6 +30,11 @@ def evo(monkeypatch):
         "fallback_to_shared": kw["fallback_to_shared"]})
     monkeypatch.setattr(evoapi, "sync_workflow", lambda code, payload: {"success": True})
     monkeypatch.setattr(evoapi, "list_groups", lambda code: [dict(g) for g in GROUPS])
+    # Lista global de EvoAPI: un grupo de otro crematorio y uno compartido «Global»
+    monkeypatch.setattr(evoapi, "list_all_groups", lambda: [
+        {"group_code": "grp_otro_crematorio", "name": "Otro", "assigned": {"account_code": "acc_otro", "external_ref": "tenant_999", "tenant_name": "Otro"}},
+        {"group_code": "grp_global_dueno", "name": "Dueño Vinzer", "assigned": None, "is_managed_broadcast": True},
+    ])
     sent = []
 
     def publish(payload, key):
@@ -91,7 +96,7 @@ def test_grupos_tambien_con_numero_compartido(client, auth, ultra, clean):
     assert out["group_alerts"]["blocked"] is None
     _dedicated(client, h)
     groups = client.get(f"{BASE}/tenants/crematorio-a/groups", headers=h).json()["groups"]
-    assert [g["group_code"] for g in groups] == ["grp_a_ingresos", "grp_a_urgencias"]
+    assert [g["group_code"] for g in groups if g["scope"] == "own"] == ["grp_a_ingresos", "grp_a_urgencias"]
     assert groups[0]["announce_only"] and groups[0]["invite_url"]
 
 
@@ -107,7 +112,7 @@ def test_plan_sin_la_caracteristica_no_la_incluye(client, auth, clean, monkeypat
 def test_un_grupo_por_evento_y_solo_los_de_su_cuenta(client, auth, db, world, ultra, live, clean):
     h = auth("creator")
     _dedicated(client, h)
-    # Un grupo que EvoAPI no lista para esta cuenta (p. ej. el de otro crematorio) se rechaza
+    # Un grupo asignado a otro crematorio en EvoAPI se rechaza (ni siquiera escrito a mano)
     assert _save(client, h, enabled=True, routes={"form_submission": "grp_otro_crematorio"}).status_code == 409
     st = _save(client, h, enabled=True, routes={"form_submission": "grp_a_ingresos",
                                                 "product_request": "grp_a_urgencias"}).json()["group_alerts"]
@@ -339,7 +344,7 @@ def test_estado_de_conexion_con_cada_grupo(client, auth, db, world, ultra, clean
     monkeypatch.setattr(evoapi, "list_groups", lambda code: [dict(GROUPS[0], is_admin=False)])
     hl = client.get(f"{BASE}/tenants/crematorio-a/group-alerts/health", headers=h).json()["health"]
     assert hl["form_submission"]["state"] == "warn" and hl["form_submission"]["reason"] == "not_admin_announce"
-    assert hl["product_request"]["state"] == "bad" and hl["product_request"]["reason"] == "group_missing"
+    assert hl["product_request"]["state"] == "warn" and hl["product_request"]["reason"] == "group_missing"
 
     def down(code):
         raise evoapi.EvoApiError(0, "network_error", "no respondió")
@@ -520,3 +525,23 @@ def test_grupo_administrado_por_evoapi_no_depende_del_chip(monkeypatch):
     assert h["state"] == "ok" and h["managed"]
     own = [{**managed[0], "is_managed_broadcast": False}]
     assert ga.route_health(t, own)["form_submission"]["reason"] == "chip_disconnected"
+
+
+def test_grupo_compartido_y_codigo_escrito_a_mano(client, auth, db, world, ultra, live, clean):
+    """Grupos compartidos «Global» (del dueño del SaaS) y códigos escritos a mano se aceptan;
+    los de otro crematorio no aparecen en la lista."""
+    h = auth("creator")
+    _dedicated(client, h)
+    r = client.get(f"{BASE}/tenants/crematorio-a/groups", headers=h).json()
+    scopes = {g["group_code"]: g["scope"] for g in r["groups"]}
+    assert scopes.get("grp_global_dueno") == "global" and "grp_otro_crematorio" not in scopes
+    assert r["groups"][0]["scope"] == "own"  # propios primero
+    assert r["publish_url"].endswith("/v1/broadcast/publish")
+    st = _save(client, h, enabled=True, routes={"form_submission": "grp_global_dueno",
+                                                "product_request": "grp_escrito_a_mano"})
+    assert st.status_code == 200
+    hl = client.get(f"{BASE}/tenants/crematorio-a/groups", headers=h).json()["health"]
+    assert hl["form_submission"]["state"] == "ok" and hl["form_submission"]["scope"] == "global"
+    assert hl["product_request"]["state"] == "warn"  # no aparece en EvoAPI: «Probar» lo confirma
+    t = client.post(f"{BASE}/tenants/crematorio-a/group-alerts/test", headers=h).json()
+    assert t["test_result"]["http_status"] == 200
