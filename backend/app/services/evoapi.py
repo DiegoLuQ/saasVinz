@@ -94,10 +94,13 @@ def _load_connection() -> dict:
     push_events = raw.get("push_events") if isinstance(raw, dict) and isinstance(raw.get("push_events"), dict) else None
     # Ajustes de las alertas PUSH (p. ej. enviarlas también en «Modo de envío: Prueba»)
     push_settings = raw.get("push_settings") if isinstance(raw, dict) and isinstance(raw.get("push_settings"), dict) else None
+    # Interruptor «Conexión con EvoAPI» (admin): false = Vinzer no llama a EvoAPI (todo vuelve a wa.me)
+    enabled = not (isinstance(raw, dict) and raw.get("enabled") is False)
     if not isinstance(raw, dict) or not raw.get("base_url"):
-        return {**_env_connection(), "delivery": delivery, "push_events": push_events, "push_settings": push_settings}
+        return {**_env_connection(), "delivery": delivery, "push_events": push_events, "push_settings": push_settings,
+                "enabled": enabled}
     out = {"base_url": str(raw.get("base_url") or "").strip(), "source": "db", "delivery": delivery,
-           "push_events": push_events, "push_settings": push_settings}
+           "push_events": push_events, "push_settings": push_settings, "enabled": enabled}
     for f in SECRET_FIELDS:
         out[f] = (secrets_box.decrypt(raw.get(f)) or "").strip() if raw.get(f) else ""
     return out
@@ -112,7 +115,7 @@ def connection() -> dict:
     conn = _conn_cache[1]
     if conn.get("source") == "env":
         return {**_env_connection(), "delivery": conn.get("delivery"), "push_events": conn.get("push_events"),
-                "push_settings": conn.get("push_settings")}
+                "push_settings": conn.get("push_settings"), "enabled": conn.get("enabled", True)}
     return conn
 
 
@@ -123,9 +126,17 @@ def reset_connection_cache() -> None:
     reset_gateway_cache()
 
 
+def enabled() -> bool:
+    """Interruptor del admin: false = conexión desactivada a propósito (no se llama a EvoAPI)."""
+    return connection().get("enabled", True) is not False
+
+
 def configured() -> bool:
+    """URL + API Key guardadas Y la conexión activada. Desactivada = todo como sin EvoAPI
+    (avisos por wa.me, sin Moon, sin alertas a grupos, sin vigilancia). Los webhooks que
+    lleguen se siguen procesando (estados, bajas), pero Vinzer no responde ni envía."""
     c = connection()
-    return bool(c["base_url"] and c["api_key"])
+    return bool(c["base_url"] and c["api_key"]) and enabled()
 
 
 def admin_configured() -> bool:
@@ -210,6 +221,9 @@ def tenant_config(tenant) -> dict:
             "checked_at": channel.get("checked_at"),
         },
         "synced_at": cfg.get("synced_at"),
+        # Ofrecer Moon (QR / «Activar los avisos») en el formulario y correos de ESTE crematorio.
+        # Lo apaga el SuperAdmin (p. ej. mientras configura); no toca la cuenta ni los grupos.
+        "offer_moon": cfg.get("offer_moon") is not False,
     }
 
 
@@ -394,6 +408,8 @@ def list_groups(account_code: str) -> list[dict]:
             "announce_only": bool(g.get("announce_only")),
             "participants": participants if isinstance(participants, int) else None,
             "is_admin": g.get("is_admin") if isinstance(g.get("is_admin"), bool) else None,
+            # Grupo creado y administrado por EvoAPI (publica su bot admin, sirve también en PRO)
+            "is_managed_broadcast": bool(g.get("is_managed_broadcast")),
         })
     return out
 

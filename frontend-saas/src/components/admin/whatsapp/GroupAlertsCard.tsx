@@ -1,7 +1,8 @@
 "use client";
 
 /**
- * Ficha del crematorio → WhatsApp → «Alertas al grupo del equipo» (solo ULTRA, chip propio).
+ * Ficha del crematorio → WhatsApp → «Alertas al grupo del equipo» (PRO y ULTRA; publica el bot
+ * administrador del grupo en EvoAPI, los grupos los asigna EvoAPI a cada crematorio).
  * Los grupos vienen de EvoAPI (GET /v1/accounts/{code}/groups); el SuperAdmin elige el grupo
  * destino de cada evento (catálogo global en Configuración → WhatsApp automático → «Alertas
  * PUSH a grupos»). El backend solo acepta grupos de la cuenta de ESTE crematorio.
@@ -11,11 +12,12 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { QRCodeSVG } from 'qrcode.react';
-import { AlertTriangle, CheckCircle2, Copy, Eye, Loader2, Megaphone, QrCode, RefreshCw, Send, Users } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Copy, Eye, ListChecks, Loader2, Megaphone, QrCode, RefreshCw, Send, Users } from 'lucide-react';
 import { apiRequest } from '@/lib/admin/api';
 import { formatChileDate, formatChileTime } from '@/lib/dates';
 import { GROUP_BLOCK_LABEL, GROUP_DELIVERY_LABEL, type EvoGroup, type EvoTenant, type GroupHealth } from '@/lib/admin/whatsappEvo';
 import { GroupMembers, HealthBadge, HistoryList, PreviewModal } from './GroupAlertsExtras';
+import GroupSetupGuide, { guideConfirmedAt } from './GroupSetupGuide';
 
 const card = 'bg-white/5 border border-white/10 rounded-2xl p-6 space-y-4';
 const select = 'bg-[#0a192f] border border-white/10 rounded-lg px-2.5 py-1.5 text-xs outline-none focus:border-emerald-500 max-w-[260px]';
@@ -35,8 +37,7 @@ export default function GroupAlertsCard({ slug, tenant, onSaved }: {
         queryFn: () => apiRequest(`/api/internal/creator/whatsapp/tenants/${slug}/groups`),
         retry: false,
         staleTime: 60_000,
-        // Con el número compartido no hay grupos que listar (EvoAPI respondería 409)
-        enabled: tenant.mode === 'dedicated_ultra',
+        enabled: !!tenant.account_code,
     });
     const [enabled, setEnabled] = useState<boolean | null>(null);
     const [routes, setRoutes] = useState<Record<string, string | null> | null>(null);
@@ -44,22 +45,10 @@ export default function GroupAlertsCard({ slug, tenant, onSaved }: {
     const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
     const [qrFor, setQrFor] = useState<string | null>(null);
     const [membersFor, setMembersFor] = useState<string | null>(null);
+    const [guide, setGuide] = useState(false);
+    const [confirmedAt, setConfirmedAt] = useState<string | null>(() => guideConfirmedAt(slug));
     const [preview, setPreview] = useState<string | null>(null);
     if (!ga) return null;
-
-    if (tenant.mode !== 'dedicated_ultra') {
-        // Plan con la alerta pero cuenta en número compartido: se explica en vez de ocultarla
-        return (
-            <div className={card}>
-                <h4 className="font-bold flex items-center gap-2"><Users size={18} /> Alertas al grupo del equipo</h4>
-                <p className="text-sm text-amber-200 flex gap-2"><AlertTriangle size={16} className="shrink-0 mt-0.5" />
-                    Esta cuenta usa el número compartido de Vinzer, que solo envía avisos a las familias y nunca entra a grupos.
-                    En ULTRA un solo número, el chip del crematorio, envía los avisos y publica en el grupo: cambia el modo a
-                    «Chip propio (ULTRA)» más arriba, guarda y vincula el chip con el QR.
-                </p>
-            </div>
-        );
-    }
 
     const groups = groupsQ.data?.groups ?? [];
     const byCode = Object.fromEntries(groups.map(g => [g.group_code, g]));
@@ -112,13 +101,19 @@ export default function GroupAlertsCard({ slug, tenant, onSaved }: {
                 <div>
                     <h4 className="font-bold flex items-center gap-2"><Users size={18} /> Alertas al grupo del equipo</h4>
                     <p className="text-xs text-white/40 mt-1">
-                        Cada evento publica una tarjeta en el grupo de WhatsApp que elijas, desde el chip del crematorio. Contrato y encendido
+                        Cada evento publica una tarjeta en el grupo de WhatsApp que elijas (la publica el bot administrador del grupo en EvoAPI). Contrato y encendido
                         global: <Link href="/dashboard/configuracion" className="underline hover:text-white/70">Configuración → WhatsApp automático</Link>.
                     </p>
                 </div>
-                <span className={`text-[10px] uppercase font-bold px-2.5 py-1 rounded-full shrink-0 ${anySending ? 'text-emerald-400 bg-emerald-500/10' : 'text-white/40 bg-white/5'}`}>
-                    {anySending ? 'Enviando' : 'Apagada'}
-                </span>
+                <div className="flex flex-col items-end gap-2 shrink-0">
+                    <span className={`text-[10px] uppercase font-bold px-2.5 py-1 rounded-full ${anySending ? 'text-emerald-400 bg-emerald-500/10' : 'text-white/40 bg-white/5'}`}>
+                        {anySending ? 'Enviando' : 'Apagada'}
+                    </span>
+                    <button type="button" onClick={() => setGuide(true)}
+                        className="text-[11px] font-bold px-2.5 py-1.5 rounded-lg bg-sky-500/15 text-sky-200 hover:bg-sky-500/25 flex items-center gap-1.5">
+                        <ListChecks size={12} /> {confirmedAt ? 'Configuración lista ✓' : 'Guía paso a paso'}
+                    </button>
+                </div>
             </div>
 
             {ga.blocked && (
@@ -132,7 +127,7 @@ export default function GroupAlertsCard({ slug, tenant, onSaved }: {
             {/* Grupos de la cuenta en EvoAPI */}
             <div className="rounded-xl border border-white/10 px-4 py-3 space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs uppercase font-bold text-white/40">Grupos del chip en EvoAPI</span>
+                    <span className="text-xs uppercase font-bold text-white/40">Grupos de este crematorio en EvoAPI</span>
                     <button type="button" onClick={() => groupsQ.refetch()} disabled={groupsQ.isFetching}
                         className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/15 flex items-center gap-1.5 disabled:opacity-40">
                         {groupsQ.isFetching ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />} Actualizar
@@ -143,7 +138,10 @@ export default function GroupAlertsCard({ slug, tenant, onSaved }: {
                 ) : groupsQ.isError ? (
                     <p className="text-xs text-rose-300">No se pudo consultar los grupos ({errText(groupsQ.error, 'EvoAPI no respondió')}). Se mantienen los grupos guardados.</p>
                 ) : !groups.length ? (
-                    <p className="text-xs text-amber-200">El chip no está en ningún grupo. Crea el grupo en el WhatsApp del crematorio con ese número como miembro y pulsa Actualizar.</p>
+                    <p className="text-xs text-amber-200">
+                        Sin grupo asignado en EvoAPI. EvoAPI crea el grupo y lo vincula a este crematorio; luego pulsa Actualizar.{' '}
+                        <button type="button" onClick={() => setGuide(true)} className="underline font-bold">Ver el paso a paso</button>
+                    </p>
                 ) : (
                     <div className="space-y-1.5">
                         {groups.map(g => (
@@ -152,7 +150,10 @@ export default function GroupAlertsCard({ slug, tenant, onSaved }: {
                                     <span className="font-bold">{g.name}</span>
                                     <span className="font-mono text-white/35">{g.group_code}</span>
                                     {g.participants != null && <span className="text-white/40">{g.participants} participantes</span>}
-                                    {g.is_admin === false && (
+                                    {g.is_managed_broadcast && (
+                                        <span className="text-[10px] uppercase font-bold text-emerald-300" title="Lo administra EvoAPI y publica su bot admin">Administrado por EvoAPI</span>
+                                    )}
+                                    {g.is_admin === false && !g.is_managed_broadcast && (
                                         <span className="text-[10px] uppercase font-bold text-amber-300" title="El chip no es administrador del grupo">Chip sin admin</span>
                                     )}
                                     {g.announce_only && (
@@ -218,7 +219,9 @@ export default function GroupAlertsCard({ slug, tenant, onSaved }: {
                                     )}
                                 </span>
                                 <HealthBadge health={healthOf(ev.key, value || null, ev.broken?.error)} />
-                                {missing && <span className="block text-[11px] text-rose-300">Ese grupo ya no aparece en EvoAPI (¿sacaron al chip?).</span>}
+                                {missing && !healthOf(ev.key, value || null, ev.broken?.error) && (
+                                    <span className="block text-[11px] text-rose-300">Ese grupo no aparece en EvoAPI para este crematorio.</span>
+                                )}
                             </div>
                             <select className={select} value={value} disabled={groupsQ.isError && !saved}
                                 onChange={e => setRoutes({ ...curRoutes, [ev.key]: e.target.value || null })}>
@@ -233,7 +236,7 @@ export default function GroupAlertsCard({ slug, tenant, onSaved }: {
                             </button>
                             <button onClick={() => test(ev.key, ev.name)} disabled={!!busy || dirty || !ev.can_test}
                                 className="px-3 py-1.5 rounded-lg text-xs font-bold bg-white/10 hover:bg-white/15 flex items-center gap-1.5 disabled:opacity-40"
-                                title={dirty ? 'Guarda primero' : !ev.can_test ? 'Necesita plan, chip propio activo y un grupo elegido' : 'Publica la tarjeta de ejemplo en ese grupo'}>
+                                title={dirty ? 'Guarda primero' : !ev.can_test ? 'Necesita el plan, la cuenta activa y un grupo elegido' : 'Publica la tarjeta de ejemplo en ese grupo'}>
                                 {busy === `test:${ev.key}` ? <Loader2 size={12} className="animate-spin" /> : <Send size={12} />} Probar
                             </button>
                         </div>
@@ -252,6 +255,11 @@ export default function GroupAlertsCard({ slug, tenant, onSaved }: {
             <HistoryList history={ga.history || []} names={names} />
 
             {preview && <PreviewModal slug={slug} event={preview} onClose={() => setPreview(null)} />}
+            {guide && (
+                <GroupSetupGuide slug={slug} tenant={tenant} groups={groups} groupsError={groupsQ.isError}
+                    groupsLoading={groupsQ.isFetching} onRefresh={() => groupsQ.refetch()}
+                    onClose={() => setGuide(false)} onConfirmed={() => setConfirmedAt(guideConfirmedAt(slug))} />
+            )}
         </div>
     );
 }

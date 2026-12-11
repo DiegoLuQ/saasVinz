@@ -3,7 +3,7 @@
 /**
  * Configuración → WhatsApp automático → «Alertas PUSH a grupos»: catálogo de eventos que
  * Vinzer empuja a EvoAPI (`POST /v1/broadcast/publish`) para publicarlos en el grupo de
- * WhatsApp del equipo de cada crematorio ULTRA. Por evento: cuándo se dispara, llave de
+ * WhatsApp del equipo de cada crematorio PRO o ULTRA. Por evento: cuándo se dispara, llave de
  * idempotencia, encendido global y el JSON exacto (para enviárselo a EvoAPI).
  * Cada crematorio elige su grupo y sus eventos en su ficha → WhatsApp.
  * Backend: app/services/whatsapp_group_alerts.py.
@@ -62,7 +62,7 @@ export default function PushEventsCatalog() {
     const on = data?.events.filter(e => e.status === 'active' && e.enabled).length ?? 0;
 
     return (
-        <EvoAccordion id="push" help="push" icon={<Send size={18} />} title="Alertas PUSH a grupos (ULTRA)"
+        <EvoAccordion id="push" help="push" icon={<Send size={18} />} title="Alertas PUSH a grupos (PRO y ULTRA)"
             subtitle={data ? `${data.events.length} eventos · ${on} de ${active} activos enviándose` : 'Eventos que Vinzer envía a EvoAPI'}>
             {isLoading || !data ? (
                 <div className="flex items-center gap-2 text-white/50 text-sm"><Loader2 size={14} className="animate-spin" /> Cargando…</div>
@@ -72,7 +72,7 @@ export default function PushEventsCatalog() {
                         <div><span className="text-white/40">Endpoint de EvoAPI:</span> <span className="font-mono font-bold">{data.method} {data.endpoint}</span></div>
                         <div className="text-white/40">Cabeceras: <span className="font-mono text-white/70">{data.headers.join(' · ')}</span></div>
                         <div className="text-white/40">
-                            Sale desde el chip propio del crematorio hacia su grupo. El grupo y los eventos de cada crematorio se eligen en su ficha → WhatsApp.
+                            Publica el bot administrador del grupo en EvoAPI (grupos asignados a cada crematorio PRO o ULTRA). El grupo y los eventos de cada crematorio se eligen en su ficha → WhatsApp.
                             Apagar un evento aquí lo detiene en toda la plataforma.
                         </div>
                     </div>

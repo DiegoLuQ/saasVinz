@@ -62,7 +62,7 @@ export const EVO_HELP: Record<EvoHelpId, { title: string; body: React.ReactNode 
         title: 'Número compartido (PRO)',
         body: (
             <>
-                <p>El WhatsApp de Vinzer (Moon) desde el que salen los avisos de fases de <B>todos los crematorios PRO</B>, y de los ULTRA cuando su chip se cae (respaldo). Solo envía avisos a familias: <B>nunca entra a grupos</B>.</p>
+                <p>El WhatsApp de Vinzer (Moon) desde el que salen los avisos de fases de <B>todos los crematorios PRO</B>, y de los ULTRA cuando su chip se cae (respaldo). Solo envía avisos a familias: las alertas a grupos las publica el bot administrador de cada grupo en EvoAPI.</p>
                 <ul>
                     <li><B>Canal activo</B>: el número que está enviando ahora (<span className="font-mono">vinzer_pro_shared</span> el principal, <span className="font-mono">vinzer_pro_backup</span> el de respaldo) y su estado.</li>
                     <li>Abajo se ven todos los WhatsApp conectados en EvoAPI con su número, incluidos los chips ULTRA.</li>
@@ -73,10 +73,10 @@ export const EVO_HELP: Record<EvoHelpId, { title: string; body: React.ReactNode 
         ),
     },
     push: {
-        title: 'Alertas PUSH a grupos (ULTRA)',
+        title: 'Alertas PUSH a grupos (PRO y ULTRA)',
         body: (
             <>
-                <p>Eventos que Vinzer le envía a EvoAPI para publicar una tarjeta en el <B>grupo de WhatsApp del equipo</B> de cada crematorio ULTRA, desde su chip propio. Por ejemplo: «llegó un formulario web».</p>
+                <p>Eventos que Vinzer le envía a EvoAPI para publicar una tarjeta en el <B>grupo de WhatsApp del equipo</B> de cada crematorio PRO o ULTRA. Los grupos los crea EvoAPI y los asigna a cada crematorio; publica el bot administrador del grupo, así que no importa qué números estén dentro. Por ejemplo: «llegó un formulario web».</p>
                 <ul>
                     <li><B>Encendido</B>: apaga o enciende un evento en toda la plataforma. Los crematorios conservan su elección.</li>
                     <li><B>JSON</B>: el contrato exacto que recibe EvoAPI, para copiárselo.</li>
@@ -95,7 +95,7 @@ export const EVO_HELP: Record<EvoHelpId, { title: string; body: React.ReactNode 
                 <ul>
                     <li><B>Filtros</B>: Activos, Sin cuenta, Chip desconectado, Suspendidos.</li>
                     <li><B>Crear cuenta PRO</B>: un crematorio PRO sin cuenta se activa aquí mismo (no necesita QR).</li>
-                    <li>Los ULTRA se configuran en su ficha → WhatsApp: QR del chip, grupos y alertas.</li>
+                    <li>En la ficha → WhatsApp: QR del chip (ULTRA) y, para PRO y ULTRA, los grupos y alertas.</li>
                     <li><B>Volver a sincronizar cuentas</B>: vuelve a crear en EvoAPI las cuentas de todos, por ejemplo si EvoAPI se reinició. No duplica nada.</li>
                 </ul>
             </>

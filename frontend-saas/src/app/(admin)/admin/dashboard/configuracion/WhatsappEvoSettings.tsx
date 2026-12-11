@@ -1,9 +1,10 @@
 "use client";
 
 /**
- * Configuración → «WhatsApp automático (EvoAPI)»: canal compartido de Vinzer (PRO),
- * estado del gateway, cambio manual al número de respaldo y crematorios con su cuenta.
- * La cuenta de cada crematorio (PRO o chip ULTRA) se gestiona en su ficha → WhatsApp.
+ * Configuración → «WhatsApp automático (EvoAPI)», en 4 pestañas: General (estado, interruptor
+ * de la conexión, claves, modo de envío), Moon compartido (PRO: canal compartido + sus
+ * crematorios), Chips dedicados (ULTRA: crematorios con chip propio) y Alertas a grupos
+ * (eventos PUSH + crematorios con la alerta). Cada crematorio se gestiona en su ficha → WhatsApp.
  * Backend: app/api/internal/creator/whatsapp/router.py.
  */
 import React, { useState } from 'react';
@@ -18,8 +19,28 @@ import EvoStatusCard from './EvoStatusCard';
 import EvoDeliveryCard from './EvoDeliveryCard';
 import EvoAccordion from './EvoAccordion';
 import PushEventsCatalog from './PushEventsCatalog';
+import { GuideButton, guideConfirmedAt } from '@/components/admin/whatsapp/SetupGuide';
+import { GeneralGuide, generalGuideId } from '@/components/admin/whatsapp/WhatsappGuides';
 
 const KEY = ['creator-whatsapp-overview'];
+
+type Tab = 'general' | 'pro' | 'ultra' | 'groups';
+const TABS: { id: Tab; label: string; hint: string }[] = [
+    { id: 'general', label: 'General', hint: 'Conexión, estado y modo de envío' },
+    { id: 'pro', label: 'Moon compartido (PRO)', hint: 'Número de Vinzer que avisa a las familias' },
+    { id: 'ultra', label: 'Chips dedicados (ULTRA)', hint: 'Número propio de cada crematorio' },
+    { id: 'groups', label: 'Alertas a grupos', hint: 'Push de EvoAPI al grupo de cada crematorio' },
+];
+const TAB_STORE = 'vz_evo_tab';
+
+/** ¿El crematorio va en esta pestaña? (sin cuenta = según el modo sugerido por su plan) */
+function inTab(t: EvoTenant, tab: Tab) {
+    const mode = t.mode || t.suggested_mode;
+    if (tab === 'pro') return mode === 'shared_pro';
+    if (tab === 'ultra') return mode === 'dedicated_ultra';
+    if (tab === 'groups') return !!t.group_alerts?.plan_allows || !!t.group_alerts?.enabled;
+    return true;
+}
 
 type Filter = 'all' | 'active' | 'no_account' | 'chip_down' | 'suspended';
 const FILTERS: { id: Filter; label: string }[] = [
@@ -71,6 +92,14 @@ export default function WhatsappEvoSettings() {
     const [creating, setCreating] = useState<string | null>(null);
     const [rowMsg, setRowMsg] = useState<{ slug: string; ok: boolean; text: string } | null>(null);
     const [resyncMsg, setResyncMsg] = useState<{ ok: boolean; text: string } | null>(null);
+    const [tab, setTabState] = useState<Tab>(() => {
+        if (typeof window === 'undefined') return 'general';
+        const saved = localStorage.getItem(TAB_STORE) as Tab | null;
+        return saved && TABS.some(t => t.id === saved) ? saved : 'general';
+    });
+    const [guide, setGuide] = useState(false);
+    const [guideTick, setGuideTick] = useState(0);
+    const setTab = (t: Tab) => { setTabState(t); try { localStorage.setItem(TAB_STORE, t); } catch { /* sin almacenamiento */ } };
 
     if (isLoading) return <div className="flex items-center gap-2 text-white/50"><Loader2 size={16} className="animate-spin" /> Cargando…</div>;
     if (!data) return null;
@@ -91,10 +120,13 @@ export default function WhatsappEvoSettings() {
         } finally { setBusy(false); setConfirming(false); }
     };
 
-    const withAccount = data.tenants.filter(t => t.account_code);
-    const chipDownCount = data.tenants.filter(chipDown).length;
+    const scoped = data.tenants.filter(t => inTab(t, tab));
+    const withAccount = scoped.filter(t => t.account_code);
+    const chipDownCount = scoped.filter(chipDown).length;
     const checksOk = [data.configured, data.admin_configured, data.webhook_secret_configured, !!data.health && !data.health_error].filter(Boolean).length;
-    const pending = data.tenants.filter(t => !t.account_code);
+    const pending = scoped.filter(t => !t.account_code);
+    const tenantsTitle = tab === 'pro' ? 'Crematorios con Moon compartido' : tab === 'ultra' ? 'Crematorios con chip dedicado'
+        : tab === 'groups' ? 'Crematorios con alertas a grupos' : 'Crematorios';
 
     const createPro = async (t: EvoTenant) => {
         setCreating(t.slug); setRowMsg(null);
@@ -126,6 +158,31 @@ export default function WhatsappEvoSettings() {
 
     return (
         <div className="space-y-4">
+            <div className="flex flex-wrap items-center gap-2 border-b border-white/10 pb-3">
+                {TABS.map(t => (
+                    <button key={t.id} type="button" onClick={() => setTab(t.id)} title={t.hint}
+                        className={`px-4 py-2 rounded-xl text-sm font-bold transition-colors ${tab === t.id ? 'bg-emerald-500 text-black' : 'bg-white/5 text-white/60 hover:bg-white/10'}`}>
+                        {t.label}
+                    </button>
+                ))}
+                {tab === 'general' && (
+                    <span className="ml-auto" key={guideTick}>
+                        <GuideButton confirmed={!!guideConfirmedAt(generalGuideId)} onClick={() => setGuide(true)} />
+                    </span>
+                )}
+            </div>
+            {guide && (
+                <GeneralGuide data={data} refreshing={isFetching} onRefresh={() => refetch()}
+                    onClose={() => { setGuide(false); setGuideTick(x => x + 1); }} onConfirmed={() => setGuideTick(x => x + 1)} />
+            )}
+            {data.enabled === false && tab !== 'general' && (
+                <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-200 flex gap-2">
+                    <AlertTriangle size={16} className="shrink-0 mt-0.5" />
+                    La conexión con EvoAPI está desactivada (pestaña General): nada de esto se envía hasta activarla.
+                </div>
+            )}
+
+            {tab === 'general' && <>
             <EvoStatusCard />
             <EvoConnectionCard onSaved={() => qc.invalidateQueries({ queryKey: KEY })} />
             <EvoDeliveryCard onSaved={() => qc.invalidateQueries({ queryKey: KEY })} />
@@ -163,8 +220,9 @@ export default function WhatsappEvoSettings() {
                     </div>
                 )}
             </EvoAccordion>
+            </>}
 
-            <EvoAccordion id="shared" help="shared" icon={<Phone size={18} />} title="Número compartido (PRO)"
+            {tab === 'pro' && <EvoAccordion id="shared" help="shared" icon={<Phone size={18} />} title="Número compartido (PRO)"
                 subtitle={`Canal activo: ${active || '—'} · cambio manual al respaldo`}
                 badge={data.shared_channel?.status ? (
                     <span className={`text-[10px] uppercase font-bold px-2.5 py-1 rounded-full whitespace-nowrap ${channelBadge(data.shared_channel.status).cls}`}>
@@ -207,11 +265,18 @@ export default function WhatsappEvoSettings() {
                 </div>
                 <p className="text-xs text-white/30">Úsalo si WhatsApp bloquea o desconecta el número principal: todos los crematorios PRO pasan a enviar por el respaldo.</p>
                 {msg && <p className={`text-sm ${msg.ok ? 'text-emerald-400' : 'text-rose-400'}`}>{msg.text}</p>}
-            </EvoAccordion>
+            </EvoAccordion>}
 
-            <PushEventsCatalog />
+            {tab === 'ultra' && (
+                <p className="text-sm text-white/50 px-1">
+                    Cada crematorio ULTRA envía los avisos a sus familias desde su propio número (chip). En su ficha → WhatsApp → «Chip dedicado»
+                    se vincula el número con QR, se edita el nombre del asistente y se ven los grupos de ese número.
+                </p>
+            )}
 
-            <EvoAccordion id="tenants" help="tenants" icon={<Building2 size={18} />} title="Crematorios" defaultOpen
+            {tab === 'groups' && <PushEventsCatalog />}
+
+            {tab !== 'general' && <EvoAccordion id={`tenants_${tab}`} help="tenants" icon={<Building2 size={18} />} title={tenantsTitle} defaultOpen
                 subtitle={`${withAccount.length} con cuenta · ${pending.length} sin cuenta${chipDownCount ? ` · ${chipDownCount} con chip desconectado` : ''}`}
                 badge={chipDownCount ? <span className="text-[10px] uppercase font-bold px-2.5 py-1 rounded-full whitespace-nowrap text-rose-400 bg-rose-500/10">{chipDownCount} chip caído</span> : undefined}>
                 <div className="flex flex-wrap items-center justify-end gap-3">
@@ -224,7 +289,7 @@ export default function WhatsappEvoSettings() {
                 {resyncMsg && <p className={`text-sm ${resyncMsg.ok ? 'text-emerald-400' : 'text-rose-400'}`}>{resyncMsg.text}</p>}
                 <div className="flex flex-wrap gap-2">
                     {FILTERS.map(f => {
-                        const n = data.tenants.filter(t => matches(t, f.id)).length;
+                        const n = scoped.filter(t => matches(t, f.id)).length;
                         return (
                             <button key={f.id} onClick={() => setFilter(f.id)}
                                 className={`px-3 py-1 rounded-full text-xs font-bold transition-colors ${filter === f.id ? 'bg-emerald-500 text-black' : 'bg-white/5 text-white/60 hover:bg-white/10'}`}>
@@ -233,7 +298,7 @@ export default function WhatsappEvoSettings() {
                         );
                     })}
                 </div>
-                {data.tenants.length === 0 && <p className="text-sm text-white/40">Ningún crematorio tiene un plan con WhatsApp automático.</p>}
+                {scoped.length === 0 && <p className="text-sm text-white/40">Ningún crematorio en esta sección.</p>}
                 <div className="divide-y divide-white/5">
                     {[...withAccount, ...pending].filter(t => matches(t, filter)).length === 0 && (
                         <p className="text-sm text-white/40 py-3">Ningún crematorio en este filtro.</p>
@@ -245,13 +310,14 @@ export default function WhatsappEvoSettings() {
                                     : { label: t.plan_allows ? 'Inactivo' : 'Plan sin WhatsApp', cls: 'text-amber-300 bg-amber-500/10' })
                             : { label: 'Sin cuenta', cls: 'text-white/40 bg-white/5' };
                         return (
-                            <Link key={t.id} href={`/dashboard/tenants/${t.slug}/whatsapp`}
+                            <Link key={t.id} href={`/dashboard/tenants/${t.slug}/whatsapp${tab === 'groups' ? '?seccion=grupos' : tab === 'ultra' ? '?seccion=chip' : tab === 'pro' ? '?seccion=moon' : ''}`}
                                 className="flex items-center gap-3 py-3 hover:bg-white/[0.03] px-2 -mx-2 rounded-lg">
                                 <div className="flex-1 min-w-0">
                                     <div className="font-bold text-sm truncate">{t.name}</div>
                                     <div className="text-xs text-white/40 truncate">
                                         {t.plan_name || t.plan || '—'} · {t.mode ? MODE_LABEL[t.mode] : MODE_LABEL[t.suggested_mode] + ' (sugerido)'}
                                         {t.mode === 'dedicated_ultra' && t.channel?.status && ` · chip ${channelBadge(t.channel.status).label.toLowerCase()}`}
+                                        {tab === 'groups' && ` · ${t.group_alerts?.routes?.form_submission ? `grupo ${t.group_alerts.routes.form_submission}` : 'sin grupo'}${t.group_alerts?.enabled ? '' : ' · desactivadas'}`}
                                     </div>
                                 </div>
                                 {rowMsg?.slug === t.slug && (
@@ -276,7 +342,7 @@ export default function WhatsappEvoSettings() {
                         );
                     })}
                 </div>
-            </EvoAccordion>
+            </EvoAccordion>}
         </div>
     );
 }

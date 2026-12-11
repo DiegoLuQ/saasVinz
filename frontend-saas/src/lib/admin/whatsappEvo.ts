@@ -22,6 +22,10 @@ export interface EvoTenant {
     tenant_phone_synced?: boolean;
     channel: { status: string | null; phone: string | null; checked_at: string | null };
     synced_at: string | null;
+    /** Ofrecer Moon (QR / botón) en el formulario y correos de este crematorio; false = apagado */
+    offer_moon?: boolean;
+    /** Guía «Moon (familias)»: última vez que se ofreció Moon y activaciones (solo en la ficha) */
+    moon_activity?: { last_offered_at: string | null; last_activated_at: string | null; activations: number };
     assistant_name?: string;
     /** Último envío del Flujo Operativo a EvoAPI (PUT /v1/accounts/{code}/workflow) */
     workflow?: { synced_at: string | null; stages: number | null; error: string | null; attempted_at: string | null };
@@ -35,7 +39,7 @@ export interface EvoTenant {
 }
 
 /** Por qué no sale un evento (null = sale). Backend: whatsapp_group_alerts.blocked_reason */
-export type GroupBlock = 'not_configured' | 'not_in_plan' | 'needs_dedicated' | 'no_group' | 'event_soon'
+export type GroupBlock = 'not_configured' | 'not_in_plan' | 'needs_account' | 'no_group' | 'event_soon'
     | 'event_off' | 'disabled' | 'event_disabled' | 'test_mode';
 
 /** accepted = EvoAPI lo recibió; sent/delivered/read/failed llegan por webhook */
@@ -67,10 +71,10 @@ export const GROUP_HEALTH_LABEL: Record<string, string> = {
     no_group: 'Sin grupo',
     not_configured: 'EvoAPI no está configurado',
     not_in_plan: 'El plan no lo incluye',
-    needs_dedicated: 'Necesita chip propio activo',
+    needs_account: 'Necesita la cuenta de WhatsApp automático activa',
     chip_disconnected: 'Chip desconectado: no saldrá',
     evoapi_unreachable: 'Sin verificar: EvoAPI no respondió',
-    group_missing: 'El chip ya no está en ese grupo',
+    group_missing: 'Ese grupo ya no aparece en EvoAPI para este crematorio',
     not_admin_announce: 'Grupo «solo anuncios» y el chip no es admin: no podrá publicar',
     send_rejected: 'EvoAPI rechazó el último envío',
 };
@@ -115,12 +119,14 @@ export interface EvoGroup {
     participants: number | null;
     /** El chip es administrador del grupo */
     is_admin: boolean | null;
+    /** Grupo creado y administrado por EvoAPI: publica su bot admin (PRO y ULTRA) */
+    is_managed_broadcast?: boolean;
 }
 
 export const GROUP_BLOCK_LABEL: Record<GroupBlock, string> = {
     not_configured: 'EvoAPI no está configurado',
     not_in_plan: 'El plan no incluye la alerta al grupo',
-    needs_dedicated: 'Necesita la cuenta con chip propio (ULTRA) activa',
+    needs_account: 'Necesita la cuenta de WhatsApp automático activa',
     no_group: 'Sin grupo: no se envía',
     event_soon: 'Próximamente: Vinzer aún no lo envía',
     event_off: 'Apagado en toda la plataforma',
@@ -146,6 +152,8 @@ export interface PushEventsCatalog {
 
 export interface EvoOverview {
     configured: boolean;
+    /** Interruptor «Conexión con EvoAPI» (false = desactivada a propósito) */
+    enabled?: boolean;
     admin_configured: boolean;
     webhook_secret_configured: boolean;
     environment: 'production' | 'test';

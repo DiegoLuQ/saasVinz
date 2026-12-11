@@ -267,3 +267,20 @@ def test_estado_on_off(client, auth, monkeypatch):
     out = client.get(f"{BASE}/status", headers=auth("creator")).json()
     assert out["state"] == "error" and out["http_status"] == 401
     assert client.get(f"{BASE}/status", headers=auth("a")).status_code in (401, 403)
+
+
+def test_interruptor_de_la_conexion_con_evoapi(client, auth, db, monkeypatch):
+    """«Desactivar conexión»: Vinzer deja de llamar a EvoAPI sin borrar las claves."""
+    from app.services import evoapi
+    h = auth("creator")
+    monkeypatch.setattr(evoapi, "connection", evoapi.connection)  # restaurado al terminar
+    r = client.put("/api/internal/creator/whatsapp/connection/enabled", headers=h, json={"enabled": False})
+    assert r.status_code == 200 and r.json()["enabled"] is False
+    try:
+        assert not evoapi.enabled() and not evoapi.configured()
+        assert client.get("/api/internal/creator/whatsapp/status", headers=h).json()["state"] == "disabled"
+        assert client.put("/api/internal/creator/whatsapp/connection/enabled", headers=auth("a"),
+                          json={"enabled": True}).status_code in (401, 403)
+    finally:
+        r = client.put("/api/internal/creator/whatsapp/connection/enabled", headers=h, json={"enabled": True})
+    assert r.json()["enabled"] is True and evoapi.enabled()

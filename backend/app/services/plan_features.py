@@ -43,7 +43,7 @@ NAME_FALLBACK: dict[str, set[str]] = {
     "operaciones:whatsapp_familias": {"PRO", "ULTRA"},
     # Alerta al grupo de WhatsApp del equipo al llegar un formulario (services/whatsapp_group_alerts.py):
     # sale desde el chip propio, por eso solo ULTRA.
-    "operaciones:whatsapp_grupo": {"ULTRA"},
+    "operaciones:whatsapp_grupo": {"PRO", "ULTRA"},
     # Fondo del formulario de las familias elegido entre los de Vinzer (services/form_backgrounds.py)
     "configuracion:fondo_formulario": {"ULTRA"},
     # Diseño del catálogo de planes: tema que asigna Vinzer + textos de portada y sellos

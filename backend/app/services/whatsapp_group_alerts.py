@@ -262,13 +262,15 @@ def plan_allows(tenant) -> bool:
 
 
 def account_block(tenant) -> str | None:
-    """Razones de la cuenta (no de un evento): EvoAPI, plan y chip propio activo."""
+    """Razones de la cuenta (no de un evento): EvoAPI, plan y cuenta EvoAPI activa.
+    Desde 2026-12-10 publica el bot administrador del grupo en EvoAPI (grupos que EvoAPI crea
+    y asigna a cada crematorio), así que sirve con número compartido (PRO) o chip propio (ULTRA)."""
     if not evoapi.configured():
         return "not_configured"
     if not plan_allows(tenant):
         return "not_in_plan"
-    if evoapi.active_mode(tenant) != evoapi.MODE_DEDICATED:
-        return "needs_dedicated"
+    if not evoapi.active_mode(tenant):
+        return "needs_account"
     return None
 
 
@@ -318,20 +320,24 @@ def route_health(tenant, groups: list[dict] | None) -> dict[str, dict]:
     account = account_block(tenant)
     by_code = {g["group_code"]: g for g in (groups or [])}
     out = {}
+    dedicated = evoapi.tenant_config(tenant)["mode"] == evoapi.MODE_DEDICATED
     for k in EVENT_KEYS:
         code = c["routes"][k]
         broken = c["broken"].get(k)
+        g = by_code.get(code) if code else None
+        # Grupo administrado por EvoAPI: publica su bot admin, el chip del crematorio no importa
+        managed = bool(g and g.get("is_managed_broadcast"))
         if not code:
             h = {"state": "none", "reason": "no_group"}
         elif account:
             h = {"state": "bad", "reason": account}
-        elif chip_down(tenant):
+        elif g is not None and not managed and dedicated and chip_down(tenant):
             h = {"state": "bad", "reason": "chip_disconnected"}
         elif groups is None:
             h = {"state": "bad", "reason": "send_rejected"} if broken else {"state": "unknown", "reason": "evoapi_unreachable"}
         elif code not in by_code:
             h = {"state": "bad", "reason": "group_missing"}
-        elif by_code[code].get("announce_only") and by_code[code].get("is_admin") is False:
+        elif not managed and g.get("announce_only") and g.get("is_admin") is False:
             h = {"state": "warn", "reason": "not_admin_announce"}
         elif broken:
             h = {"state": "warn", "reason": "send_rejected"}
@@ -339,8 +345,9 @@ def route_health(tenant, groups: list[dict] | None) -> dict[str, dict]:
             h = {"state": "ok", "reason": None}
         if broken:
             h["error"] = broken.get("error")
-        if code in by_code:
-            h["group_name"] = by_code[code].get("name")
+        if g is not None:
+            h["group_name"] = g.get("name")
+            h["managed"] = managed
         out[k] = h
     return out
 
@@ -409,6 +416,11 @@ def build_payload(tenant, submission) -> dict:
     phone = evoapi.normalize_phone(owner.get("phone"))
     if phone:  # para que el equipo contacte a la familia con un toque
         data["WhatsApp"] = f"https://wa.me/{phone}"
+    # Formato de tarjeta de EvoAPI (kpis destacados + filas); los campos sueltos se mantienen
+    data["kpis"] = [{"label": "Plan", "value": data["Plan"], "color": "emerald"},
+                    {"label": "Mascota", "value": data["Mascota"], "color": "blue"}]
+    data["rows"] = [{"label": k, "value": data[k]} for k in ("Cliente", "Fecha", "Peso", "Ciudad", "WhatsApp", "Seguimiento")
+                    if data.get(k)]
     return _envelope(tenant, FORM_SUBMISSION, data, submission_id=submission.id)
 
 
@@ -646,15 +658,16 @@ def group_members(tenant, group_code: str) -> dict:
     except evoapi.EvoApiError:
         pass
     if group is None and group_code not in saved:
-        raise ValueError("Ese grupo no es del chip de este crematorio")
+        raise ValueError("Ese grupo no está asignado a este crematorio")
     data = evoapi.group_participants(group_code)
     chip = None
-    try:
-        r = evoapi.channel_status(code)
-        chip = evoapi.normalize_phone(r.get("phone_number") or r.get("phone"))
-    except evoapi.EvoApiError:
-        pass
-    chip = chip or evoapi.normalize_phone((cfg.get("channel") or {}).get("phone"))
+    if evoapi.tenant_config(tenant)["mode"] == evoapi.MODE_DEDICATED:
+        try:
+            r = evoapi.channel_status(code)
+            chip = evoapi.normalize_phone(r.get("phone_number") or r.get("phone"))
+        except evoapi.EvoApiError:
+            pass
+        chip = chip or evoapi.normalize_phone((cfg.get("channel") or {}).get("phone"))
     official = evoapi_contact.contact_phone(tenant)
     ref = f"tenant_{tenant.id}"
     people = []
@@ -663,6 +676,7 @@ def group_members(tenant, group_code: str) -> dict:
                        "is_chip": bool(chip and p["phone"] == chip),
                        "is_official": bool(official and p["phone"] == official),
                        "is_this_tenant": bool(p["tenant"] and p["tenant"].get("external_ref") == ref)})
+    managed = bool(group and group.get("is_managed_broadcast"))
     # El chip y el teléfono oficial primero, luego administradores
     people.sort(key=lambda p: (not p["is_chip"], not p["is_official"], p["role"] == "member"))
     me = lambda flag: next((p for p in people if p[flag]), None)  # noqa: E731
@@ -670,9 +684,10 @@ def group_members(tenant, group_code: str) -> dict:
     announce = bool(group and group.get("announce_only"))
     return {
         "group_code": group_code, "subject": data["subject"] or (group or {}).get("name") or group_code,
-        "count": data["count"], "announce_only": announce, "participants": people,
+        "count": data["count"], "announce_only": announce, "participants": people, "managed": managed,
         "chip": {"phone": chip, "in_group": bool(chip_p), "role": chip_p["role"] if chip_p else None},
         "official": {"phone": official, "in_group": bool(off_p), "role": off_p["role"] if off_p else None},
-        # Sin el chip en el grupo, o en «Solo anuncios» sin ser admin, las alertas no se publican
-        "can_publish": bool(chip_p) and (not announce or chip_p["role"] != "member"),
+        # Grupo administrado por EvoAPI: publica su bot admin. Si no, el chip debe estar en el
+        # grupo (y ser admin cuando es «Solo anuncios»)
+        "can_publish": managed or (bool(chip_p) and (not announce or chip_p["role"] != "member")),
     }

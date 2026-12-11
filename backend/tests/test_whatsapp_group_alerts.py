@@ -1,4 +1,4 @@
-"""Alertas PUSH al grupo de WhatsApp del equipo (solo ULTRA, chip propio), un grupo por evento.
+"""Alertas PUSH al grupo de WhatsApp del equipo (PRO y ULTRA, publica el bot admin del grupo en EvoAPI), un grupo por evento.
 EvoAPI se simula: nunca lista ni publica en grupos reales."""
 from types import SimpleNamespace
 
@@ -81,19 +81,22 @@ def test_solo_superadmin(client, auth):
     assert client.get(f"{BASE}/tenants/crematorio-a/groups", headers=auth("a")).status_code in (401, 403)
 
 
-def test_lista_grupos_solo_con_chip_propio(client, auth, ultra, clean):
+def test_grupos_tambien_con_numero_compartido(client, auth, ultra, clean):
+    """Desde 2026-12-10 publica el bot admin del grupo en EvoAPI: sirve con PRO (compartido)."""
     h = auth("creator")
+    assert client.get(f"{BASE}/tenants/crematorio-a/groups", headers=h).status_code == 409  # sin cuenta
     client.post(f"{BASE}/tenants/crematorio-a/account", headers=h, json={"mode": "shared_pro"})
-    assert client.get(f"{BASE}/tenants/crematorio-a/groups", headers=h).status_code == 409
+    assert client.get(f"{BASE}/tenants/crematorio-a/groups", headers=h).status_code == 200
     out = _save(client, h, enabled=True, routes={"form_submission": "grp_a_ingresos"}).json()
-    assert out["group_alerts"]["blocked"] == "needs_dedicated"
+    assert out["group_alerts"]["blocked"] is None
     _dedicated(client, h)
     groups = client.get(f"{BASE}/tenants/crematorio-a/groups", headers=h).json()["groups"]
     assert [g["group_code"] for g in groups] == ["grp_a_ingresos", "grp_a_urgencias"]
     assert groups[0]["announce_only"] and groups[0]["invite_url"]
 
 
-def test_plan_pro_no_incluye_la_alerta(client, auth, clean):
+def test_plan_sin_la_caracteristica_no_la_incluye(client, auth, clean, monkeypatch):
+    monkeypatch.setattr(ga, "plan_allows", lambda tenant: False)
     h = auth("creator")
     _dedicated(client, h)
     out = _save(client, h, enabled=True, routes={"form_submission": "grp_a_ingresos"}).json()["group_alerts"]
@@ -119,6 +122,8 @@ def test_un_grupo_por_evento_y_solo_los_de_su_cuenta(client, auth, db, world, ul
                                             selected_services=[]))
     assert p["group_code"] == "grp_a_ingresos" and p["account_code"] == t.evoapi_account_code
     assert p["json_payload"]["subtitle"] == t.name
+    assert [k["label"] for k in p["json_payload"]["kpis"]] == ["Plan", "Mascota"]
+    assert {"label": "Cliente", "value": "Ana"} in p["json_payload"]["rows"]
     # «No enviar» quita el grupo del evento
     st = _save(client, h, enabled=True, routes={"form_submission": None}).json()["group_alerts"]
     assert st["routes"]["form_submission"] is None and st["routes"]["product_request"] == "grp_a_urgencias"
@@ -500,3 +505,18 @@ def test_miembros_del_grupo_marca_chip_y_telefono_oficial(monkeypatch):
     import pytest
     with pytest.raises(ValueError):
         wga.group_members(t, "grp_de_otro")
+
+
+def test_grupo_administrado_por_evoapi_no_depende_del_chip(monkeypatch):
+    """Grupo de EvoAPI (is_managed_broadcast): publica su bot admin; chip caído o «solo
+    anuncios» sin chip admin no lo bloquean."""
+    from types import SimpleNamespace
+    t = SimpleNamespace(id=9, evoapi_account_code="acc_9", evoapi_config={
+        "mode": "dedicated_ultra", "status": "active", "channel": {"status": "disconnected"},
+        "group_alerts": {"enabled": True, "routes": {"form_submission": "grp_m"}}})
+    monkeypatch.setattr(ga, "account_block", lambda tenant: None)
+    managed = [{"group_code": "grp_m", "name": "M", "announce_only": True, "is_admin": False, "is_managed_broadcast": True}]
+    h = ga.route_health(t, managed)["form_submission"]
+    assert h["state"] == "ok" and h["managed"]
+    own = [{**managed[0], "is_managed_broadcast": False}]
+    assert ga.route_health(t, own)["form_submission"]["reason"] == "chip_disconnected"
