@@ -52,7 +52,7 @@ RETRY_DELAYS = (2, 5, 15)
 MAX_GROUP_CODE = 80
 HISTORY_MAX = 20
 # Errores de EvoAPI que significan «ese grupo ya no sirve para esta cuenta»
-GROUP_ERRORS = ("not_group_member", "group_not_found", "group_not_in_account", "not_group_admin")
+GROUP_ERRORS = ("not_group_member", "group_not_found", "group_not_in_account", "not_group_admin", "group_not_assigned")
 CHIP_DOWN = {"disconnected", "close", "closed", "logged_out", "qr_pending", "banned"}
 _DELIVERY_RANK = {"accepted": 0, "sent": 1, "delivered": 2, "read": 3}
 SAMPLE_TENANT = "Crematorio Garritas"  # subtítulo del JSON de ejemplo (el real = nombre del crematorio)
@@ -231,12 +231,45 @@ def clean_group_code(raw: str | None) -> str | None:
 
 
 class GroupNotAllowed(ValueError):
-    """El grupo elegido no está entre los grupos de la cuenta del crematorio."""
+    """El grupo elegido es de otro crematorio (o EvoAPI no respondió para comprobarlo)."""
 
 
-def save_config(tenant, *, enabled: bool, routes: dict | None, available: set[str] | None) -> dict:
-    """`routes` {evento: group_code|None} (omitidos = se mantienen). `available` = códigos que
-    EvoAPI listó para la cuenta; None = no se pudo consultar → solo se aceptan los ya guardados."""
+def available_groups(tenant) -> list[dict]:
+    """Grupos que puede usar ESTE crematorio, cada uno con `scope`:
+    own = de su cuenta (GET /v1/accounts/{code}/groups o asignado a su account_code),
+    global = compartido sin dueño (para los grupos del dueño del SaaS),
+    other = asignado a OTRO crematorio (nunca se ofrece ni se acepta; el router lo quita).
+    Lanza EvoApiError si no responde la lista de la cuenta; si falla la lista global
+    (EvoAPI sin ese endpoint) se sigue solo con los de la cuenta."""
+    code = tenant.evoapi_account_code
+    out: dict[str, dict] = {g["group_code"]: {**g, "scope": "own"} for g in evoapi.list_groups(code)}
+    try:
+        everyone = evoapi.list_all_groups()
+    except evoapi.EvoApiError as e:
+        logger.info("Sin lista global de grupos de EvoAPI: %s", e.message)
+        everyone = []
+    for g in everyone:
+        owner = (g.get("assigned") or {}).get("account_code")
+        scope = "global" if not g.get("assigned") else "own" if owner == code else "other"
+        if g["group_code"] in out:
+            out[g["group_code"]]["assigned"] = g.get("assigned") or out[g["group_code"]].get("assigned")
+            if scope == "other":  # EvoAPI dice que es de otro: manda la asignación
+                out[g["group_code"]]["scope"] = "other"
+        else:
+            out[g["group_code"]] = {**g, "scope": scope}
+    return list(out.values())
+
+
+def usable(groups: list[dict]) -> list[dict]:
+    """Lo que se muestra en el panel: sin los grupos de otros crematorios, propios primero."""
+    return sorted((g for g in groups if g.get("scope") != "other"), key=lambda g: (g.get("scope") != "own", g["name"].lower()))
+
+
+def save_config(tenant, *, enabled: bool, routes: dict | None, available: dict[str, str] | None) -> dict:
+    """`routes` {evento: group_code|None} (omitidos = se mantienen). `available` = {código: scope}
+    de `available_groups`; None = no se pudo consultar → solo se aceptan los ya guardados.
+    Un código escrito a mano que EvoAPI no lista se acepta («Probar» dirá si existe); uno
+    asignado a otro crematorio, nunca."""
     cfg = dict(tenant.evoapi_config or {})
     prev = config(tenant)
     chosen = dict(prev["routes"])
@@ -247,8 +280,8 @@ def save_config(tenant, *, enabled: bool, routes: dict | None, available: set[st
         if code and code != prev["routes"].get(k):
             if available is None:
                 raise GroupNotAllowed("No se pudo consultar los grupos en EvoAPI: inténtalo de nuevo para cambiar el grupo")
-            if code not in available:
-                raise GroupNotAllowed(f"El grupo {code} no pertenece a la cuenta de este crematorio")
+            if available.get(code) == "other":
+                raise GroupNotAllowed(f"El grupo {code} está asignado a otro crematorio en EvoAPI")
         chosen[k] = code
     cfg["group_alerts"] = {"enabled": bool(enabled), "routes": chosen, "last": prev["last"],
                            "history": prev["history"], "broken": prev["broken"]}
@@ -318,7 +351,8 @@ def route_health(tenant, groups: list[dict] | None) -> dict[str, dict]:
     state: none (sin grupo) | ok | warn (puede fallar) | bad (no saldrá) | unknown (sin verificar)."""
     c = config(tenant)
     account = account_block(tenant)
-    by_code = {g["group_code"]: g for g in (groups or [])}
+    by_code = {g["group_code"]: g for g in (groups or []) if g.get("scope") != "other"}
+    foreign = {g["group_code"] for g in (groups or []) if g.get("scope") == "other"}
     out = {}
     dedicated = evoapi.tenant_config(tenant)["mode"] == evoapi.MODE_DEDICATED
     for k in EVENT_KEYS:
@@ -335,8 +369,11 @@ def route_health(tenant, groups: list[dict] | None) -> dict[str, dict]:
             h = {"state": "bad", "reason": "chip_disconnected"}
         elif groups is None:
             h = {"state": "bad", "reason": "send_rejected"} if broken else {"state": "unknown", "reason": "evoapi_unreachable"}
+        elif code in foreign:
+            h = {"state": "bad", "reason": "group_not_assigned"}
         elif code not in by_code:
-            h = {"state": "bad", "reason": "group_missing"}
+            # Escrito a mano o el grupo dejó de estar en EvoAPI: «Probar» confirma si existe
+            h = {"state": "warn", "reason": "group_missing"}
         elif not managed and g.get("announce_only") and g.get("is_admin") is False:
             h = {"state": "warn", "reason": "not_admin_announce"}
         elif broken:
@@ -348,6 +385,7 @@ def route_health(tenant, groups: list[dict] | None) -> dict[str, dict]:
         if g is not None:
             h["group_name"] = g.get("name")
             h["managed"] = managed
+            h["scope"] = g.get("scope")
         out[k] = h
     return out
 
@@ -474,6 +512,12 @@ def preview(db: Session, tenant, event_key: str) -> dict:
 
 # --- Envío ---------------------------------------------------------------------
 
+def publish_url() -> str | None:
+    """Dirección exacta a la que se publican las alertas (para mostrarla en el panel)."""
+    base = (evoapi.connection().get("base_url") or "").rstrip("/")
+    return f"{base}{PATH}" if base else None
+
+
 def publish(payload: dict, idempotency_key: str) -> dict:
     headers = {"Idempotency-Key": idempotency_key, "x-api-key": evoapi.connection()["api_key"]}
     return evoapi._request("POST", PATH, json=payload, headers=headers, timeout=TIMEOUT)[1]
@@ -495,10 +539,11 @@ def send_with_retry(payload: dict, idempotency_key: str, *, sleep=time.sleep) ->
                 return {"ok": False, "error": str(r.get("error_code") or r.get("message") or "rejected")[:200],
                         "attempts": attempts}
             return {"ok": True, "message_id": d.get("provider_message_id"), "group_jid": d.get("group_jid"),
-                    "status": d.get("status"), "attempts": attempts}
+                    "status": d.get("status"), "attempts": attempts, "http_status": 200}
         except evoapi.EvoApiError as e:
             if not _retryable(e) or attempts > len(RETRY_DELAYS):
-                return {"ok": False, "error": f"{e.code}: {e.message}"[:200], "attempts": attempts}
+                return {"ok": False, "error": f"{e.code}: {e.message}"[:200], "attempts": attempts,
+                        "http_status": e.status}
             sleep(RETRY_DELAYS[attempts - 1])
 
 
@@ -654,9 +699,11 @@ def group_members(tenant, group_code: str) -> dict:
     saved = set(config(tenant)["routes"].values()) - {None}
     group = None
     try:
-        group = next((g for g in evoapi.list_groups(code) if g["group_code"] == group_code), None)
+        group = next((g for g in available_groups(tenant) if g["group_code"] == group_code), None)
     except evoapi.EvoApiError:
         pass
+    if group is not None and group.get("scope") == "other":
+        raise ValueError("Ese grupo está asignado a otro crematorio")
     if group is None and group_code not in saved:
         raise ValueError("Ese grupo no está asignado a este crematorio")
     data = evoapi.group_participants(group_code)

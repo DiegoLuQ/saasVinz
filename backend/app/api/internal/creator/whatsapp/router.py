@@ -573,13 +573,13 @@ def tenant_groups(identifier: str, db: Session = Depends(get_db), creator: model
     """Grupos de WhatsApp asignados al crematorio en EvoAPI (GET /v1/accounts/{code}/groups) +
     la conexión de cada evento con su grupo (`health`)."""
     t = _tenant(db, identifier)
-    code = _require_account(t)
+    _require_account(t)
     try:
-        groups = evoapi.list_groups(code)
+        groups = whatsapp_group_alerts.available_groups(t)
     except evoapi.EvoApiError as e:
         _evo_error(e)
-    return {"groups": groups, "health": whatsapp_group_alerts.route_health(t, groups),
-            "checked_at": tz.get_now().isoformat()}
+    return {"groups": whatsapp_group_alerts.usable(groups), "health": whatsapp_group_alerts.route_health(t, groups),
+            "publish_url": whatsapp_group_alerts.publish_url(), "checked_at": tz.get_now().isoformat()}
 
 
 @router.get("/tenants/{identifier}/groups/members")
@@ -604,11 +604,11 @@ def group_alerts_health(identifier: str, db: Session = Depends(get_db), creator:
     groups = None
     if t.evoapi_account_code:
         try:
-            groups = evoapi.list_groups(t.evoapi_account_code)
+            groups = whatsapp_group_alerts.available_groups(t)
         except evoapi.EvoApiError as e:
             logger.warning("No se pudo listar los grupos de %s: %s", t.slug, e.message)
     return {"health": whatsapp_group_alerts.route_health(t, groups), "evoapi_ok": groups is not None,
-            "checked_at": tz.get_now().isoformat()}
+            "publish_url": whatsapp_group_alerts.publish_url(), "checked_at": tz.get_now().isoformat()}
 
 
 @router.get("/tenants/{identifier}/group-alerts/preview")
@@ -631,13 +631,13 @@ class GroupAlertsRequest(BaseModel):
 @router.put("/tenants/{identifier}/group-alerts")
 def save_group_alerts(identifier: str, data: GroupAlertsRequest, db: Session = Depends(get_db),
                       creator: models.User = Depends(get_current_creator)):
-    """Activa las alertas y elige el grupo de cada evento. Solo se aceptan grupos que EvoAPI
-    lista para la cuenta de ESTE crematorio (nunca el de otro)."""
+    """Activa las alertas y elige el grupo de cada evento: de la cuenta de ESTE crematorio, un
+    grupo compartido «Global» o un código escrito a mano; nunca uno asignado a otro crematorio."""
     t = _tenant(db, identifier)
     available = None
     if data.routes and any(v for v in data.routes.values()) and t.evoapi_account_code:
         try:
-            available = {g["group_code"] for g in evoapi.list_groups(t.evoapi_account_code)}
+            available = {g["group_code"]: g["scope"] for g in whatsapp_group_alerts.available_groups(t)}
         except evoapi.EvoApiError as e:
             logger.warning("No se pudo listar los grupos de %s: %s", t.slug, e.message)
     try:
@@ -668,9 +668,11 @@ def test_group_alerts(identifier: str, event: str = whatsapp_group_alerts.FORM_S
     if not r["ok"]:
         if r.get("attempts") == 0:
             raise HTTPException(status_code=409, detail=GROUP_BLOCK_TEXT.get(r["error"], r["error"]))
-        raise HTTPException(status_code=502, detail=f"EvoAPI no publicó la alerta: {r['error']}")
+        code = f" (HTTP {r['http_status']})" if r.get("http_status") else ""
+        raise HTTPException(status_code=502, detail=f"EvoAPI no publicó la alerta{code}: {r['error']}")
     db.refresh(t)
-    return _tenant_out(t)
+    return {**_tenant_out(t), "test_result": {"http_status": r.get("http_status", 200),
+                                              "publish_url": whatsapp_group_alerts.publish_url()}}
 
 
 def _require_account(t: models.Tenant) -> str:

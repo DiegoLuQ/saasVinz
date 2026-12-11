@@ -3,16 +3,17 @@
 /**
  * Ficha del crematorio → WhatsApp → «Alertas al grupo del equipo» (PRO y ULTRA; publica el bot
  * administrador del grupo en EvoAPI, los grupos los asigna EvoAPI a cada crematorio).
- * Los grupos vienen de EvoAPI (GET /v1/accounts/{code}/groups); el SuperAdmin elige el grupo
- * destino de cada evento (catálogo global en Configuración → WhatsApp automático → «Alertas
- * PUSH a grupos»). El backend solo acepta grupos de la cuenta de ESTE crematorio.
+ * Los grupos vienen de EvoAPI: los de este crematorio (GET /v1/accounts/{code}/groups o asignados
+ * a su cuenta) y los compartidos «Global» (GET /v1/broadcast/groups, pensados para los grupos del
+ * dueño del SaaS). También se puede escribir el código a mano. Nunca se acepta el grupo de otro
+ * crematorio. Se muestra la URL exacta a la que se publica.
  * «Probar» publica la tarjeta de ejemplo de cada evento. Backend: app/services/whatsapp_group_alerts.py.
  */
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { QRCodeSVG } from 'qrcode.react';
-import { AlertTriangle, CheckCircle2, Copy, Eye, ListChecks, Loader2, Megaphone, QrCode, RefreshCw, Send, Users } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Copy, Eye, Globe2, ListChecks, Loader2, Megaphone, QrCode, RefreshCw, Send, Users } from 'lucide-react';
 import { apiRequest } from '@/lib/admin/api';
 import { formatChileDate, formatChileTime } from '@/lib/dates';
 import { GROUP_BLOCK_LABEL, GROUP_DELIVERY_LABEL, type EvoGroup, type EvoTenant, type GroupHealth } from '@/lib/admin/whatsappEvo';
@@ -32,7 +33,7 @@ export default function GroupAlertsCard({ slug, tenant, onSaved }: {
 }) {
     const ga = tenant.group_alerts;
     const qc = useQueryClient();
-    const groupsQ = useQuery<{ groups: EvoGroup[]; health: Record<string, GroupHealth>; checked_at: string }>({
+    const groupsQ = useQuery<{ groups: EvoGroup[]; health: Record<string, GroupHealth>; publish_url?: string | null; checked_at: string }>({
         queryKey: ['creator-whatsapp-groups', slug],
         queryFn: () => apiRequest(`/api/internal/creator/whatsapp/tenants/${slug}/groups`),
         retry: false,
@@ -48,9 +49,20 @@ export default function GroupAlertsCard({ slug, tenant, onSaved }: {
     const [guide, setGuide] = useState(false);
     const [confirmedAt, setConfirmedAt] = useState<string | null>(() => guideConfirmedAt(slug));
     const [preview, setPreview] = useState<string | null>(null);
+    const [manualFor, setManualFor] = useState<string | null>(null); // evento con el código escrito a mano
+    const healthQ = useQuery<{ publish_url?: string | null }>({
+        queryKey: ['creator-whatsapp-group-health', slug],
+        queryFn: () => apiRequest(`/api/internal/creator/whatsapp/tenants/${slug}/group-alerts/health`),
+        retry: false,
+        staleTime: 300_000,
+        enabled: !!tenant.account_code && groupsQ.isError,
+    });
     if (!ga) return null;
 
     const groups = groupsQ.data?.groups ?? [];
+    const ownGroups = groups.filter(g => g.scope !== 'global');
+    const globalGroups = groups.filter(g => g.scope === 'global');
+    const publishUrl = groupsQ.data?.publish_url ?? healthQ.data?.publish_url ?? null;
     const byCode = Object.fromEntries(groups.map(g => [g.group_code, g]));
     const curEnabled = enabled ?? ga.enabled;
     const curRoutes = routes ?? ga.routes;
@@ -75,9 +87,19 @@ export default function GroupAlertsCard({ slug, tenant, onSaved }: {
         method: 'PUT', body: { enabled: curEnabled, routes: curRoutes },
     }), 'Alertas al grupo guardadas');
 
-    const test = (key: string, name: string) => run(`test:${key}`, () => apiRequest(
-        `/api/internal/creator/whatsapp/tenants/${slug}/group-alerts/test?event=${encodeURIComponent(key)}`, { method: 'POST' }),
-        `Tarjeta de prueba «${name}» publicada en el grupo`);
+    const test = async (key: string, name: string) => {
+        setBusy(`test:${key}`); setMsg(null);
+        try {
+            const r: EvoTenant & { test_result?: { http_status?: number } } = await apiRequest(
+                `/api/internal/creator/whatsapp/tenants/${slug}/group-alerts/test?event=${encodeURIComponent(key)}`, { method: 'POST' });
+            onSaved(r);
+            setMsg({ ok: true, text: `HTTP ${r.test_result?.http_status ?? 200} · Tarjeta de prueba «${name}» publicada en el grupo` });
+        } catch (e) {
+            setMsg({ ok: false, text: errText(e, 'No se pudo completar la acción') });
+            qc.invalidateQueries({ queryKey: ['creator-whatsapp-tenant', slug] });
+            groupsQ.refetch();
+        } finally { setBusy(null); }
+    };
 
     const anySending = ga.catalog.some(e => !e.blocked);
     const names = Object.fromEntries(ga.catalog.map(e => [e.key, e.name]));
@@ -127,7 +149,7 @@ export default function GroupAlertsCard({ slug, tenant, onSaved }: {
             {/* Grupos de la cuenta en EvoAPI */}
             <div className="rounded-xl border border-white/10 px-4 py-3 space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs uppercase font-bold text-white/40">Grupos de este crematorio en EvoAPI</span>
+                    <span className="text-xs uppercase font-bold text-white/40">Grupos en EvoAPI</span>
                     <button type="button" onClick={() => groupsQ.refetch()} disabled={groupsQ.isFetching}
                         className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/15 flex items-center gap-1.5 disabled:opacity-40">
                         {groupsQ.isFetching ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />} Actualizar
@@ -137,19 +159,28 @@ export default function GroupAlertsCard({ slug, tenant, onSaved }: {
                     <p className="text-xs text-white/40 flex items-center gap-2"><Loader2 size={12} className="animate-spin" /> Consultando EvoAPI…</p>
                 ) : groupsQ.isError ? (
                     <p className="text-xs text-rose-300">No se pudo consultar los grupos ({errText(groupsQ.error, 'EvoAPI no respondió')}). Se mantienen los grupos guardados.</p>
-                ) : !groups.length ? (
+                ) : !ownGroups.length && !globalGroups.length ? (
                     <p className="text-xs text-amber-200">
                         Sin grupo asignado en EvoAPI. EvoAPI crea el grupo y lo vincula a este crematorio; luego pulsa Actualizar.{' '}
                         <button type="button" onClick={() => setGuide(true)} className="underline font-bold">Ver el paso a paso</button>
                     </p>
                 ) : (
                     <div className="space-y-1.5">
-                        {groups.map(g => (
+                        {[...ownGroups, ...globalGroups].map((g, i) => (
                             <div key={g.group_code} className="text-xs">
+                                {i === 0 && ownGroups.length > 0 && <p className="text-[10px] uppercase font-bold text-white/30 mb-1">Exclusivos de este crematorio</p>}
+                                {i === ownGroups.length && globalGroups.length > 0 && (
+                                    <p className="text-[10px] uppercase font-bold text-violet-300/80 mt-3 mb-1 flex items-center gap-1">
+                                        <Globe2 size={11} /> Compartidos (Global) · solo para tus grupos de dueño, nunca para los crematorios
+                                    </p>
+                                )}
                                 <div className="flex flex-wrap items-center gap-2">
                                     <span className="font-bold">{g.name}</span>
                                     <span className="font-mono text-white/35">{g.group_code}</span>
                                     {g.participants != null && <span className="text-white/40">{g.participants} participantes</span>}
+                                    {g.scope === 'global' && (
+                                        <span className="text-[10px] uppercase font-bold text-violet-300" title="Grupo sin dueño en EvoAPI: pueden publicar varios crematorios o programas">Compartido</span>
+                                    )}
                                     {g.is_managed_broadcast && (
                                         <span className="text-[10px] uppercase font-bold text-emerald-300" title="Lo administra EvoAPI y publica su bot admin">Administrado por EvoAPI</span>
                                     )}
@@ -190,6 +221,19 @@ export default function GroupAlertsCard({ slug, tenant, onSaved }: {
                 )}
             </div>
 
+            <div className="rounded-xl border border-white/10 px-4 py-2.5 text-xs flex flex-wrap items-center gap-2">
+                <span className="uppercase font-bold text-white/40">Se envía a</span>
+                {publishUrl ? (
+                    <>
+                        <span className="font-mono text-white/80 break-all"><b className="text-emerald-300">POST</b> {publishUrl}</span>
+                        <button type="button" onClick={() => copy(publishUrl)} className="text-white/50 hover:text-white flex items-center gap-1"><Copy size={11} /> Copiar</button>
+                    </>
+                ) : <span className="text-white/40">EvoAPI sin URL configurada</span>}
+                <span className="basis-full text-[11px] text-white/30">
+                    Con la URL y la API Key de Configuración → WhatsApp automático → General (las mismas para todos los crematorios).
+                </span>
+            </div>
+
             <label className="flex items-center gap-2 text-sm cursor-pointer w-fit">
                 <input type="checkbox" className="w-4 h-4 accent-emerald-500" checked={curEnabled} onChange={e => setEnabled(e.target.checked)} />
                 Alertas activadas en este crematorio
@@ -220,15 +264,41 @@ export default function GroupAlertsCard({ slug, tenant, onSaved }: {
                                 </span>
                                 <HealthBadge health={healthOf(ev.key, value || null, ev.broken?.error)} />
                                 {missing && !healthOf(ev.key, value || null, ev.broken?.error) && (
-                                    <span className="block text-[11px] text-rose-300">Ese grupo no aparece en EvoAPI para este crematorio.</span>
+                                    <span className="block text-[11px] text-amber-300">No aparece en la lista de EvoAPI: guarda y pulsa «Probar» para confirmar que existe.</span>
+                                )}
+                                {value && byCode[value]?.scope === 'global' && (
+                                    <span className="block text-[11px] text-violet-300 flex items-center gap-1">
+                                        <Globe2 size={11} /> Grupo compartido: úsalo solo para tus propios grupos, nunca para que un crematorio vea datos de otro.
+                                    </span>
                                 )}
                             </div>
-                            <select className={select} value={value} disabled={groupsQ.isError && !saved}
-                                onChange={e => setRoutes({ ...curRoutes, [ev.key]: e.target.value || null })}>
-                                <option value="">No enviar</option>
-                                {groups.map(g => <option key={g.group_code} value={g.group_code}>{g.name}</option>)}
-                                {value && !byCode[value] && <option value={value}>{value}</option>}
-                            </select>
+                            {manualFor === ev.key ? (
+                                <div className="flex items-center gap-1.5">
+                                    <input className={`${select} font-mono w-[200px]`} autoFocus placeholder="grp_codigo_del_grupo" maxLength={80}
+                                        value={value} onChange={e => setRoutes({ ...curRoutes, [ev.key]: e.target.value.replace(/\s/g, '') || null })} />
+                                    <button type="button" onClick={() => setManualFor(null)} className="text-[11px] text-white/50 hover:text-white">Lista</button>
+                                </div>
+                            ) : (
+                                <select className={select} value={value}
+                                    onChange={e => {
+                                        if (e.target.value === '__manual__') { setManualFor(ev.key); return; }
+                                        setRoutes({ ...curRoutes, [ev.key]: e.target.value || null });
+                                    }}>
+                                    <option value="">No enviar</option>
+                                    {ownGroups.length > 0 && (
+                                        <optgroup label="Exclusivos de este crematorio">
+                                            {ownGroups.map(g => <option key={g.group_code} value={g.group_code}>{g.name}</option>)}
+                                        </optgroup>
+                                    )}
+                                    {globalGroups.length > 0 && (
+                                        <optgroup label="Compartidos (Global) · solo dueño">
+                                            {globalGroups.map(g => <option key={g.group_code} value={g.group_code}>{g.name}</option>)}
+                                        </optgroup>
+                                    )}
+                                    {value && !byCode[value] && <option value={value}>{value} (escrito a mano)</option>}
+                                    <option value="__manual__">✎ Escribir código a mano…</option>
+                                </select>
+                            )}
                             <button type="button" onClick={() => setPreview(ev.key)} disabled={!saved}
                                 className="px-3 py-1.5 rounded-lg text-xs font-bold bg-white/10 hover:bg-white/15 flex items-center gap-1.5 disabled:opacity-40"
                                 title={saved ? 'Ver el JSON que se enviaría a EvoAPI (no publica nada)' : 'Elige y guarda un grupo primero'}>

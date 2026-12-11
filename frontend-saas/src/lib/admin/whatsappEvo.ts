@@ -65,7 +65,11 @@ export interface GroupHealth {
     reason: string | null;
     error?: string | null;
     group_name?: string | null;
+    /** own = del crematorio · global = compartido (solo para el dueño del SaaS) */
+    scope?: GroupScope | null;
 }
+
+export type GroupScope = 'own' | 'global';
 
 export const GROUP_HEALTH_LABEL: Record<string, string> = {
     no_group: 'Sin grupo',
@@ -74,7 +78,8 @@ export const GROUP_HEALTH_LABEL: Record<string, string> = {
     needs_account: 'Necesita la cuenta de WhatsApp automático activa',
     chip_disconnected: 'Chip desconectado: no saldrá',
     evoapi_unreachable: 'Sin verificar: EvoAPI no respondió',
-    group_missing: 'Ese grupo ya no aparece en EvoAPI para este crematorio',
+    group_missing: 'No aparece en EvoAPI: pulsa «Probar» para confirmar que existe',
+    group_not_assigned: 'Ese grupo está asignado a otro crematorio en EvoAPI',
     not_admin_announce: 'Grupo «solo anuncios» y el chip no es admin: no podrá publicar',
     send_rejected: 'EvoAPI rechazó el último envío',
 };
@@ -121,6 +126,9 @@ export interface EvoGroup {
     is_admin: boolean | null;
     /** Grupo creado y administrado por EvoAPI: publica su bot admin (PRO y ULTRA) */
     is_managed_broadcast?: boolean;
+    /** own = de este crematorio · global = compartido sin dueño (GET /v1/broadcast/groups) */
+    scope?: GroupScope;
+    assigned?: { account_code: string | null; external_ref: string | null; tenant_name: string | null } | null;
 }
 
 export const GROUP_BLOCK_LABEL: Record<GroupBlock, string> = {
