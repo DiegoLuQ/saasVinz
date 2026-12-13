@@ -14,7 +14,9 @@ export interface TourModule {
     title: string;
     subtitle: string;
     description: string;
-    /** Captura del módulo; vacío = recuadro «Captura próximamente». */
+    /** Fotos del módulo (1 a 3); la página las alterna con un fundido suave. */
+    images?: string[];
+    /** Primera foto (compatibilidad con contenido guardado antes de las 3 fotos). */
     image_url: string;
     image_alt: string;
     image_caption: string;
@@ -127,6 +129,14 @@ export const DEFAULT_TOUR_MODULES: TourModule[] = [
         ]
     }
 ];
+
+/** Fotos del módulo: `images`, o `image_url` en contenido antiguo. */
+export function moduleImages(m: Pick<TourModule, 'images' | 'image_url'>): string[] {
+    const list = m.images?.length ? m.images : m.image_url ? [m.image_url] : [];
+    return list.filter(Boolean).slice(0, TOUR_IMAGES.max);
+}
+
+export const TOUR_IMAGES = { min: 1, max: 3 };
 
 export const DEFAULT_TOUR: TourContent = {
     video_url: '',

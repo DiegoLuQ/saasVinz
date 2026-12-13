@@ -1,14 +1,14 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { motion, AnimatePresence } from 'framer-motion';
-import { ArrowRight, CheckCircle2, ChevronRight, ImageIcon, Maximize2, MessageCircle, Play, X } from 'lucide-react';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
+import { ArrowRight, CheckCircle2, ChevronLeft, ChevronRight, ImageIcon, Maximize2, MessageCircle, Play, X } from 'lucide-react';
 import { VinzerNavbar } from './VinzerNavbar';
 import { VinzerFooter } from './VinzerFooter';
 import { useVinzerTheme } from './guide-shared';
 import { VINZER_WHATSAPP } from '@/lib/vinzer/planCta';
-import type { TourContent, TourModule } from '@/lib/vinzer/tourContent';
+import { moduleImages, type TourContent, type TourModule } from '@/lib/vinzer/tourContent';
 
 /**
  * vinzer.cl/tour. Textos de la página en el código; video y módulos (título, texto, captura) los edita el
@@ -17,6 +17,20 @@ import type { TourContent, TourModule } from '@/lib/vinzer/tourContent';
  * la plataforma» → CTA. Cada color tiene su versión clara y oscura en `palette()`: en modo claro nada
  * usa celestes pálidos sobre blanco.
  */
+
+/** Cada foto se queda este tiempo antes del fundido a la siguiente. */
+const SLIDE_MS = 5500;
+/** Fundido entre fotos (lento y suave). */
+const FADE = { duration: 1.4, ease: [0.4, 0, 0.2, 1] as const };
+
+type Zoom = { module: TourModule; index: number };
+
+/** Foto anterior/siguiente en la vista ampliada (circular). */
+function stepImage(z: Zoom | null, d: number): Zoom | null {
+    if (!z) return z;
+    const n = moduleImages(z.module).length;
+    return n > 1 ? { ...z, index: (z.index + d + n) % n } : z;
+}
 
 const whatsapp = (text: string) => `${VINZER_WHATSAPP}${encodeURIComponent(text)}`;
 
@@ -53,11 +67,17 @@ export default function VinzerTourClient({ content }: { content: TourContent }) 
     const modules = content.modules;
     const videoUrl = content.video_url;
     const chapters = modules.filter((m) => m.video_time);
-    const [zoom, setZoom] = useState<TourModule | null>(null);
+    const [zoom, setZoom] = useState<Zoom | null>(null);
+    const zoomImages = zoom ? moduleImages(zoom.module) : [];
+    const stepZoom = (d: number) => setZoom((z) => stepImage(z, d));
 
     useEffect(() => {
         if (!zoom) return;
-        const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setZoom(null); };
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') setZoom(null);
+            if (e.key === 'ArrowRight') setZoom((z) => stepImage(z, 1));
+            if (e.key === 'ArrowLeft') setZoom((z) => stepImage(z, -1));
+        };
         window.addEventListener('keydown', onKey);
         return () => window.removeEventListener('keydown', onKey);
     }, [zoom]);
@@ -170,7 +190,7 @@ export default function VinzerTourClient({ content }: { content: TourContent }) 
                         Conoce los módulos de la plataforma
                     </h2>
                     {modules.map((m, i) => (
-                        <ModuleCard key={m.id} module={m} index={i} p={p} onZoom={() => setZoom(m)} />
+                        <ModuleCard key={m.id} module={m} index={i} p={p} onZoom={(k) => setZoom({ module: m, index: k })} />
                     ))}
                 </section>
 
@@ -214,7 +234,7 @@ export default function VinzerTourClient({ content }: { content: TourContent }) 
                     <motion.div
                         role="dialog"
                         aria-modal="true"
-                        aria-label={`Captura ampliada: ${zoom.title}`}
+                        aria-label={`Captura ampliada: ${zoom.module.title}`}
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
                         exit={{ opacity: 0 }}
@@ -230,13 +250,38 @@ export default function VinzerTourClient({ content }: { content: TourContent }) 
                             >
                                 <X size={20} />
                             </button>
-                            <div className="relative aspect-[16/10] w-full bg-black">
-                                {/* eslint-disable-next-line @next/next/no-img-element */}
-                                <img src={zoom.image_url} alt={zoom.image_alt || zoom.title} className="w-full h-full object-contain" />
+                            <div className="relative aspect-[16/10] w-full bg-black overflow-hidden">
+                                <AnimatePresence initial={false}>
+                                    <motion.img
+                                        key={zoomImages[zoom.index]}
+                                        src={zoomImages[zoom.index]}
+                                        alt={zoom.module.image_alt || zoom.module.title}
+                                        initial={{ opacity: 0 }}
+                                        animate={{ opacity: 1 }}
+                                        exit={{ opacity: 0 }}
+                                        transition={{ duration: 0.6, ease: 'easeInOut' }}
+                                        className="absolute inset-0 w-full h-full object-contain"
+                                    />
+                                </AnimatePresence>
+                                {zoomImages.length > 1 && (
+                                    <>
+                                        <button onClick={() => stepZoom(-1)} aria-label="Foto anterior"
+                                            className="absolute left-3 top-1/2 -translate-y-1/2 z-10 w-10 h-10 rounded-full bg-black/60 text-white hover:bg-black flex items-center justify-center">
+                                            <ChevronLeft size={22} />
+                                        </button>
+                                        <button onClick={() => stepZoom(1)} aria-label="Foto siguiente"
+                                            className="absolute right-3 top-1/2 -translate-y-1/2 z-10 w-10 h-10 rounded-full bg-black/60 text-white hover:bg-black flex items-center justify-center">
+                                            <ChevronRight size={22} />
+                                        </button>
+                                    </>
+                                )}
                             </div>
-                            <div className="p-4 sm:p-5 bg-slate-950 border-t border-white/10 text-left">
-                                <p className="text-base font-bold text-white">{zoom.title}</p>
-                                {zoom.image_caption && <p className="mt-1 text-xs text-slate-300 leading-relaxed">{zoom.image_caption}</p>}
+                            <div className="p-4 sm:p-5 bg-slate-950 border-t border-white/10 text-left flex items-start justify-between gap-4">
+                                <div>
+                                    <p className="text-base font-bold text-white">{zoom.module.title}</p>
+                                    {zoom.module.image_caption && <p className="mt-1 text-xs text-slate-300 leading-relaxed">{zoom.module.image_caption}</p>}
+                                </div>
+                                {zoomImages.length > 1 && <span className="shrink-0 text-xs font-semibold text-slate-400">{zoom.index + 1} / {zoomImages.length}</span>}
                             </div>
                         </div>
                     </motion.div>
@@ -246,7 +291,7 @@ export default function VinzerTourClient({ content }: { content: TourContent }) 
     );
 }
 
-function ModuleCard({ module: m, index, p, onZoom }: { module: TourModule; index: number; p: Palette; onZoom: () => void }) {
+function ModuleCard({ module: m, index, p, onZoom }: { module: TourModule; index: number; p: Palette; onZoom: (image: number) => void }) {
     const imageFirst = index % 2 === 1;
     return (
         <article id={m.id} className={`scroll-mt-28 p-6 sm:p-10 rounded-3xl border ${p.card}`}>
@@ -279,27 +324,102 @@ function ModuleCard({ module: m, index, p, onZoom }: { module: TourModule; index
                 </div>
 
                 <figure className={`space-y-3 ${imageFirst ? 'lg:order-1' : ''}`}>
-                    {m.image_url ? (
-                        <button
-                            type="button"
-                            onClick={onZoom}
-                            aria-label={`Ampliar captura: ${m.title}`}
-                            className={`group relative block aspect-[16/10] w-full rounded-2xl overflow-hidden border cursor-zoom-in ${p.frame}`}
-                        >
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img src={m.image_url} alt={m.image_alt || m.title} loading="lazy" className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.03]" />
-                            <span className="absolute bottom-3 right-3 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-black/70 text-white text-[11px] font-semibold opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity">
-                                <Maximize2 size={13} /> Ampliar
-                            </span>
-                        </button>
-                    ) : (
-                        <div className={`aspect-[16/10] w-full rounded-2xl border border-dashed flex flex-col items-center justify-center gap-2 text-xs font-semibold ${p.frame} ${p.soft}`}>
-                            <ImageIcon size={22} /> Captura próximamente
-                        </div>
-                    )}
+                    <ModuleGallery module={m} p={p} onZoom={onZoom} />
                     {m.image_caption && <figcaption className={`text-xs leading-relaxed px-1 ${p.soft}`}>{m.image_caption}</figcaption>}
                 </figure>
             </div>
         </article>
+    );
+}
+
+/**
+ * Fotos del módulo (1 a 3). Con más de una se alternan solas con un fundido lento y un zoom muy leve
+ * (efecto Ken Burns); solo avanzan mientras la tarjeta está a la vista y se pausan al pasar el mouse o
+ * enfocar. Con «reducir movimiento» no hay zoom ni avance automático (se cambian con los puntos).
+ */
+function ModuleGallery({ module: m, p, onZoom }: { module: TourModule; p: Palette; onZoom: (image: number) => void }) {
+    const images = moduleImages(m);
+    const [current, setCurrent] = useState(0);
+    const [paused, setPaused] = useState(false);
+    const [visible, setVisible] = useState(false);
+    const ref = useRef<HTMLDivElement>(null);
+    const reduce = useReducedMotion();
+    const many = images.length > 1;
+
+    useEffect(() => {
+        const el = ref.current;
+        if (!el || !many) return;
+        const io = new IntersectionObserver(([e]) => setVisible(e.isIntersecting), { threshold: 0.35 });
+        io.observe(el);
+        return () => io.disconnect();
+    }, [many]);
+
+    useEffect(() => {
+        if (!many || paused || !visible || reduce) return;
+        const t = window.setTimeout(() => setCurrent((c) => (c + 1) % images.length), SLIDE_MS);
+        return () => window.clearTimeout(t);
+    }, [many, paused, visible, reduce, current, images.length]);
+
+    // Precarga las demás para que el fundido nunca muestre una foto a medio cargar.
+    useEffect(() => {
+        if (!visible) return;
+        images.slice(1).forEach((src) => { const img = new Image(); img.src = src; });
+    }, [visible, images]);
+
+    if (!images.length) {
+        return (
+            <div className={`aspect-[16/10] w-full rounded-2xl border border-dashed flex flex-col items-center justify-center gap-2 text-xs font-semibold ${p.frame} ${p.soft}`}>
+                <ImageIcon size={22} /> Captura próximamente
+            </div>
+        );
+    }
+
+    const idx = current % images.length;
+    return (
+        <div
+            ref={ref}
+            onMouseEnter={() => setPaused(true)}
+            onMouseLeave={() => setPaused(false)}
+            onFocus={() => setPaused(true)}
+            onBlur={() => setPaused(false)}
+            className="relative"
+        >
+            <button
+                type="button"
+                onClick={() => onZoom(idx)}
+                aria-label={`Ampliar captura: ${m.title}`}
+                className={`group relative block aspect-[16/10] w-full rounded-2xl overflow-hidden border cursor-zoom-in ${p.frame}`}
+            >
+                <AnimatePresence initial={false}>
+                    <motion.img
+                        key={images[idx]}
+                        src={images[idx]}
+                        alt={idx === 0 ? (m.image_alt || m.title) : `${m.image_alt || m.title} (${idx + 1} de ${images.length})`}
+                        loading={idx === 0 ? 'lazy' : undefined}
+                        initial={{ opacity: 0, scale: reduce ? 1 : 1.04 }}
+                        animate={{ opacity: 1, scale: 1, transition: { opacity: FADE, scale: { duration: reduce ? 0 : SLIDE_MS / 1000 + 1.4, ease: 'easeOut' } } }}
+                        exit={{ opacity: 0, transition: FADE }}
+                        className="absolute inset-0 w-full h-full object-cover"
+                    />
+                </AnimatePresence>
+                <span className="absolute bottom-3 right-3 z-10 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-black/70 text-white text-[11px] font-semibold opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity">
+                    <Maximize2 size={13} /> Ampliar
+                </span>
+            </button>
+            {many && (
+                <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-black/45 backdrop-blur-sm">
+                    {images.map((src, k) => (
+                        <button
+                            key={src}
+                            type="button"
+                            onClick={() => setCurrent(k)}
+                            aria-label={`Ver foto ${k + 1} de ${images.length}`}
+                            aria-current={k === idx}
+                            className={`h-1.5 rounded-full transition-all duration-500 ${k === idx ? 'w-5 bg-white' : 'w-1.5 bg-white/50 hover:bg-white/80'}`}
+                        />
+                    ))}
+                </div>
+            )}
+        </div>
     );
 }
