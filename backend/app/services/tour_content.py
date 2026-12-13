@@ -5,8 +5,9 @@ en sys_saas_config.tour_content como {"video_url": str, "modules": [...]}.
 NULL = el contenido original del frontend (lib/vinzer/tourContent.ts).
 
 Cada módulo: id (ancla), short_label (botón de navegación), badge, title,
-subtitle, description, image_url, image_alt, image_caption, tags, highlights y
-video_time (capítulo del video, «01:15»; vacío = no aparece en los capítulos).
+subtitle, description, images (1 a 3 fotos, la página las alterna con un fundido),
+image_url (= la primera, por compatibilidad), image_alt, image_caption, tags,
+highlights y video_time (capítulo del video, «01:15»; vacío = no aparece en los capítulos).
 """
 from __future__ import annotations
 
@@ -19,6 +20,8 @@ from sqlalchemy.orm import Session
 MAX_MODULES = 12
 MAX_TAGS = 6
 MAX_HIGHLIGHTS = 8
+MIN_IMAGES = 1
+MAX_IMAGES = 3
 LIMITS = {
     "id": 40, "short_label": 30, "badge": 60, "title": 120, "subtitle": 200,
     "description": 1200, "image_url": 1000, "image_alt": 200, "image_caption": 300,
@@ -62,6 +65,19 @@ def _image(value: Any) -> str:
     return v if (v.startswith("https://") or v.startswith("http://") or v.startswith("/")) else ""
 
 
+def _images(it: dict) -> list[str]:
+    """Fotos del módulo (sin repetir, máx. MAX_IMAGES). Contenido antiguo: solo image_url."""
+    raw = it.get("images")
+    if not isinstance(raw, list):
+        raw = [it.get("image_url")]
+    out: list[str] = []
+    for v in raw:
+        url = _image(v)
+        if url and url not in out:
+            out.append(url)
+    return out
+
+
 def _list(value: Any, key: str, limit: int) -> list[str]:
     items = value if isinstance(value, list) else []
     out = [_line(x, key) for x in items]
@@ -91,6 +107,11 @@ def clean(payload: Any) -> dict:
         vt = _line(it.get("video_time"), "video_time")
         if vt and not re.fullmatch(r"\d{1,2}:\d{2}(?::\d{2})?", vt):
             raise HTTPException(status_code=400, detail=f"El minuto del video del módulo {i} debe ser como 01:15.")
+        images = _images(it)
+        if len(images) < MIN_IMAGES:
+            raise HTTPException(status_code=400, detail=f"El módulo {i} necesita al menos una foto.")
+        if len(images) > MAX_IMAGES:
+            raise HTTPException(status_code=400, detail=f"El módulo {i} admite hasta {MAX_IMAGES} fotos.")
         modules.append({
             "id": mid,
             "short_label": _line(it.get("short_label"), "short_label") or " ".join(title.split()[:2]),
@@ -98,7 +119,8 @@ def clean(payload: Any) -> dict:
             "title": title,
             "subtitle": _line(it.get("subtitle"), "subtitle"),
             "description": str(it.get("description") or "").strip()[:LIMITS["description"]],
-            "image_url": _image(it.get("image_url")),
+            "images": images,
+            "image_url": images[0],
             "image_alt": _line(it.get("image_alt"), "image_alt") or title,
             "image_caption": _line(it.get("image_caption"), "image_caption"),
             "tags": _list(it.get("tags"), "tag", MAX_TAGS),
@@ -113,7 +135,11 @@ def get(db: Session) -> dict | None:
     from app import models
     cfg = db.query(models.SaaSConfig).first()
     data = getattr(cfg, "tour_content", None) if cfg else None
-    return data if isinstance(data, dict) and data.get("modules") else None
+    if not (isinstance(data, dict) and data.get("modules")):
+        return None
+    # Guardado antes de las 3 fotos: images sale de image_url.
+    modules = [{**m, "images": _images(m)} for m in data["modules"] if isinstance(m, dict)]
+    return {**data, "modules": modules}
 
 
 def save(db: Session, payload: Any | None) -> dict | None:
