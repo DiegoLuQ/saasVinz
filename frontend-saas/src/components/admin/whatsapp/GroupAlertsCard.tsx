@@ -306,7 +306,7 @@ export default function GroupAlertsCard({ slug, tenant, onSaved }: {
                             </button>
                             <button onClick={() => test(ev.key, ev.name)} disabled={!!busy || dirty || !ev.can_test}
                                 className="px-3 py-1.5 rounded-lg text-xs font-bold bg-white/10 hover:bg-white/15 flex items-center gap-1.5 disabled:opacity-40"
-                                title={dirty ? 'Guarda primero' : !ev.can_test ? 'Necesita el plan, la cuenta activa y un grupo elegido' : 'Publica la tarjeta de ejemplo en ese grupo'}>
+                                title={ev.mode === 'pull' ? 'Lo publica EvoAPI en sus horarios: revisa la vista previa' : dirty ? 'Guarda primero' : !ev.can_test ? 'Necesita el plan, la cuenta activa y un grupo elegido' : 'Publica la tarjeta de ejemplo en ese grupo'}>
                                 {busy === `test:${ev.key}` ? <Loader2 size={12} className="animate-spin" /> : <Send size={12} />} Probar
                             </button>
                         </div>

@@ -27,6 +27,13 @@ Conexión con el grupo (`route_health`): se calcula con la lista de grupos de Ev
 chip sigue en el grupo? ¿puede escribir?) + el estado del chip + `group_alerts.broken`
 (un envío rechazado con `not_group_member` / `group_not_found`… marca la ruta rota y avisa
 al SuperAdmin una vez; se limpia al publicar bien o al cambiar el grupo).
+
+Eventos PULL (`mode: pull`, hoy solo `open_orders_digest`): Vinzer no publica; EvoAPI lleva el
+reloj (horarios por tarea, America/Santiago), consulta
+`GET /api/public/evoapi/accounts/{account_code}/open-orders` (firmado con el webhook_secret,
+ver `open_orders_response`) y publica `summary_text` en modo texto. Con `enabled: false` o
+`total: 0` no publica. El resultado llega por webhook message.sent / message.failed con
+`metadata.kind = open_orders_digest` y `alert_key = dedupe_key`, y queda en el historial.
 """
 from __future__ import annotations
 
@@ -58,6 +65,10 @@ _DELIVERY_RANK = {"accepted": 0, "sent": 1, "delivered": 2, "read": 3}
 SAMPLE_TENANT = "Crematorio Garritas"  # subtítulo del JSON de ejemplo (el real = nombre del crematorio)
 
 FORM_SUBMISSION = "form_submission"
+OPEN_ORDERS = "open_orders_digest"
+OPEN_ORDERS_KIND = "open_orders_digest"  # metadata.kind de sus webhooks
+OPEN_ORDERS_PATH = "/api/public/evoapi/accounts/{account_code}/open-orders"
+OPEN_ORDERS_MAX = 30  # órdenes listadas; el resto = «+N más»
 
 EVENTS: list[dict] = [
     {
@@ -72,6 +83,22 @@ EVENTS: list[dict] = [
                    "Plan": "Cremación Individual", "Peso": "4,1 – 7 kg", "Ciudad": "Providencia",
                    "Seguimiento": "https://track.vinzer.cl/garritas/track/Bobby/ABC1234567",
                    "WhatsApp": "https://wa.me/56912345678"},
+    },
+    {
+        "key": OPEN_ORDERS,
+        "name": "Resumen de órdenes abiertas",
+        "description": "Cada pocas horas, la lista de órdenes en curso (orden, mascota, plan y etapa) para el equipo.",
+        "trigger": "EvoAPI consulta a Vinzer en los horarios que programa (ej. 09:00, 12:00, 15:00, 18:00) y publica el texto.",
+        "title": "📋 ÓRDENES ABIERTAS",
+        "idempotency": "vinzer_open_orders_{account_code}_{AAAA-MM-DDTHH}",
+        "status": "active",
+        "mode": "pull",
+        "sample": {"orders": [
+            {"order_number": "OC 1018", "pet_name": "Bobby", "plan": "Cremación Individual",
+             "stage": "Proceso de cremación", "since": "2026-12-11"},
+            {"order_number": "OC 1021", "pet_name": "Luna", "plan": "Plan Eterno",
+             "stage": "Retiro y recepción de la mascota", "since": "2026-12-13"},
+        ]},
     },
     {
         "key": "product_request",
@@ -173,6 +200,14 @@ def catalog() -> dict:
     on = global_events()
     out = []
     for e in EVENTS:
+        if e.get("mode") == "pull":
+            sample = SimpleNamespace(name=SAMPLE_TENANT, evoapi_account_code="acc_bc76d8962a2fa63c")
+            example = _digest_body(sample, e["sample"]["orders"], len(e["sample"]["orders"]), enabled=True,
+                                   group="grp_garritas_equipo", now=tz.get_now())
+            out.append({k: e[k] for k in ("key", "name", "description", "trigger", "idempotency", "status")}
+                       | {"enabled": on[e["key"]], "example": example, "mode": "pull",
+                          "endpoint": f"GET {OPEN_ORDERS_PATH}"})
+            continue
         example = {
             "account_code": "acc_bc76d8962a2fa63c",
             "group_code": "grp_garritas_ingresos",
@@ -181,7 +216,7 @@ def catalog() -> dict:
             "metadata": {"kind": "staff_alert", "event": e["key"], "tenant_ref": "tenant_12"},
         }
         out.append({k: e[k] for k in ("key", "name", "description", "trigger", "idempotency", "status")}
-                   | {"enabled": on[e["key"]], "example": example})
+                   | {"enabled": on[e["key"]], "example": example, "mode": "push"})
     return {"endpoint": PATH, "method": "POST", "send_mode": SEND_MODE, "events": out,
             "send_in_test_mode": send_in_test_mode(), "delivery_mode": evoapi.delivery()["mode"],
             "headers": ["Content-Type: application/json", "x-api-key: <API_KEY>",
@@ -334,7 +369,8 @@ def status(tenant) -> dict:
     on = global_events()
     catalog = [{"key": e["key"], "name": e["name"], "status": e["status"], "global_enabled": on[e["key"]],
                 "group_code": c["routes"][e["key"]], "blocked": blocked_reason(tenant, e["key"]),
-                "can_test": blocked_reason(tenant, e["key"], manual=True) is None,
+                "can_test": e.get("mode") != "pull" and blocked_reason(tenant, e["key"], manual=True) is None,
+                "mode": e.get("mode", "push"),
                 "broken": c["broken"].get(e["key"])} for e in EVENTS]
     return {**c, "plan_allows": plan_allows(tenant), "blocked": account_block(tenant), "catalog": catalog}
 
@@ -494,6 +530,14 @@ def preview(db: Session, tenant, event_key: str) -> dict:
     ev = event(event_key)
     if not ev:
         raise ValueError("Evento desconocido")
+    if ev.get("mode") == "pull":
+        body = open_orders_response(db, tenant)
+        path = OPEN_ORDERS_PATH.format(account_code=tenant.evoapi_account_code or "{account_code}")
+        return {"event": event_key, "name": ev["name"], "status": ev["status"], "source": "latest", "ref": None,
+                "method": "GET", "endpoint": path, "idempotency_key": body["dedupe_key"], "mode": "pull",
+                "headers": ["X-Evo-Timestamp: <epoch>",
+                            "X-Evo-Signature: sha256=HMAC_SHA256(webhook_secret, \"{timestamp}.GET.{path}\")"],
+                "payload": body, "blocked": blocked_reason(tenant, event_key), "can_test": False}
     sub = _latest_submission(db, tenant.id) if event_key == FORM_SUBMISSION else None
     if sub:
         payload, source, key = build_payload(tenant, sub), "latest", f"vinzer_lead_{sub.id}"
@@ -615,6 +659,12 @@ def apply_webhook(db: Session, tenant, event_type: str, data: dict) -> str:
     cur = config(tenant)
     history = [dict(h) for h in cur["history"]]
     hit = next((h for h in history if (key and h.get("alert_key") == key) or (mid and h.get("message_id") == mid)), None)
+    if not hit and meta.get("kind") == OPEN_ORDERS_KIND and key:
+        # Resumen PULL: Vinzer no lo envió, así que la entrada nace con el webhook de EvoAPI
+        hit = {"at": tz.get_now().isoformat(), "event": OPEN_ORDERS, "test": False, "ref": None, "ok": True,
+               "error": None, "message_id": mid, "group_jid": data.get("group_jid"), "attempts": None,
+               "group": cur["routes"].get(OPEN_ORDERS), "alert_key": key, "delivery": "accepted"}
+        history = [hit, *history][:HISTORY_MAX]
     if not hit:
         return "staff_alert_not_found"
     now = hit.get("delivery") or "accepted"
@@ -642,6 +692,8 @@ def send_test(db: Session, tenant, event_key: str = FORM_SUBMISSION) -> dict:
     """Botón «Probar»: tarjeta de ejemplo del evento (también en modo Prueba y con eventos «pronto»)."""
     if event_key not in _BY_KEY:
         return {"ok": False, "error": "unknown_event", "attempts": 0}
+    if _BY_KEY[event_key].get("mode") == "pull":  # lo publica EvoAPI en sus horarios
+        return {"ok": False, "error": "pull_event", "attempts": 0}
     reason = blocked_reason(tenant, event_key, manual=True)
     if reason:
         return {"ok": False, "error": reason, "attempts": 0}
@@ -738,3 +790,82 @@ def group_members(tenant, group_code: str) -> dict:
         # grupo (y ser admin cuando es «Solo anuncios»)
         "can_publish": managed or (bool(chip_p) and (not announce or chip_p["role"] != "member")),
     }
+
+
+# --- Resumen de órdenes abiertas (PULL de EvoAPI) ----------------------------------
+
+def _order_plan(crem) -> str:
+    from app.api.internal.operations.operations.board import display_plan_or_cremation_type
+    return (display_plan_or_cremation_type(crem) or "Sin plan").strip()[:60]
+
+
+def open_orders(db: Session, tenant) -> tuple[list[dict], int]:
+    """Órdenes abiertas (ni entregadas ni canceladas), las más antiguas primero.
+    Devuelve (hasta OPEN_ORDERS_MAX órdenes, total real). Sin datos de la familia."""
+    from sqlalchemy import or_
+    from sqlalchemy.orm import joinedload, selectinload
+    from app.api.internal.operations.operations.board import CANCELED_STATUSES, FINAL_STATUSES
+
+    closed = FINAL_STATUSES + CANCELED_STATUSES
+    base = (db.query(models.Cremation)
+            .filter(models.Cremation.tenant_id == tenant.id,
+                    or_(models.Cremation.status.is_(None), func.lower(models.Cremation.status).notin_(closed))))
+    total = base.count()
+    rows = (base.options(joinedload(models.Cremation.pet), joinedload(models.Cremation.technical),
+                         selectinload(models.Cremation.planes))
+            .order_by(models.Cremation.created_at.asc(), models.Cremation.id.asc())
+            .limit(OPEN_ORDERS_MAX).all())
+    out = []
+    for c in rows:
+        step = c.technical.step if c.technical is not None else None
+        created = tz.to_santiago(c.created_at) if c.created_at else None
+        out.append({
+            "order_number": f"OC {c.oc_number}" if c.oc_number is not None else f"#{c.id}",
+            "pet_name": ((c.pet.name if c.pet else None) or "Sin nombre").strip()[:60],
+            "plan": _order_plan(c),
+            "stage": (step.name if step is not None else "Por iniciar")[:60],
+            "since": created.date().isoformat() if created else None,
+        })
+    return out, total
+
+
+def _summary_text(orders: list[dict], total: int, now) -> str:
+    lines = [f"📋 Órdenes abiertas ({total}) · {now.strftime('%H:%M')}"]
+    for o in orders:
+        lines.append(f"• {o['order_number']} · {o['pet_name']} · {o['plan']} · {o['stage']}")
+    if total > len(orders):
+        lines.append(f"+{total - len(orders)} más")
+    return "\n".join(lines)
+
+
+def _digest_body(tenant, orders: list[dict], total: int, *, enabled: bool, group: str | None, now) -> dict:
+    code = tenant.evoapi_account_code or ""
+    return {
+        "account_code": code,
+        "tenant_name": (tenant.name or "")[:80],
+        "enabled": enabled,
+        "group_code": group,
+        "generated_at": now.isoformat(timespec="seconds"),
+        "timezone": "America/Santiago",
+        "total": total,
+        "orders": orders,
+        "summary_text": _summary_text(orders, total, now) if total else "",
+        # Un resumen por cuenta y hora: los reintentos de EvoAPI no duplican
+        "dedupe_key": f"vinzer_open_orders_{code}_{now.strftime('%Y-%m-%dT%H')}",
+    }
+
+
+def open_orders_response(db: Session, tenant) -> dict:
+    """Respuesta del GET de EvoAPI. `enabled` = la alerta saldría hoy (plan, cuenta, interruptor
+    global y del crematorio, grupo elegido, modo de envío); si no, va sin órdenes."""
+    now = tz.get_now()  # ya en America/Santiago
+    group = config(tenant)["routes"].get(OPEN_ORDERS)
+    enabled = blocked_reason(tenant, OPEN_ORDERS) is None
+    orders, total = open_orders(db, tenant) if enabled else ([], 0)
+    return _digest_body(tenant, orders, total, enabled=enabled, group=group, now=now)
+
+
+def tenant_by_account(db: Session, account_code: str):
+    if not account_code or len(account_code) > 64:
+        return None
+    return db.query(models.Tenant).filter(models.Tenant.evoapi_account_code == account_code).first()

@@ -545,3 +545,88 @@ def test_grupo_compartido_y_codigo_escrito_a_mano(client, auth, db, world, ultra
     assert hl["product_request"]["state"] == "warn"  # no aparece en EvoAPI: «Probar» lo confirma
     t = client.post(f"{BASE}/tenants/crematorio-a/group-alerts/test", headers=h).json()
     assert t["test_result"]["http_status"] == 200
+
+
+# --- Resumen de órdenes abiertas (PULL de EvoAPI) ------------------------------------
+
+def _get_open_orders(client, code, secret="whsec", ts=None, path=None):
+    import hashlib
+    import hmac
+    import time
+    path = path or f"/api/public/evoapi/accounts/{code}/open-orders"
+    ts = str(ts if ts is not None else int(time.time()))
+    sig = "sha256=" + hmac.new(secret.encode(), f"{ts}.GET.{path}".encode(), hashlib.sha256).hexdigest()
+    return client.get(f"/api/public/evoapi/accounts/{code}/open-orders",
+                      headers={"X-Evo-Timestamp": ts, "X-Evo-Signature": sig})
+
+
+def _open_order(client, h, tag, status="pendiente"):
+    c = client.post("/api/internal/customers", headers=h, json={"name": f"Fam {tag}", "phone": "912345678"}).json()
+    p = client.post("/api/internal/pets", headers=h, json={"name": f"Kira {tag}", "species": "Canino", "customer_id": c["id"]}).json()
+    r = client.post("/api/internal/cremations", headers=h, json={"pet_id": p["id"], "status": status})
+    assert r.status_code in (200, 201), r.text
+    return r.json()["id"]
+
+
+def test_resumen_ordenes_abiertas_pull(client, auth, db, world, ultra, live, clean, evo):
+    import uuid
+    h = auth("creator")
+    _dedicated(client, h)
+    code = _tenant(db, world).evoapi_account_code
+
+    # Firma: sin cabeceras, otra clave, otro path o timestamp viejo = 401; cuenta desconocida = 404
+    url = f"/api/public/evoapi/accounts/{code}/open-orders"
+    assert client.get(url).status_code == 401
+    assert _get_open_orders(client, code, secret="otra").status_code == 401
+    assert _get_open_orders(client, code, path="/api/public/evoapi/accounts/otra/open-orders").status_code == 401
+    assert _get_open_orders(client, code, ts=1000).status_code == 401
+    assert _get_open_orders(client, "acc_no_existe").status_code == 404
+
+    # Sin grupo elegido para el evento = enabled false y sin órdenes
+    tag = uuid.uuid4().hex[:6]
+    oid = _open_order(client, auth("a"), tag)
+    done = _open_order(client, auth("a"), tag + "x", status="entregado")
+    body = _get_open_orders(client, code).json()
+    assert body["enabled"] is False and body["total"] == 0 and body["orders"] == [] and body["summary_text"] == ""
+
+    _save(client, h, enabled=True, routes={"open_orders_digest": "grp_a_urgencias"})
+    body = _get_open_orders(client, code).json()
+    assert body["enabled"] is True and body["group_code"] == "grp_a_urgencias" and body["account_code"] == code
+    pets = [o["pet_name"] for o in body["orders"]]
+    assert f"Kira {tag}" in pets and f"Kira {tag}x" not in pets  # la entregada no está
+    assert body["total"] >= 1 and body["summary_text"].startswith(f"📋 Órdenes abiertas ({body['total']})")
+    assert body["dedupe_key"].startswith(f"vinzer_open_orders_{code}_")
+    o = next(o for o in body["orders"] if o["pet_name"] == f"Kira {tag}")
+    assert o["order_number"].startswith("OC ") and o["stage"] and o["plan"]
+    assert "Fam" not in str(body)  # sin datos de la familia
+
+    # El interruptor global apagado o el crematorio apagado = no publicar
+    _save(client, h, enabled=False)
+    assert _get_open_orders(client, code).json()["enabled"] is False
+    _save(client, h, enabled=True)
+
+    # «Probar» no aplica (lo publica EvoAPI); la vista previa muestra el GET real
+    assert ga.send_test(db, _tenant(db, world), "open_orders_digest")["error"] == "pull_event"
+    pv = ga.preview(db, _tenant(db, world), "open_orders_digest")
+    assert pv["method"] == "GET" and pv["payload"]["enabled"] is True and not pv["can_test"]
+
+    # El webhook de EvoAPI crea la entrada del historial y luego la actualiza
+    t = _tenant(db, world)
+
+    def hook(kind):
+        env = {"event_id": f"evt_{uuid.uuid4().hex}", "event_type": kind, "account_code": code,
+               "data": {"message_id": "BAE9", "metadata": {"kind": "open_orders_digest", "alert_key": body["dedupe_key"]}}}
+        _, res = evoapi_webhooks.handle_event(db, env)
+        db.commit()
+        return res
+
+    from app.services import evoapi_webhooks
+    assert hook("message.sent") == "staff_alert"
+    assert hook("message.delivered") == "staff_alert"
+    hist = [x for x in ga.config(_tenant(db, world))["history"] if x.get("alert_key") == body["dedupe_key"]]
+    assert len(hist) == 1 and hist[0]["event"] == "open_orders_digest" and hist[0]["delivery"] == "delivered"
+    assert not evo  # Vinzer nunca publicó: lo hizo EvoAPI
+
+    for i in (oid, done):
+        client.delete(f"/api/internal/cremations/{i}?scope=order", headers=auth("a"))
+    assert t is not None

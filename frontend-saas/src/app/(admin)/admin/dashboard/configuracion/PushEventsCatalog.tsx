@@ -106,11 +106,17 @@ export default function PushEventsCatalog() {
                                                 {e.status === 'soon'
                                                     ? <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded-full text-amber-300 bg-amber-500/10">Próximamente</span>
                                                     : <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded-full text-emerald-400 bg-emerald-500/10">Activo</span>}
+                                                {e.mode === 'pull' && <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded-full text-sky-300 bg-sky-500/10" title="EvoAPI consulta a Vinzer en sus horarios y publica">Consulta de EvoAPI</span>}
                                             </div>
                                             <p className="text-xs text-white/50 mt-0.5">{e.description}</p>
                                             <p className="text-[11px] text-white/30 mt-1">
                                                 Se dispara: {e.trigger} · Llave: <span className="font-mono">{e.idempotency}</span> · Evento: <span className="font-mono">{e.key}</span>
                                             </p>
+                                            {e.mode === 'pull' && e.endpoint && (
+                                                <p className="text-[11px] text-sky-300/80 mt-1">
+                                                    EvoAPI llama <span className="font-mono">{e.endpoint}</span> firmado con el secreto del webhook; el JSON es la respuesta de Vinzer.
+                                                </p>
+                                            )}
                                         </div>
                                         <div className="flex items-center gap-2">
                                             <label className={`flex items-center gap-2 text-xs ${e.status === 'soon' ? 'opacity-40' : 'cursor-pointer'}`}
