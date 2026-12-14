@@ -78,7 +78,8 @@ class LimitChecker:
 
         if config["type"] == "monthly":
             # Hora de Chile para que el cambio de mes coincida con lo que ve el usuario.
-            start_of_month = tz.get_now().date().replace(day=1)
+            # Medianoche del día 1 en Chile (una fecha sola se compararía en la zona de la sesión de la base).
+            start_of_month = tz.get_now().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
             return query.filter(model.created_at >= start_of_month).scalar() or 0
 
         # Para total, a veces queremos filtrar por 'is_active' si el modelo lo tiene
