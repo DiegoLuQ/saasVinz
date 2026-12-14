@@ -110,6 +110,8 @@ export interface EvoGroupAlerts {
     catalog: {
         key: string; name: string; status: 'active' | 'soon'; global_enabled: boolean;
         group_code: string | null; blocked: GroupBlock | null; can_test: boolean;
+        /** pull = lo publica EvoAPI en sus horarios tras consultar a Vinzer (sin «Probar») */
+        mode?: 'push' | 'pull';
         broken: { group: string; error: string; at: string } | null;
     }[];
 }
@@ -155,6 +157,8 @@ export interface PushEventsCatalog {
     events: {
         key: string; name: string; description: string; trigger: string; idempotency: string;
         status: 'active' | 'soon'; enabled: boolean; example: Record<string, unknown>;
+        /** pull = EvoAPI consulta `endpoint` (GET firmado) y publica; example = la respuesta */
+        mode?: 'push' | 'pull'; endpoint?: string;
     }[];
 }
 

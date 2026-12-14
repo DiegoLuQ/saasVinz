@@ -417,6 +417,8 @@ from app.api.public.memorial_signup.router import router as public_memorial_sign
 app.include_router(public_memorial_signup_router, prefix="/api/public", tags=["Público - Crear memorial"])
 from app.api.public.webhooks.router import router as public_webhooks_router
 app.include_router(public_webhooks_router, prefix="/api/public/webhooks", tags=["Público - Webhooks"])
+from app.api.public.evoapi.router import router as public_evoapi_router
+app.include_router(public_evoapi_router, prefix="/api/public/evoapi", tags=["Público - EvoAPI (consultas)"])
 
 @app.get("/")
 def read_root():

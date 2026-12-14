@@ -251,8 +251,8 @@ def handle_event(db: Session, envelope: dict, source: str = "webhook") -> tuple[
 
     tid = tenant.id if tenant else None
     meta = data.get("metadata") if isinstance(data.get("metadata"), dict) else {}
-    if event_type.startswith("message.") and event_type != "message.inbound" and meta.get("kind") == "staff_alert":
-        # Alerta al grupo del equipo (no es un aviso a la familia)
+    if event_type.startswith("message.") and event_type != "message.inbound" and meta.get("kind") in ("staff_alert", "open_orders_digest"):
+        # Alerta o resumen de órdenes al grupo del equipo (no es un aviso a la familia)
         from app.services import whatsapp_group_alerts
         result = whatsapp_group_alerts.apply_webhook(db, tenant, event_type, data)
     elif event_type.startswith("message.") and event_type != "message.inbound":
