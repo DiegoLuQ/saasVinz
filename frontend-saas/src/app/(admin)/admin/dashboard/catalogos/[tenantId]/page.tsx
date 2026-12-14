@@ -13,6 +13,7 @@ import { getPublicMemorialPath } from '@/lib/memorialUrls';
 import { getMemorialBaseUrl } from '@/lib/publicUrls';
 import OfficialFormFunnel from '@/components/admin/catalog/OfficialFormFunnel';
 import WhatsappMoonTenant from '@/components/admin/catalog/WhatsappMoonTenant';
+import TenantMonthlySpecies from '@/components/admin/catalog/TenantMonthlySpecies';
 import { downloadTenantCatalogPdf } from '@/components/admin/catalog/buildCatalogReportPdf';
 
 // --- GET /api/internal/creator/catalog-funnel/tenant/{id} (backend services/tenant_tracking.py) ---
@@ -353,6 +354,8 @@ export default function TenantTrackingDetailPage() {
                             sub={<>{data.reviews?.click_rate != null ? `${data.reviews.click_rate} % de las invitaciones` : 'Sin invitaciones enviadas'}
                                 {(data.reviews?.failed ?? 0) > 0 && <span className="text-red-300"> · {data.reviews!.failed} con error</span>}</>} />
                     </div>
+
+                    <TenantMonthlySpecies tenantId={tenantId} />
 
                     {data.reviews && data.reviews.sent > 0 && <ReviewInvites reviews={data.reviews} />}
 

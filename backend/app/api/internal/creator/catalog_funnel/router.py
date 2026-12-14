@@ -51,6 +51,24 @@ def official_form_funnel(
     return form_funnel.report(db, _start(date_from), end, tenant_id)
 
 
+@router.get("/tenant/{tenant_id}/monthly")
+def tenant_monthly(
+    tenant_id: int,
+    months: int = Query(12, ge=1, le=36),
+    db: Session = Depends(get_db),
+    _creator=Depends(get_current_creator),
+):
+    """Órdenes por mes (frente al límite del plan) y por especie (services/tenant_monthly_orders.py)."""
+    from app import models
+    from app.services.tenant_monthly_orders import monthly_with_species
+
+    apply_bypass_rls(db)
+    tenant = db.query(models.Tenant).filter(models.Tenant.id == tenant_id).first()
+    if tenant is None:
+        raise HTTPException(status_code=404, detail="Crematorio no encontrado")
+    return monthly_with_species(db, tenant, months)
+
+
 @router.get("/tenant/{tenant_id}")
 def tenant_tracking_detail(
     tenant_id: int,
