@@ -11,15 +11,97 @@ import {
     AlertTriangle,
     CheckCircle2
 } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
 import { useTenantDetail } from '@/hooks/useTenantDetail';
+import { apiRequest } from '@/lib/admin/api';
 import MediaStorageSummary from '@/components/admin/media/MediaStorageSummary';
 
 interface QuotaBarProps {
     label: string;
     used: number;
     limit: number | null;
-    Icon: any;
+    Icon: React.ElementType;
     accent: string;
+}
+
+/** Backend: GET /api/internal/creator/tenants/{slug}/orders-by-month (services/tenant_monthly_orders.py) */
+interface MonthRow {
+    month: string; label: string; current: boolean;
+    orders: number; delivered: number; cancelled: number; open: number;
+    plan: string; limit: number | null; pct: number | null; over: boolean;
+}
+interface MonthlyOrders {
+    months: MonthRow[]; this_month: MonthRow | null;
+    total: number; average: number; best: string | null; history_since: string | null;
+}
+
+function MonthlyOrdersTable({ data }: { data: MonthlyOrders }) {
+    const max = Math.max(1, ...data.months.map(m => Math.max(m.orders, m.limit ?? 0)));
+    return (
+        <div className="bg-white/5 border border-white/10 rounded-2xl overflow-hidden">
+            <div className="flex flex-wrap items-end justify-between gap-3 px-5 py-4 border-b border-white/10">
+                <div>
+                    <h2 className="text-xs font-black uppercase tracking-widest text-white/40">Órdenes por mes</h2>
+                    <p className="text-[11px] text-white/30 mt-1">
+                        Órdenes creadas en cada mes (hora de Chile), como las cuenta el límite del plan: las canceladas también suman.
+                    </p>
+                </div>
+                <div className="flex gap-5 text-right">
+                    <div><div className="text-[10px] uppercase font-bold text-white/30">Total</div><div className="text-lg font-black text-white">{data.total.toLocaleString()}</div></div>
+                    <div><div className="text-[10px] uppercase font-bold text-white/30">Promedio / mes</div><div className="text-lg font-black text-white">{data.average.toLocaleString()}</div></div>
+                </div>
+            </div>
+            <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                    <thead>
+                        <tr className="text-[10px] uppercase tracking-widest text-white/30 text-left">
+                            <th className="px-5 py-2.5 font-bold">Mes</th>
+                            <th className="px-3 py-2.5 font-bold">Plan</th>
+                            <th className="px-3 py-2.5 font-bold min-w-[220px]">Órdenes / límite</th>
+                            <th className="px-3 py-2.5 font-bold text-right">Entregadas</th>
+                            <th className="px-3 py-2.5 font-bold text-right">En curso</th>
+                            <th className="px-5 py-2.5 font-bold text-right">Canceladas</th>
+                        </tr>
+                    </thead>
+                    <tbody className="divide-y divide-white/5">
+                        {data.months.map(m => {
+                            const color = m.over || (m.pct ?? 0) >= 100 ? 'bg-rose-500' : (m.pct ?? 0) >= 80 ? 'bg-amber-400' : 'bg-emerald-500';
+                            return (
+                                <tr key={m.month} className={m.current ? 'bg-primary/[0.06]' : ''}>
+                                    <td className="px-5 py-3 whitespace-nowrap">
+                                        <span className="font-bold text-white">{m.label}</span>
+                                        {m.current && <span className="ml-2 text-[10px] uppercase font-bold text-primary">En curso</span>}
+                                        {data.best === m.month && !m.current && <span className="ml-2 text-[10px] uppercase font-bold text-amber-300">Récord</span>}
+                                    </td>
+                                    <td className="px-3 py-3 text-white/60 whitespace-nowrap">{m.plan}</td>
+                                    <td className="px-3 py-3">
+                                        <div className="flex items-center gap-3">
+                                            <div className="relative h-2 flex-1 bg-white/5 rounded-full overflow-hidden">
+                                                <div className={`h-full ${m.limit ? color : 'bg-sky-400'}`} style={{ width: `${(m.orders / max) * 100}%` }} />
+                                                {m.limit && <div className="absolute top-0 bottom-0 w-px bg-white/50" style={{ left: `${(m.limit / max) * 100}%` }} title={`Límite: ${m.limit}`} />}
+                                            </div>
+                                            <span className="w-24 shrink-0 text-right font-mono text-xs">
+                                                <span className={m.over ? 'text-rose-300 font-bold' : 'text-white'}>{m.orders}</span>
+                                                <span className="text-white/30"> / {m.limit ?? '∞'}</span>
+                                            </span>
+                                        </div>
+                                        {m.over && <div className="text-[10px] text-rose-300 mt-1">Superó el límite en {m.orders - (m.limit ?? 0)}</div>}
+                                    </td>
+                                    <td className="px-3 py-3 text-right text-emerald-300/80 font-mono text-xs">{m.delivered}</td>
+                                    <td className="px-3 py-3 text-right text-sky-300/80 font-mono text-xs">{m.open}</td>
+                                    <td className="px-5 py-3 text-right text-rose-300/70 font-mono text-xs">{m.cancelled}</td>
+                                </tr>
+                            );
+                        })}
+                    </tbody>
+                </table>
+            </div>
+            <p className="px-5 py-3 border-t border-white/10 text-[11px] text-white/30">
+                El límite de cada mes es el del plan que tenía al cerrar ese mes
+                {data.history_since ? ` (historial de cambios de plan desde ${new Date(data.history_since).toLocaleDateString('es-CL')}; antes se usa el plan actual).` : ' (sin cambios de plan registrados: se usa el plan actual).'}
+            </p>
+        </div>
+    );
 }
 
 function QuotaBar({ label, used, limit, Icon, accent }: QuotaBarProps) {
@@ -107,6 +189,12 @@ export default function TenantUsoPage() {
     const params = useParams();
     const tenantSlug = params.slug as string;
     const { data, isLoading } = useTenantDetail(tenantSlug);
+    const monthly = useQuery<MonthlyOrders>({
+        queryKey: ['creator-tenant-orders-by-month', tenantSlug],
+        queryFn: () => apiRequest(`/api/internal/creator/tenants/${tenantSlug}/orders-by-month?months=12`),
+        enabled: !!tenantSlug,
+    });
+    const thisMonth = monthly.data?.this_month;
 
     if (isLoading) return <div className="text-white/40 text-sm">Cargando uso...</div>;
 
@@ -121,23 +209,29 @@ export default function TenantUsoPage() {
         <div className="space-y-6">
             <div>
                 <h2 className="text-xs font-black uppercase tracking-widest text-white/40 mb-3">Cuotas del Plan</h2>
+                {/* El límite de órdenes es MENSUAL: se compara con las del mes en curso, no con el total histórico.
+                    Mascotas y clientes no tienen límite (decisión 2026-11-02). */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <QuotaBar
-                        label="Mascotas registradas"
-                        used={resources.pets || 0}
-                        limit={planDetails.max_pets}
-                        Icon={Heart}
-                        accent="text-pink-400"
-                    />
-                    <QuotaBar
-                        label="Órdenes / Cremaciones"
-                        used={resources.orders?.total || 0}
-                        limit={planDetails.max_orders}
+                        label={thisMonth ? `Órdenes de ${thisMonth.label.toLowerCase()}` : 'Órdenes del mes'}
+                        used={thisMonth?.orders ?? 0}
+                        limit={thisMonth ? thisMonth.limit : planDetails.max_orders}
                         Icon={ShoppingBag}
                         accent="text-amber-400"
                     />
+                    <div className="bg-white/5 border border-white/10 rounded-2xl p-5 flex items-center gap-3">
+                        <div className="p-2 bg-white/5 rounded-xl text-white/50"><ShoppingBag size={18} /></div>
+                        <div>
+                            <div className="text-[10px] uppercase tracking-widest font-bold text-white/30">Órdenes desde el inicio</div>
+                            <div className="text-2xl font-black text-white leading-tight">{(resources.orders?.total || 0).toLocaleString()}</div>
+                            <div className="text-[11px] text-white/30">Sin límite: el plan solo limita las órdenes de cada mes.</div>
+                        </div>
+                    </div>
                 </div>
             </div>
+
+            {monthly.data && monthly.data.months.length > 0 && <MonthlyOrdersTable data={monthly.data} />}
+            {monthly.isError && <p className="text-xs text-rose-300">No se pudo cargar el historial de órdenes por mes.</p>}
 
             {data?.tenant?.id && (
                 <MediaStorageSummary title="Almacenamiento de imágenes y videos" tenant={data.tenant.id} />

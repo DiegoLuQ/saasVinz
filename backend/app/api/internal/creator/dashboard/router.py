@@ -1201,6 +1201,21 @@ class TenantEnvironmentUpdate(BaseModel):
     environment: Literal["production", "demo"]
 
 
+@router.get("/tenants/{identifier}/orders-by-month")
+def get_tenant_orders_by_month(
+    identifier: str,
+    months: int = 12,
+    current_creator: User = Depends(get_current_creator),
+    db: Session = Depends(get_db)
+):
+    """Órdenes creadas por mes frente al límite del plan de ese mes (Uso y Cuotas)."""
+    from app.services.tenant_monthly_orders import monthly_orders
+    tenant = _resolve_tenant(db, identifier)
+    if not tenant:
+        raise HTTPException(status_code=404, detail="Tenant no encontrado")
+    return monthly_orders(db, tenant, months)
+
+
 @router.get("/tenants/{identifier}/environment")
 def get_tenant_environment(
     identifier: str,
