@@ -1,3 +1,4 @@
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy import Boolean, Column, Integer, String, DateTime, Text, ForeignKey, Numeric
 from app.database import Base
 from app.utils import tz
@@ -91,5 +92,7 @@ class VideoExport(Base):
     charge_token = Column(String(64), nullable=False, unique=True)
     expires_at = Column(DateTime(timezone=True), nullable=False)
     downloads = Column(Integer, nullable=False, default=0)
+    # Mascotas del video en su orden (services/pet_appearances.py); NULL = video anterior a 2026-12-13
+    pet_ids = Column(JSONB, nullable=True)
     created_by = Column(Integer, ForeignKey("sys_users.id", ondelete="SET NULL"), nullable=True)
     created_at = Column(DateTime(timezone=True), default=tz.get_now)

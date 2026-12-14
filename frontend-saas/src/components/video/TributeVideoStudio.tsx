@@ -24,6 +24,7 @@ import {
     startPreview, videoSupported, type LogoCorner, type NameSize, type Slide, type VideoFormat,
 } from '@/lib/video/tributeVideo';
 import { unitText, videoPrice, type VideoApi, type VideoCharge, type VideoCosts, type VideoKind } from '@/lib/video/api';
+import UsedBadge from '@/components/tenant/redes/UsedBadge';
 
 const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const LAST_OPTIONS = [10, 20, 30, 45, 60, 75, 90];
@@ -484,6 +485,7 @@ export default function TributeVideoStudio({ api, scope, costs, credits, tenant,
                                     {/* eslint-disable-next-line @next/next/no-img-element */}
                                     <img src={p.url} alt={p.pet_name} className="w-full h-full object-cover" loading="lazy" />
                                     <span className="absolute inset-x-0 bottom-0 bg-black/55 text-white text-[8px] font-bold px-1 truncate">{p.pet_name}</span>
+                                    <UsedBadge used={p.used} small />
                                     {!busy && (
                                         <div className="absolute inset-0 flex items-start justify-between p-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition">
                                             <div className="flex gap-0.5">

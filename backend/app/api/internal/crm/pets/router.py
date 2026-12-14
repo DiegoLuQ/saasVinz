@@ -111,6 +111,21 @@ def download_pet_photo(
                     headers={"Content-Disposition": f'attachment; filename="{row["filename"]}"'})
 
 
+@router.get("/{pet_id}/appearances")
+def pet_appearances(
+    pet_id: int,
+    db: Session = Depends(get_db),
+    tenant_id: int = Depends(get_tenant_id),
+    _: bool = Depends(check_permission("mascotas", "view"))
+):
+    """Collages del mes y videos de homenaje donde salió la mascota (services/pet_appearances.py)."""
+    from app.services import pet_appearances as appearances
+    pet = db.query(models.Pet.id).filter(models.Pet.id == pet_id, models.Pet.tenant_id == tenant_id).first()
+    if not pet:
+        raise HTTPException(status_code=404, detail="Mascota no encontrada")
+    return appearances.for_pet(db, tenant_id, pet_id)
+
+
 @router.get("/{pet_id}", response_model=schemas.PetInDB)
 def get_pet(
     pet_id: int,

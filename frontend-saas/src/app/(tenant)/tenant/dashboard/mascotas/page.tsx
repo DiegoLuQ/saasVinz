@@ -29,6 +29,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useQueryClient } from '@tanstack/react-query';
 import { usePets, useSavePet, useDeletePet, useSetMainImage } from '@/hooks/usePets';
 import MainPhotoToggle from '@/components/tenant/crm/MainPhotoToggle';
+import PetAppearances from '@/components/tenant/crm/PetAppearances';
 import { useCustomers } from '@/hooks/useCustomers';
 import { useCremations } from '@/hooks/useCremations';
 import MemorialSetupModal from '@/components/tenant/memorials/MemorialSetupModal';
@@ -918,6 +919,7 @@ export default function PetsPage() {
                             />
                             <span>La familia autoriza usar su foto en homenajes (collage del mes y redes sociales)</span>
                         </label>
+                        {currentPet?.id ? <PetAppearances petId={currentPet.id} consent={currentPet.photo_consent} /> : null}
 
 
                         <input
