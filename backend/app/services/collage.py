@@ -104,5 +104,10 @@ def delivered_photos(db: Session, tenant, *, month: Optional[str] = None, last: 
     if mode == "last":
         label = (f"Últimos {len(photos)} angelitos" if offset == 0
                  else f"Angelitos {offset + 1} a {offset + len(photos)}")
+    # «Ya usada»: en cuántos collages / videos salió cada mascota (services/pet_appearances.py)
+    from app.services import pet_appearances
+    used = pet_appearances.counts(db, tenant.id, [p["pet_id"] for p in photos + pending])
+    for item in photos + pending:
+        item["used"] = used.get(item["pet_id"])
     return {"label": label, "mode": mode, "photos": photos, "pending": pending, "declined": declined,
             "total": total, "offset": offset}

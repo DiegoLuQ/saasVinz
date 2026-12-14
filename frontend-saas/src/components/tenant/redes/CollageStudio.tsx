@@ -17,6 +17,7 @@ import {
 } from '@/lib/tenant/imageTemplates';
 import { useToast } from '@/app/(tenant)/tenant/context/ToastContext';
 import { usePermissions } from '@/app/(tenant)/tenant/context/PermissionContext';
+import UsedBadge from '@/components/tenant/redes/UsedBadge';
 
 const STAGE_MAX = 520;
 const LAST_OPTIONS = [6, 9, 12, 16, 20, 25, 30, 40];
@@ -308,6 +309,7 @@ export default function CollageStudio() {
                                             {/* eslint-disable-next-line @next/next/no-img-element */}
                                             <img src={getImageUrl(p.url)} alt={p.pet_name} className="w-full h-full object-cover" loading="lazy" />
                                             <span className="absolute inset-x-0 bottom-0 bg-black/55 text-white text-[9px] font-bold px-1 py-0.5 truncate">{p.pet_name}</span>
+                                            <UsedBadge used={p.used} />
                                             <div className="absolute inset-0 flex items-start justify-between p-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition">
                                                 <div className="flex gap-0.5">
                                                     <button type="button" aria-label={`Mover ${p.pet_name} antes`} onClick={() => move(p.pet_id, -1)}

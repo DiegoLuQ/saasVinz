@@ -235,6 +235,8 @@ def charge(db: Session, tenant: models.Tenant, *, kind: str, template_id: Option
     reuse = _reusable(db, tenant.id, fp)
     if reuse:
         reuse.downloads += 1
+        if reuse.pet_ids is None:  # cobro anterior al registro de mascotas
+            reuse.pet_ids = ids
         db.commit()
         out = info(reuse)
         out.update(reused=True, charged=0, available=None if free else ai_credits.summary(db, tenant)["available"])
@@ -248,7 +250,7 @@ def charge(db: Session, tenant: models.Tenant, *, kind: str, template_id: Option
         tenant_id=tenant.id, kind=kind, template_id=template_id, photos_count=len(ids),
         label=(label or "").strip()[:120] or None, credits=cost, by_creator=free, fingerprint=fp,
         charge_token=secrets.token_urlsafe(32), expires_at=tz.get_now() + timedelta(hours=REUSE_HOURS),
-        downloads=1, created_by=user_id,
+        downloads=1, created_by=user_id, pet_ids=ids,
     )
     db.add(v)
     db.flush()

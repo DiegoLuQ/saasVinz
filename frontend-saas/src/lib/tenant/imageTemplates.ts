@@ -69,6 +69,8 @@ export interface CollageItem {
     pet_name: string;
     url: string;
     delivered_at: string | null;
+    /** En cuántos collages del mes / videos de homenaje salió ya (null = ninguno) */
+    used?: { collages: number; videos: number; last_at: string | null } | null;
 }
 
 export interface CollagePhotosResult {
