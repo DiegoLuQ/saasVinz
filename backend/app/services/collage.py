@@ -56,10 +56,13 @@ def main_photo(pet) -> Optional[str]:
 
 
 def delivered_photos(db: Session, tenant, *, month: Optional[str] = None, last: Optional[int] = None,
-                     offset: int = 0, cap: Optional[int] = None) -> dict:
+                     offset: int = 0, cap: Optional[int] = None, unused: bool = False) -> dict:
     """{label, mode, photos: [{pet_id, pet_name, url, delivered_at}], pending: [...], declined,
     total, offset}. `total` = fotos autorizadas del periodo (en «últimas»: todas las entregadas),
-    para que el crematorio elija el bloque (1 a 25, 26 a 50…). `cap` sube el tope (videos: MAX_VIDEO)."""
+    para que el crematorio elija el bloque (1 a 25, 26 a 50…). `cap` sube el tope (videos: MAX_VIDEO).
+    `unused` = solo mascotas que nunca salieron en un collage del mes ni en un video de homenaje
+    (las usadas no cuentan en `total`; `skipped_used` dice cuántas se saltaron)."""
+    from app.services import pet_appearances
     C, S, P = models.Cremation, models.CremationScheduling, models.Pet
     closed = func.coalesce(S.completed_at, C.created_at)
     q = (db.query(C.id, closed.label("closed"), P)
@@ -80,7 +83,8 @@ def delivered_photos(db: Session, tenant, *, month: Optional[str] = None, last: 
         offset = max(0, int(offset or 0))
         mode = "last"
 
-    photos, pending, declined, seen, total = [], [], 0, set(), 0
+    photos, pending, declined, seen, total, skipped_used = [], [], 0, set(), 0, 0
+    used_ids = pet_appearances.used_pet_ids(db, tenant.id) if unused else set()
 
     for _cid, closed_at, pet in q.order_by(closed.desc(), C.id.desc()).yield_per(200):
         if pet.id in seen:
@@ -92,6 +96,9 @@ def delivered_photos(db: Session, tenant, *, month: Optional[str] = None, last: 
         item = {"pet_id": pet.id, "pet_name": pet.name, "url": url,
                 "delivered_at": closed_at.isoformat() if closed_at else None}
         if pet.photo_consent is True:
+            if pet.id in used_ids:
+                skipped_used += 1
+                continue
             # Se recorre todo para contar el total; solo se guardan las del bloque pedido.
             if offset <= total < offset + limit:
                 photos.append(item)
@@ -104,10 +111,11 @@ def delivered_photos(db: Session, tenant, *, month: Optional[str] = None, last: 
     if mode == "last":
         label = (f"Últimos {len(photos)} angelitos" if offset == 0
                  else f"Angelitos {offset + 1} a {offset + len(photos)}")
+    if used_ids:
+        pending = [p for p in pending if p["pet_id"] not in used_ids]
     # «Ya usada»: en cuántos collages / videos salió cada mascota (services/pet_appearances.py)
-    from app.services import pet_appearances
     used = pet_appearances.counts(db, tenant.id, [p["pet_id"] for p in photos + pending])
     for item in photos + pending:
         item["used"] = used.get(item["pet_id"])
     return {"label": label, "mode": mode, "photos": photos, "pending": pending, "declined": declined,
-            "total": total, "offset": offset}
+            "total": total, "offset": offset, "unused": bool(unused), "skipped_used": skipped_used}

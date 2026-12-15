@@ -153,6 +153,7 @@ def collage_photos(
     month: Optional[str] = None,
     last: Optional[int] = None,
     offset: int = 0,
+    unused: bool = False,
     db: Session = Depends(get_db),
     tenant_id: int = Depends(get_tenant_id),
     _: bool = Depends(check_permission("mascotas", "view")),
@@ -161,7 +162,7 @@ def collage_photos(
     solo las autorizadas por la familia; `pending` = sin respuesta (se pueden autorizar)."""
     from app.services import collage
     try:
-        return collage.delivered_photos(db, _tenant(db, tenant_id), month=month, last=last, offset=offset)
+        return collage.delivered_photos(db, _tenant(db, tenant_id), month=month, last=last, offset=offset, unused=unused)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 

@@ -75,11 +75,11 @@ def tenants(db: Session = Depends(_db)):
 
 
 @router.get("/tenants/{tenant_id}/photos")
-def tenant_photos(tenant_id: int, month: Optional[str] = None, last: Optional[int] = None, offset: int = 0,
+def tenant_photos(tenant_id: int, month: Optional[str] = None, last: Optional[int] = None, offset: int = 0, unused: bool = False,
                   db: Session = Depends(_db)):
     tenant = _tenant(db, tenant_id)
     try:
-        return collage.delivered_photos(db, tenant, month=month, last=last, offset=offset, cap=tv.MAX_PHOTOS)
+        return collage.delivered_photos(db, tenant, month=month, last=last, offset=offset, cap=tv.MAX_PHOTOS, unused=unused)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
