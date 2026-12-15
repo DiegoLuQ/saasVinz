@@ -103,6 +103,9 @@ export default function MemorialSetupModal({
     const [tema, setTema] = useState("claro");
     const [esPrivado, setEsPrivado] = useState(false);
     const [mainImageUrl, setMainImageUrl] = useState<string>("");
+    // Retrato IA del crematorio como foto principal (diseno.retrato_principal; el retrato
+    // sale de la última ilustración IA guardada de la mascota: memorial.ai_portrait).
+    const [portraitMain, setPortraitMain] = useState(false);
 
     // Melodía (catálogo del SuperAdmin; la elige y activa solo el crematorio)
     const [melodies, setMelodies] = useState<MelodyOption[]>([]);
@@ -246,6 +249,7 @@ export default function MemorialSetupModal({
                     (Array.isArray(data.lista_imagenes) && data.lista_imagenes[0]) ||
                     "";
                 setMainImageUrl(getImageUrl(initialImg) || initialImg);
+                setPortraitMain(data.diseno?.retrato_principal === true);
 
                 // Cargar correo y fecha de partida
                 const initialEmail = data.customer_email || pet?.customer?.email || pet?.customer_email || "";
@@ -288,6 +292,7 @@ export default function MemorialSetupModal({
                         tema,
                         color_fondo: memorial.diseno?.color_fondo || "",
                         portada_url: memorial.diseno?.portada_url || "",
+                        retrato_principal: portraitMain && Boolean(memorial.ai_portrait),
                     },
                 },
             });
@@ -434,6 +439,7 @@ export default function MemorialSetupModal({
                         tema,
                         color_fondo: memorial.diseno?.color_fondo || "",
                         portada_url: memorial.diseno?.portada_url || "",
+                        retrato_principal: portraitMain && Boolean(memorial.ai_portrait),
                     },
                 },
             });
@@ -751,9 +757,9 @@ export default function MemorialSetupModal({
 
                                     {/* Preview Grande de la Foto Seleccionada */}
                                     <div className="relative aspect-[4/3] rounded-2xl overflow-hidden border border-slate-200 dark:border-white/10 bg-slate-100 dark:bg-black/30 shadow-inner flex items-center justify-center">
-                                        {mainImageUrl ? (
+                                        {mainImageUrl || (portraitMain && memorial?.ai_portrait) ? (
                                             <img
-                                                src={mainImageUrl}
+                                                src={(portraitMain && memorial?.ai_portrait) || mainImageUrl}
                                                 alt="Portada Seleccionada"
                                                 className="w-full h-full object-cover"
                                             />
@@ -772,12 +778,12 @@ export default function MemorialSetupModal({
                                     {availableImages.length > 0 && (
                                         <div className="flex items-center gap-2 overflow-x-auto pb-1">
                                             {availableImages.map((imgUrl, idx) => {
-                                                const active = mainImageUrl === imgUrl;
+                                                const active = !portraitMain && mainImageUrl === imgUrl;
                                                 return (
                                                     <button
                                                         key={idx}
                                                         type="button"
-                                                        onClick={() => setMainImageUrl(imgUrl)}
+                                                        onClick={() => { setMainImageUrl(imgUrl); setPortraitMain(false); }}
                                                         className={`relative w-14 h-14 rounded-xl overflow-hidden flex-shrink-0 border-2 transition-all ${
                                                             active
                                                                 ? "border-amber-500 ring-2 ring-amber-500/30 scale-105"
@@ -798,6 +804,35 @@ export default function MemorialSetupModal({
                                                 );
                                             })}
                                         </div>
+                                    )}
+
+                                    {/* Retrato IA: aparece solo en el memorial; puede ser la foto principal */}
+                                    {memorial?.ai_portrait && (
+                                        <button
+                                            type="button"
+                                            onClick={() => setPortraitMain(v => !v)}
+                                            className={`w-full flex items-center gap-3 p-2 rounded-xl border-2 text-left transition-all ${
+                                                portraitMain
+                                                    ? "border-amber-500 bg-amber-500/10"
+                                                    : "border-slate-200 dark:border-white/10 hover:border-amber-500/50"
+                                            }`}
+                                        >
+                                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                                            <img src={memorial.ai_portrait} alt="Retrato IA" className="w-12 h-12 rounded-lg object-cover shrink-0" />
+                                            <span className="min-w-0 flex-1">
+                                                <span className="flex items-center gap-1 text-xs font-bold text-slate-800 dark:text-white">
+                                                    <Sparkles size={12} className="text-amber-500" /> Retrato IA
+                                                </span>
+                                                <span className="block text-[11px] text-slate-500 dark:text-slate-400">
+                                                    {portraitMain ? "Es la foto principal del memorial" : "Se muestra en el memorial. Toca para usarlo como foto principal"}
+                                                </span>
+                                            </span>
+                                            {portraitMain && (
+                                                <span className="bg-amber-500 text-slate-950 rounded-full p-0.5 shrink-0">
+                                                    <Check size={11} strokeWidth={3} />
+                                                </span>
+                                            )}
+                                        </button>
                                     )}
                                 </div>
 

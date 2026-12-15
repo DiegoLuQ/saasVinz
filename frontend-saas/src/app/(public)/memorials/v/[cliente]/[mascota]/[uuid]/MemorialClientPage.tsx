@@ -484,19 +484,28 @@ export default function MemorialClientPage({ initialData, uuid: uuidProp }: { in
     const planName = computedMemorial?.plan?.toUpperCase() || tenant_info?.subscription_plan?.name?.toUpperCase() || 'PRO';
     const isUltra = planName.includes('ULTRA') || planName.includes('PARAISO');
 
+    // Retrato IA del crematorio (última ilustración guardada): aparece solo cuando existe,
+    // aparte del cupo de fotos del plan; con diseno.retrato_principal es la foto principal.
+    const aiPortrait: string | null = typeof memorial?.ai_portrait === 'string' && memorial.ai_portrait.startsWith('http')
+        ? memorial.ai_portrait : null;
+    const portraitIsMain = !!aiPortrait && diseno?.retrato_principal === true;
+
     // Prioritize listed images from memorial, fallback to pet's general images
     const galleryImages = useMemo(() => {
         if (!memorial) return [];
         const raw = (lista_imagenes && lista_imagenes.length > 0)
             ? lista_imagenes
             : (mascota?.images || []);
-        return raw
+        const photos: string[] = raw
             .filter((url: string) => url && url.trim() !== '' && url !== '#' && url.startsWith('http'))
             .slice(0, memorial?.img_limit || 5);
-    }, [memorial, lista_imagenes, mascota?.images]);
+        if (!aiPortrait || photos.includes(aiPortrait)) return photos;
+        return portraitIsMain ? [aiPortrait, ...photos] : [...photos, aiPortrait];
+    }, [memorial, lista_imagenes, mascota?.images, aiPortrait, portraitIsMain]);
 
     // Prioritize explicit cover portrait (main_image_url) if set, otherwise fallback to gallery/pet image
     const randomMainImage = useMemo(() => {
+        if (portraitIsMain) return aiPortrait;
         if (memorial?.main_image_url && String(memorial.main_image_url).startsWith('http')) {
             return memorial.main_image_url;
         }
@@ -504,7 +513,7 @@ export default function MemorialClientPage({ initialData, uuid: uuidProp }: { in
             return galleryImages[0];
         }
         return memorial?.main_image_url || mascota?.image_url || null;
-    }, [galleryImages, memorial?.main_image_url, mascota?.image_url]);
+    }, [galleryImages, memorial?.main_image_url, mascota?.image_url, portraitIsMain, aiPortrait]);
 
     // Helper to ensure URLs are absolute and don't break as relative links
     const ensureAbsoluteUrl = (url?: string) => {

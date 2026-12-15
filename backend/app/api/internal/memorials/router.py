@@ -317,6 +317,11 @@ def _apply_memorial_limit(memorial: mem_models.Memorial, db: Session):
     # Melodía elegida por el crematorio (URL resuelta desde la biblioteca).
     setattr(memorial, "melody", melodies.resolve(db, memorial.diseno))
 
+    # Retrato IA que el crematorio ya generó (services/memorial_keepsakes.py): sale solo
+    # en la galería y, con diseno.retrato_principal, es la foto principal.
+    from app.services import memorial_keepsakes
+    setattr(memorial, "ai_portrait", memorial_keepsakes.ai_portrait(db, memorial))
+
     return memorial
 
 @router.get("/by-pet/{pet_id}", response_model=Optional[mem_schemas.MemorialManageResponse])
@@ -505,7 +510,9 @@ def get_memorial_og_image(
             or memorial.status == mem_models.MemorialStatus.archived):
         raise HTTPException(status_code=404, detail="Sin imagen disponible")
 
-    image_url = normalize_image_url(
+    from app.services import memorial_keepsakes
+    portrait = memorial_keepsakes.ai_portrait(db, memorial) if memorial_keepsakes.portrait_is_main(memorial) else None
+    image_url = portrait or normalize_image_url(
         memorial.main_image_url or (memorial.pet.image_url if memorial.pet else None)
     )
     if not image_url or not str(image_url).lower().startswith(("http://", "https://")):
@@ -590,6 +597,20 @@ def _family_memorial(db: Session, recuerdo_uuid: UUID, request: Request) -> mem_
     if not memorial.access_key or memorial.access_key.strip() != access_key:
         raise HTTPException(status_code=401, detail="No autorizado.")
     return memorial
+
+
+@router.get("/{recuerdo_uuid}/manage/keepsakes")
+def family_keepsakes(recuerdo_uuid: UUID, request: Request, db: Session = Depends(get_db)):
+    """Recuerdos que el crematorio creó para la mascota, para que la familia los descargue:
+    retrato IA, tarjeta de homenaje y los datos para armar su collage en el navegador."""
+    from app.services import memorial_keepsakes
+    memorial = _family_memorial(db, recuerdo_uuid, request)
+    return {
+        "ai_portrait": memorial_keepsakes.ai_portrait(db, memorial),
+        "portrait_is_main": memorial_keepsakes.portrait_is_main(memorial),
+        "farewell_card": memorial_keepsakes.farewell_card(db, memorial),
+        "collage": memorial_keepsakes.collage(db, memorial),
+    }
 
 
 @router.get("/{recuerdo_uuid}/manage/melodies")
