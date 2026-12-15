@@ -16,6 +16,7 @@ import { ArrayBufferTarget, Muxer } from 'mp4-muxer';
 import { toLocalProxy } from '@/lib/admin/imageTemplates/proxy';
 import type { FrameGeometry, VideoFramePlates } from '@/lib/video/videoTemplate';
 import { blurredCover } from '@/lib/admin/imageTemplates/backdrop';
+import { featherMask, tracePath } from '@/lib/admin/imageTemplates/feather';
 
 export const FPS = 30;
 export const TRANSITION_S = 0.8;
@@ -100,24 +101,32 @@ function closeTemplateAssets(a: TemplateAssets | null) {
 
 /** Contorno del marco (misma forma que el editor: círculo, redondeado 18 % o cuadrado). */
 function framePath(ctx: CanvasRenderingContext2D, shape: FrameGeometry['shape'], x: number, y: number, w: number, h: number, rFrac: number) {
-    ctx.beginPath();
-    if (shape === 'circle') {
-        ctx.ellipse(x + w / 2, y + h / 2, w / 2, h / 2, 0, 0, Math.PI * 2);
-    } else if (shape === 'rounded') {
-        const rr = Math.min(w, h) * rFrac;
-        ctx.moveTo(x + rr, y);
-        ctx.lineTo(x + w - rr, y);
-        ctx.quadraticCurveTo(x + w, y, x + w, y + rr);
-        ctx.lineTo(x + w, y + h - rr);
-        ctx.quadraticCurveTo(x + w, y + h, x + w - rr, y + h);
-        ctx.lineTo(x + rr, y + h);
-        ctx.quadraticCurveTo(x, y + h, x, y + h - rr);
-        ctx.lineTo(x, y + rr);
-        ctx.quadraticCurveTo(x, y, x + rr, y);
-    } else {
-        ctx.rect(x, y, w, h);
-    }
-    ctx.closePath();
+    tracePath(ctx, shape, x, y, w, h, rFrac);
+}
+
+/** Lienzo de trabajo para las fotos difuminadas (uno solo, se reutiliza en cada cuadro). */
+let featherScratch: HTMLCanvasElement | null = null;
+
+/** Foto «cover» con acercamiento en la caja fw×fh, desvanecida en el borde con la máscara de la forma. */
+function featheredSlide(img: ImageBitmap, fw: number, fh: number, g: FrameGeometry, zoom: number): HTMLCanvasElement | null {
+    const W = Math.max(1, Math.round(fw));
+    const H = Math.max(1, Math.round(fh));
+    featherScratch ??= document.createElement('canvas');
+    const c = featherScratch;
+    if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+    const x = c.getContext('2d');
+    if (!x) return null;
+    x.globalCompositeOperation = 'source-over';
+    x.clearRect(0, 0, W, H);
+    const scale = Math.max(W / img.width, H / img.height) * zoom;
+    const w = img.width * scale;
+    const h = img.height * scale;
+    x.imageSmoothingQuality = 'high';
+    x.drawImage(img, (W - w) / 2, (H - h) / 2, w, h);
+    x.globalCompositeOperation = 'destination-in';
+    x.drawImage(featherMask(W, H, g.shape, g.radius, g.feather), 0, 0);
+    x.globalCompositeOperation = 'source-over';
+    return c;
 }
 
 /** Fondo desenfocado de cada foto (se calcula una vez por foto decodificada). */
@@ -152,6 +161,15 @@ async function drawTemplateFrame(
     for (const l of layers) {
         const img = await cache.get(l.i);
         if (!img) continue;
+        if (g.feather > 0) {
+            const soft = featheredSlide(img, fw, fh, g, 1 + ZOOM * l.progress);
+            if (!soft) continue;
+            ctx.save();
+            ctx.globalAlpha = l.alpha;
+            ctx.drawImage(soft, fx, fy, fw, fh);
+            ctx.restore();
+            continue;
+        }
         ctx.save();
         ctx.globalAlpha = l.alpha;
         framePath(ctx, g.shape, fx, fy, fw, fh, g.radius);
@@ -162,7 +180,7 @@ async function drawTemplateFrame(
         ctx.drawImage(img, fx + (fw - w) / 2, fy + (fh - h) / 2, w, h);
         ctx.restore();
     }
-    if (g.border > 0) {
+    if (g.border > 0 && !g.feather) {
         ctx.save();
         framePath(ctx, g.shape, fx, fy, fw, fh, g.radius);
         ctx.clip();

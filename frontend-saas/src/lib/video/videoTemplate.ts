@@ -1,4 +1,5 @@
 import { DEFAULT_BACKDROP_DIM, radiusFrac } from '@/lib/admin/imageTemplates/backdrop';
+import { featherFrac } from '@/lib/admin/imageTemplates/feather';
 import type { AspectRatio, ImageTemplate, Layer, PhotoLayer, TemplateDefinition, TextBinding } from '@/lib/admin/imageTemplates/types';
 
 /**
@@ -51,6 +52,8 @@ export interface FrameGeometry {
     /** Grosor del borde en fracción del ancho del lienzo. */
     border: number;
     borderColor: string;
+    /** Difuminar borde: fracción del lado menor que se desvanece (0 = borde nítido). */
+    feather: number;
 }
 
 export function frameGeometry(layer: PhotoLayer): FrameGeometry {
@@ -63,6 +66,7 @@ export function frameGeometry(layer: PhotoLayer): FrameGeometry {
         backdropDim: layer.backdrop ? Math.max(0, Math.min(90, layer.backdrop_dim ?? DEFAULT_BACKDROP_DIM)) / 100 : null,
         border: (layer.border_width || 0) / REF_WIDTH,
         borderColor: layer.border_color || '#ffffff',
+        feather: featherFrac(layer),
     };
 }
 
@@ -75,7 +79,9 @@ export function splitVideoTemplate(def: TemplateDefinition): { under: TemplateDe
     const above = idx < 0 ? [] : def.layers.slice(idx + 1).filter(l => !isPerSlide(l) && l.type !== 'photo');
     const names = def.layers.filter(isPerSlide);
     // El marco va en «under» sin foto: dibuja su resplandor; la foto se pinta encima en cada cuadro.
-    const frame = idx >= 0 ? [def.layers[idx]] : [];
+    // Difuminado: sin resplandor y su relleno vacío se vería a través del desvanecido, así que no va.
+    const frameLayer = idx >= 0 ? def.layers[idx] : null;
+    const frame = frameLayer && !(frameLayer.type === 'photo' && featherFrac(frameLayer) > 0) ? [frameLayer] : [];
     return {
         under: { background: def.background, layers: [...below, ...frame] },
         over: above.length ? { background: TRANSPARENT, layers: above } : null,
