@@ -26,6 +26,7 @@ import MelodyCard from '@/components/memorial/manage/MelodyCard';
 import QrCard from '@/components/memorial/manage/QrCard';
 import TimelineCard from '@/components/memorial/manage/TimelineCard';
 import MediaCard from '@/components/memorial/manage/MediaCard';
+import KeepsakesCard from '@/components/memorial/manage/KeepsakesCard';
 import AppearanceSheet from '@/components/memorial/manage/AppearanceSheet';
 import {
     cardClass,
@@ -115,6 +116,8 @@ export default function GestionMemorialPage() {
 
     const [loading, setLoading] = useState(true);
     const [uploading, setUploading] = useState(false);
+    // Retrato IA del crematorio (KeepsakesCard lo informa): portada si la familia lo eligió.
+    const [portraitUrl, setPortraitUrl] = useState<string | null>(null);
     const [memorial, setMemorial] = useState<any>(null);
     const [dedicatorias, setDedicatorias] = useState<Dedication[]>([]);
     const [showLimitModal, setShowLimitModal] = useState(false);
@@ -234,6 +237,7 @@ export default function GestionMemorialPage() {
                         portada_url: design.portada_url || '',
                         captions: (design.captions && typeof design.captions === 'object') ? design.captions : {},
                         auto_publicar_mensajes: design.auto_publicar_mensajes === true,
+                        retrato_principal: design.retrato_principal === true,
                     },
                     private_mode: data.private_mode || false,
                     pin: data.pin || '',
@@ -451,7 +455,7 @@ export default function GestionMemorialPage() {
 
                     <MemorialSummaryCard
                         petName={petName}
-                        mainImage={form.main_image_url}
+                        mainImage={(form.diseno.retrato_principal && portraitUrl) || form.main_image_url}
                         images={images}
                         imgLimit={imgLimit}
                         dedication={form.msg_despedida}
@@ -459,7 +463,7 @@ export default function GestionMemorialPage() {
                         isDark={isDark}
                         locale={locale}
                         busy={uploading}
-                        onSelectMain={(url) => updateForm(prev => ({ ...prev, main_image_url: url }))}
+                        onSelectMain={(url) => updateForm(prev => ({ ...prev, main_image_url: url, diseno: { ...prev.diseno, retrato_principal: false } }))}
                         onUploadFile={handleImageFile}
                         onDeleteImage={handleImageDelete}
                         onUploadBlocked={() => setShowLimitModal(true)}
@@ -468,6 +472,18 @@ export default function GestionMemorialPage() {
                     />
 
                     {pendingCount === 0 && messagesBlock}
+
+                    {/* Lo que el crematorio creó: retrato IA (puede ser la foto principal), tarjeta y collage */}
+                    <KeepsakesCard
+                        uuid={uuid}
+                        accessKey={getPin()}
+                        petName={petName}
+                        isDark={isDark}
+                        locale={locale}
+                        portraitIsMain={form.diseno.retrato_principal === true}
+                        onPortraitMain={(v) => updateForm(prev => ({ ...prev, diseno: { ...prev.diseno, retrato_principal: v } }))}
+                        onPortrait={setPortraitUrl}
+                    />
 
                     <ShareBlock url={publicUrl} petName={petName} isDark={isDark} locale={locale} />
 

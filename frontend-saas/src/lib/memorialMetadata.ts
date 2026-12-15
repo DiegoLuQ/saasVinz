@@ -72,7 +72,7 @@ export async function memorialMetadata(uuid: string, petSlug = ""): Promise<Meta
       if (data?.mascota?.name) name = data.mascota.name;
       tenantName = data?.tenant_info?.name || "";
       farewell = data?.msg_despedida || null;
-      hasPhoto = Boolean(data?.main_image_url || data?.mascota?.image_url);
+      hasPhoto = Boolean(data?.main_image_url || data?.mascota?.image_url || data?.ai_portrait);
     }
   } catch {
     // Sin datos usamos el nombre de la URL y la imagen genérica.

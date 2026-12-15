@@ -102,6 +102,8 @@ class MemorialPublicResponse(BaseModel):
     main_image_url: Optional[str] = None
     lista_imagenes: List[str] = []
     imagen_ia: Optional[str] = None
+    # Retrato IA del crematorio (última ilustración guardada); con diseno.retrato_principal es la foto principal.
+    ai_portrait: Optional[str] = None
     es_privado: bool
     status: MemorialStatus
     fecha: datetime
@@ -169,6 +171,8 @@ class MemorialManageResponse(BaseModel):
     main_image_url: Optional[str] = None
     lista_imagenes: List[str] = []
     imagen_ia: Optional[str] = None
+    # Retrato IA del crematorio (última ilustración guardada); con diseno.retrato_principal es la foto principal.
+    ai_portrait: Optional[str] = None
     es_privado: bool
     status: MemorialStatus
     fecha: datetime
