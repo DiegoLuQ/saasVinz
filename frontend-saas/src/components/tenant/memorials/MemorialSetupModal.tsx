@@ -682,7 +682,8 @@ export default function MemorialSetupModal({
                                 </div>
 
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                    {MEMORIAL_SCENARIOS.map((sc) => {
+                                    {/* Solo los escenarios del plan del memorial (+ el actual): los no incluidos no se muestran */}
+                                    {MEMORIAL_SCENARIOS.filter((sc) => allowedScenarios.includes(sc.id) || sc.id === scenarioId).map((sc) => {
                                         const isSelected = scenarioId === sc.id;
                                         const isLockedUltra = !allowedScenarios.includes(sc.id) && !isSelected;
 
