@@ -47,3 +47,27 @@ def test_apariciones_en_collage_y_video(client, auth, db, world):
 
     # Otro crematorio no ve la mascota
     assert client.get(f"/api/internal/pets/{luna}/appearances", headers=hb).status_code == 404
+
+
+def test_solo_fotos_sin_usar(client, auth, db, world):
+    """«Solo fotos sin usar»: las mascotas que ya salieron en un collage o video no se ofrecen
+    y no ocupan lugar en «Últimas N»."""
+    h = auth("a")
+    tag = uuid.uuid4().hex[:6]
+    usada, nueva = _delivered(client, h, tag, "Usada"), _delivered(client, h, tag, "Nueva")
+
+    _set_extra(db, world["tenant_a"], 50)
+    r = client.post(f"{VIDEOS}/charge", headers=h, json={"kind": "photos", "pet_ids": [usada], "label": "Usada"})
+    assert r.status_code == 200, r.text
+
+    todas = client.get("/api/internal/image-templates/collage/photos", headers=h, params={"last": 50}).json()
+    ids = {p["pet_id"] for p in todas["photos"]}
+    assert {usada, nueva} <= ids and todas["unused"] is False
+
+    for url in ("/api/internal/image-templates/collage/photos", f"{VIDEOS}/photos"):
+        r = client.get(url, headers=h, params={"last": 50, "unused": "true"}).json()
+        ids = {p["pet_id"] for p in r["photos"]}
+        assert nueva in ids and usada not in ids, url
+        assert r["unused"] is True and r["skipped_used"] >= 1
+        assert r["total"] == todas["total"] - r["skipped_used"]
+        assert all(not p.get("used") for p in r["photos"])

@@ -25,6 +25,7 @@ import {
 } from '@/lib/video/tributeVideo';
 import { unitText, videoPrice, type VideoApi, type VideoCharge, type VideoCosts, type VideoKind } from '@/lib/video/api';
 import UsedBadge from '@/components/tenant/redes/UsedBadge';
+import UnusedToggle from '@/components/tenant/redes/UnusedToggle';
 
 const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const LAST_OPTIONS = [10, 20, 30, 45, 60, 75, 90];
@@ -105,6 +106,8 @@ export default function TributeVideoStudio({ api, scope, costs, credits, tenant,
     const [month, setMonth] = useState(months[0].value);
     const [last, setLast] = useState(30);
     const [offset, setOffset] = useState(0);
+    // «Solo fotos sin usar»: no repetir mascotas que ya salieron en un collage o video.
+    const [onlyUnused, setOnlyUnused] = useState(false);
     const [removed, setRemoved] = useState<number[]>([]);
     const [order, setOrder] = useState<number[] | null>(null);
 
@@ -164,10 +167,10 @@ export default function TributeVideoStudio({ api, scope, costs, credits, tenant,
     const abortRef = useRef<AbortController | null>(null);
     const previewRef = useRef<HTMLCanvasElement>(null);
 
-    const periodKey = mode === 'month' ? `m:${month}` : `l:${last}:${offset}`;
+    const periodKey = (mode === 'month' ? `m:${month}` : `l:${last}:${offset}`) + (onlyUnused ? ':u' : '');
     const { data, isFetching, error } = useQuery({
         queryKey: ['video-photos', scope, periodKey],
-        queryFn: () => api.photos(mode === 'month' ? { month } : { last, offset })
+        queryFn: () => api.photos({ ...(mode === 'month' ? { month } : { last, offset }), unused: onlyUnused })
             .then(d => ({ ...d, photos: d.photos.map(p => ({ ...p, url: getImageUrl(p.url) })) })),
         placeholderData: (prev) => prev,
     });
@@ -452,6 +455,8 @@ export default function TributeVideoStudio({ api, scope, costs, credits, tenant,
                             )}
                         </>
                     )}
+                    <UnusedToggle checked={onlyUnused} disabled={busy} onChange={(v) => { setOnlyUnused(v); setOffset(0); }}
+                        skipped={data?.unused ? data.skipped_used : 0} />
                     {(kind === 'layouts' || (videoTpl && videoTpl.definition.layers.some(l => l.type === 'text' && l.binding === 'phrase'))) && (
                         <div>
                             <label className={labelCls}>Frase (opcional)</label>
@@ -477,7 +482,9 @@ export default function TributeVideoStudio({ api, scope, costs, credits, tenant,
                     ) : error ? (
                         <p className="text-xs text-red-500">{(error as Error).message}</p>
                     ) : ordered.length === 0 ? (
-                        <p className="text-xs text-slate-500">No hay fotos autorizadas de mascotas entregadas en este periodo.</p>
+                        <p className="text-xs text-slate-500">{onlyUnused
+                            ? 'No quedan fotos sin usar en este periodo: todas ya salieron en un collage o video.'
+                            : 'No hay fotos autorizadas de mascotas entregadas en este periodo.'}</p>
                     ) : (
                         <div className="grid grid-cols-5 gap-1.5 max-h-72 overflow-y-auto pr-1">
                             {ordered.map(p => (

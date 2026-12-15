@@ -84,3 +84,20 @@ def counts(db: Session, tenant_id: int, pet_ids: list[int]) -> dict[int, dict]:
         for pid in set(i for i in (ids or []) if isinstance(i, int)):
             add(pid, "videos", at)
     return out
+
+
+def used_pet_ids(db: Session, tenant_id: int) -> set[int]:
+    """Mascotas del crematorio que ya salieron en algún collage del mes o video de homenaje
+    (para «Solo fotos sin usar»)."""
+    out: set[int] = set()
+    TE, V = models.TemplateExport, models.VideoExport
+    for (meta,) in (db.query(TE.meta)
+                    .filter(TE.tenant_id == tenant_id, TE.kind == "collage").yield_per(500)):
+        for p in (meta or {}).get("photos") or [] if isinstance(meta, dict) else []:
+            pid = p.get("pet_id") if isinstance(p, dict) else None
+            if isinstance(pid, int):
+                out.add(pid)
+    for (ids,) in (db.query(V.pet_ids)
+                   .filter(V.tenant_id == tenant_id, V.pet_ids.isnot(None)).yield_per(500)):
+        out.update(i for i in (ids or []) if isinstance(i, int))
+    return out

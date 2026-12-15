@@ -18,6 +18,7 @@ import {
 import { useToast } from '@/app/(tenant)/tenant/context/ToastContext';
 import { usePermissions } from '@/app/(tenant)/tenant/context/PermissionContext';
 import UsedBadge from '@/components/tenant/redes/UsedBadge';
+import UnusedToggle from '@/components/tenant/redes/UnusedToggle';
 
 const STAGE_MAX = 520;
 const LAST_OPTIONS = [6, 9, 12, 16, 20, 25, 30, 40];
@@ -75,6 +76,8 @@ export default function CollageStudio() {
     const last = lastN ?? (capacity || 12);
     // Bloque de «últimas»: 0 = las más recientes, luego las anteriores (26 a 50…)
     const [offset, setOffset] = useState(0);
+    // «Solo fotos sin usar»: no repetir mascotas que ya salieron en un collage o video.
+    const [onlyUnused, setOnlyUnused] = useState(false);
     const [ratio, setRatio] = useState<AspectRatio | null>(null);
     const [phrase, setPhrase] = useState('');
     // Fotos quitadas y orden manual (por pet_id), se reinician al cambiar de periodo.
@@ -85,10 +88,10 @@ export default function CollageStudio() {
     const [authorizingAll, setAuthorizingAll] = useState(false);
     const [exporting, setExporting] = useState(false);
 
-    const periodKey = mode === 'month' ? `m:${month}` : `l:${last}:${offset}`;
+    const periodKey = (mode === 'month' ? `m:${month}` : `l:${last}:${offset}`) + (onlyUnused ? ':u' : '');
     const { data, isFetching, error } = useQuery({
         queryKey: ['tenant', 'collage-photos', periodKey],
-        queryFn: () => getCollagePhotos(mode === 'month' ? { month } : { last, offset }),
+        queryFn: () => getCollagePhotos({ ...(mode === 'month' ? { month } : { last, offset }), unused: onlyUnused }),
         placeholderData: (prev) => prev,
     });
     const { data: tenantData } = useQuery({ queryKey: ['tenant', 'render-data', 'none'], queryFn: () => getRenderData(null) });
@@ -275,6 +278,8 @@ export default function CollageStudio() {
                             )}
                         </>
                     )}
+                    <UnusedToggle checked={onlyUnused} onChange={(v) => { setOnlyUnused(v); setOffset(0); }}
+                        skipped={data?.unused ? data.skipped_used : 0} />
                     <div>
                         <label className={labelCls}>Frase (opcional)</label>
                         <input value={phrase} maxLength={160} onChange={(e) => setPhrase(e.target.value)}
@@ -298,7 +303,9 @@ export default function CollageStudio() {
                     ) : error ? (
                         <p className="text-xs text-red-500">{(error as Error).message}</p>
                     ) : total === 0 ? (
-                        <p className="text-xs text-slate-500">No hay fotos autorizadas de mascotas entregadas en este periodo.</p>
+                        <p className="text-xs text-slate-500">{onlyUnused
+                            ? 'No quedan fotos sin usar en este periodo: todas ya salieron en un collage o video.'
+                            : 'No hay fotos autorizadas de mascotas entregadas en este periodo.'}</p>
                     ) : (
                         <>
                             <div className="grid grid-cols-4 gap-2">

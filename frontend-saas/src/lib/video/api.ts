@@ -59,13 +59,14 @@ export interface VideoConfig {
 
 export interface Melody { id: number; name: string; url: string; duration: number | null }
 
-export type PhotosParams = { month?: string; last?: number; offset?: number };
+export type PhotosParams = { month?: string; last?: number; offset?: number; unused?: boolean };
 
 function qs(p: PhotosParams) {
     const s = new URLSearchParams();
     if (p.month) s.set('month', p.month);
     if (p.last) s.set('last', String(p.last));
     if (p.offset) s.set('offset', String(p.offset));
+    if (p.unused) s.set('unused', 'true');
     return s.toString();
 }
 

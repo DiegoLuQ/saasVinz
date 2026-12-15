@@ -51,10 +51,10 @@ def config(db: Session = Depends(get_db), tenant: models.Tenant = Depends(_tenan
 
 
 @router.get("/photos", dependencies=[Depends(VIEW)])
-def photos(month: Optional[str] = None, last: Optional[int] = None, offset: int = 0,
+def photos(month: Optional[str] = None, last: Optional[int] = None, offset: int = 0, unused: bool = False,
            db: Session = Depends(get_db), tenant: models.Tenant = Depends(_tenant)):
     try:
-        return collage.delivered_photos(db, tenant, month=month, last=last, offset=offset, cap=tv.MAX_PHOTOS)
+        return collage.delivered_photos(db, tenant, month=month, last=last, offset=offset, cap=tv.MAX_PHOTOS, unused=unused)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
