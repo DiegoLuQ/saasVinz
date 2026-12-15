@@ -30,6 +30,7 @@ import type {
 import { TEXT_BG_DEFAULTS } from '@/lib/admin/imageTemplates/types';
 import { VIDEO_BINDINGS, VIDEO_TEMPLATE_RATIOS } from '@/lib/video/videoTemplate';
 import { DEFAULT_BACKDROP_DIM, DEFAULT_RADIUS, LAYOUT_RADIUS } from '@/lib/admin/imageTemplates/backdrop';
+import { DEFAULT_FEATHER, FEATHER_MAX, FEATHER_MIN } from '@/lib/admin/imageTemplates/feather';
 
 const STAGE_MAX = 560;
 const SAMPLE_PHOTO_3_URL =
@@ -97,6 +98,24 @@ function Toggle({ label, checked, onChange, hint }: { label: string; checked: bo
             </span>
             <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="mt-0.5 accent-emerald-500 w-4 h-4" />
         </label>
+    );
+}
+
+/** «Difuminar borde»: la foto se desvanece hacia afuera siguiendo su forma. */
+function FeatherFields({ layer, onChange }: {
+    layer: { feather?: boolean; feather_size?: number };
+    onChange: (p: { feather?: boolean; feather_size?: number }) => void;
+}) {
+    return (
+        <div className="space-y-3 p-3 rounded-lg bg-white/[0.03] border border-white/10">
+            <Toggle label="Difuminar borde" checked={!!layer.feather}
+                hint="La foto se desvanece hacia afuera siguiendo su forma (círculo, redondeada o rectángulo). Con el difuminado no se dibujan el borde ni el resplandor."
+                onChange={(v) => onChange({ feather: v, feather_size: layer.feather_size ?? DEFAULT_FEATHER })} />
+            {layer.feather && (
+                <Slider label="Intensidad del difuminado" value={layer.feather_size ?? DEFAULT_FEATHER} min={FEATHER_MIN} max={FEATHER_MAX} suffix="%"
+                    onChange={(v) => onChange({ feather_size: v })} />
+            )}
+        </div>
     );
 }
 
@@ -269,10 +288,15 @@ function CollageProps({ layer, onChange }: { layer: CollageLayer; onChange: (p: 
             <Slider label={lay ? 'Ancho de la caja' : 'Ancho de la grilla'} value={layer.width} min={10} max={100} step={0.5} suffix="%" onChange={(v) => onChange({ width: v })} />
             <Slider label={lay ? 'Alto de la caja' : 'Alto de la grilla'} value={layer.height} min={10} max={100} step={0.5} suffix="%" onChange={(v) => onChange({ height: v })} />
             <Slider label="Separación" value={layer.gap} min={0} max={15} step={0.5} suffix="%" onChange={(v) => onChange({ gap: v })} />
-            <ColorInput label="Borde" value={layer.border_color} onChange={(v) => onChange({ border_color: v })} />
-            <Slider label="Grosor borde" value={layer.border_width} min={0} max={10} step={0.5} suffix="px" onChange={(v) => onChange({ border_width: v })} />
-            <ColorInput label="Resplandor" value={layer.glow_color || '#ffffff'} onChange={(v) => onChange({ glow_color: v })} />
-            <Slider label="Intensidad resplandor" value={layer.glow_blur || 0} min={0} max={40} onChange={(v) => onChange({ glow_blur: v })} />
+            <FeatherFields layer={layer} onChange={onChange} />
+            {!layer.feather && (
+                <>
+                    <ColorInput label="Borde" value={layer.border_color} onChange={(v) => onChange({ border_color: v })} />
+                    <Slider label="Grosor borde" value={layer.border_width} min={0} max={10} step={0.5} suffix="px" onChange={(v) => onChange({ border_width: v })} />
+                    <ColorInput label="Resplandor" value={layer.glow_color || '#ffffff'} onChange={(v) => onChange({ glow_color: v })} />
+                    <Slider label="Intensidad resplandor" value={layer.glow_blur || 0} min={0} max={40} onChange={(v) => onChange({ glow_blur: v })} />
+                </>
+            )}
             <div className="space-y-3 p-3 rounded-lg bg-white/[0.03] border border-white/10">
                 <Toggle label={lay ? 'Nombre sobre cada foto' : 'Nombre bajo cada foto'} checked={layer.show_names} onChange={(v) => onChange({ show_names: v })} />
                 {layer.show_names && (
@@ -448,10 +472,15 @@ function PhotoProps({ layer, onChange, video }: { layer: PhotoLayer; onChange: (
             )}
             <Slider label="Ancho" value={layer.width} min={5} max={100} step={0.5} suffix="%" onChange={(v) => onChange({ width: v })} />
             <Slider label="Alto" value={layer.height} min={5} max={100} step={0.5} suffix="%" onChange={(v) => onChange({ height: v })} />
-            <ColorInput label="Borde" value={layer.border_color} onChange={(v) => onChange({ border_color: v })} />
-            <Slider label="Grosor borde" value={layer.border_width} min={0} max={15} step={0.5} suffix="px" onChange={(v) => onChange({ border_width: v })} />
-            <ColorInput label="Resplandor" value={layer.glow_color || '#ffffff'} onChange={(v) => onChange({ glow_color: v })} />
-            <Slider label="Intensidad resplandor" value={layer.glow_blur || 0} min={0} max={60} onChange={(v) => onChange({ glow_blur: v })} />
+            <FeatherFields layer={layer} onChange={onChange} />
+            {!layer.feather && (
+                <>
+                    <ColorInput label="Borde" value={layer.border_color} onChange={(v) => onChange({ border_color: v })} />
+                    <Slider label="Grosor borde" value={layer.border_width} min={0} max={15} step={0.5} suffix="px" onChange={(v) => onChange({ border_width: v })} />
+                    <ColorInput label="Resplandor" value={layer.glow_color || '#ffffff'} onChange={(v) => onChange({ glow_color: v })} />
+                    <Slider label="Intensidad resplandor" value={layer.glow_blur || 0} min={0} max={60} onChange={(v) => onChange({ glow_blur: v })} />
+                </>
+            )}
             {video && (
                 <div className="space-y-3 p-3 rounded-lg bg-white/[0.03] border border-white/10">
                     <Toggle label="Fondo: la misma foto desenfocada" checked={!!layer.backdrop}

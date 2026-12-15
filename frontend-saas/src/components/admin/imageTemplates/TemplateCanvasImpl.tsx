@@ -8,6 +8,7 @@ import type {
     CollageLayer, CollagePhoto,
 } from '@/lib/admin/imageTemplates/types';
 import { blurredCover, DEFAULT_BACKDROP_DIM, LAYOUT_RADIUS, radiusFrac } from '@/lib/admin/imageTemplates/backdrop';
+import { featheredPhoto, featherFrac } from '@/lib/admin/imageTemplates/feather';
 import { TEXT_BG_DEFAULTS } from '@/lib/admin/imageTemplates/types';
 import { collageLayoutOf, firstName, sampleCollagePhotos } from '@/lib/admin/imageTemplates/constants';
 import { toLocalProxy } from '@/lib/admin/imageTemplates/proxy';
@@ -91,6 +92,21 @@ function shapePath(ctx: Konva.Context, shape: PhotoLayer['shape'], w: number, h:
     ctx.closePath();
 }
 
+/** Resolución extra de las fotos difuminadas: el lienzo se exporta a 1080 px de ancho. */
+const featherScale = (stageWidth: number) => Math.min(4, Math.max(2, 1080 / Math.max(1, stageWidth)));
+
+/** Foto con el borde difuminado (lienzo propio con la máscara aplicada). */
+function FeatheredImage({ image, w, h, shape, rFrac, frac, scale, zoom, offsetX, offsetY, placeholder }: {
+    image: HTMLImageElement | null; w: number; h: number; shape: PhotoLayer['shape']; rFrac: number; frac: number;
+    scale: number; zoom?: number; offsetX?: number; offsetY?: number; placeholder?: string;
+}) {
+    const canvas = useMemo(
+        () => featheredPhoto(image, image?.width ?? 0, image?.height ?? 0, w, h, shape, rFrac, frac, { scale, zoom, offsetX, offsetY, placeholder }),
+        [image, w, h, shape, rFrac, frac, scale, zoom, offsetX, offsetY, placeholder],
+    );
+    return <KImage image={canvas} width={w} height={h} />;
+}
+
 type NodeCommon = {
     width: number;
     height: number;
@@ -157,6 +173,21 @@ function PhotoNode({ layer, fill, ...common }: NodeCommon & { layer: PhotoLayer;
     const isCircle = layer.shape === 'circle';
     const rFrac = radiusFrac(layer);
     const radius = layer.shape === 'rounded' ? Math.min(w, h) * rFrac : 0;
+    const frac = featherFrac(layer);
+
+    if (frac > 0) {
+        // Difuminado: la foto se desvanece hacia afuera; borde y resplandor no se dibujan.
+        return (
+            <LayerGroup layer={layer} w={w} h={h} {...common}>
+                <FeatheredImage image={image} w={w} h={h} shape={layer.shape} rFrac={rFrac} frac={frac} scale={featherScale(width)}
+                    zoom={fill?.zoom} offsetX={fill?.offset_x} offsetY={fill?.offset_y} placeholder={isAi ? '#3b1d5c' : '#1f2937'} />
+                {!image && isAi && (
+                    <Text width={w} height={h} align="center" verticalAlign="middle" text={'✨ Ilustración IA'}
+                        fill="#e9d5ff" fontStyle="bold" fontSize={Math.max(10, Math.min(w, h) * 0.09)} listening={false} />
+                )}
+            </LayerGroup>
+        );
+    }
 
     return (
         <LayerGroup layer={layer} w={w} h={h} {...common}>
@@ -223,8 +254,10 @@ function CollageCell({ layer, photo, x, y, w, h, nameH, nameW, k, width, rFrac =
     overlayName?: boolean;
 }) {
     const image = useImage(photo?.url);
-    const glow = (layer.glow_blur || 0) * k;
-    const border = (layer.border_width || 0) * k;
+    const frac = featherFrac(layer);
+    // Con difuminado no hay borde ni resplandor (se verían cortando el desvanecido).
+    const glow = frac > 0 ? 0 : (layer.glow_blur || 0) * k;
+    const border = frac > 0 ? 0 : (layer.border_width || 0) * k;
     const isCircle = layer.shape === 'circle';
     const radius = layer.shape === 'rounded' ? Math.min(w, h) * rFrac : 0;
     const fontSize = (layer.name_size / 100) * width;
@@ -248,7 +281,9 @@ function CollageCell({ layer, photo, x, y, w, h, nameH, nameW, k, width, rFrac =
             )}
             <Group clipFunc={(ctx: Konva.Context) => shapePath(ctx, layer.shape, w, h, rFrac)}>
                 {image ? (
-                    <KImage image={image} {...coverRect(image, w, h)} />
+                    frac > 0
+                        ? <FeatheredImage image={image} w={w} h={h} shape={layer.shape} rFrac={rFrac} frac={frac} scale={featherScale(width)} />
+                        : <KImage image={image} {...coverRect(image, w, h)} />
                 ) : (
                     <>
                         <Rect width={w} height={h} fill="#ffffff" opacity={0.12} />

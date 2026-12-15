@@ -93,6 +93,10 @@ export interface PhotoLayer {
     /** Resplandor/difuminado alrededor de la foto (como el editor HTML original). */
     glow_color?: string;
     glow_blur?: number;
+    /** Difuminar borde: la foto se desvanece hacia afuera siguiendo su forma (oculta borde y resplandor). */
+    feather?: boolean;
+    /** Intensidad del difuminado (% del lado menor, 3–40; ausente = 15). */
+    feather_size?: number;
     /** Solo plantillas de video: el fondo es la misma foto ampliada y desenfocada (cambia con cada foto). */
     backdrop?: boolean;
     /** Oscurecido de ese fondo (%, ausente = 35). */
@@ -133,6 +137,10 @@ export interface CollageLayer {
     border_width: number;
     glow_color?: string;
     glow_blur?: number;
+    /** Difuminar borde: la foto se desvanece hacia afuera siguiendo su forma (oculta borde y resplandor). */
+    feather?: boolean;
+    /** Intensidad del difuminado (% del lado menor, 3–40; ausente = 15). */
+    feather_size?: number;
     /** Nombre de cada mascota bajo su foto. */
     show_names: boolean;
     name_color: string;
