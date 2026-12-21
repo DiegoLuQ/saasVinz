@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import type { BootstrapTenantData } from '@/hooks/useSessionBootstrap';
 import {
     Building2,
     MapPin,
@@ -81,8 +82,28 @@ function Field({
     );
 }
 
+/** Datos del crematorio que edita esta sección (lo demás del tenant pasa tal cual). */
+interface TenantForm {
+    [key: string]: unknown;
+    name?: string | null;
+    short_name?: string | null;
+    slug?: string | null;
+    rut?: string | null;
+    legal_rep_name?: string | null;
+    legal_rep_rut?: string | null;
+    phone?: string | null;
+    email?: string | null;
+    address?: string | null;
+    country?: string | null;
+    region?: string | null;
+    city?: string | null;
+    timezone?: string | null;
+    logo_url?: string | null;
+    social_media?: Record<string, string> | null;
+}
+
 interface MyCrematoryTabProps {
-    bootstrapTenant: any;
+    bootstrapTenant: BootstrapTenantData | null | undefined;
     highlightCard?: string | null;
 }
 
@@ -91,12 +112,13 @@ interface MyCrematoryTabProps {
  * (un solo teléfono oficial sincronizado con EvoAPI), zona horaria,
  * redes sociales, enlace de reseñas de Google y tema visual del panel.
  */
-export function MyCrematoryTab({ bootstrapTenant, highlightCard }: MyCrematoryTabProps) {
+export function MyCrematoryTab({ bootstrapTenant: bootstrapData, highlightCard }: MyCrematoryTabProps) {
+    const bootstrapTenant = bootstrapData as TenantForm | null | undefined;
     const { showToast } = useToast();
     const queryClient = useQueryClient();
     const { themeMode, setThemeMode, colorScheme, setColorScheme } = useTheme();
 
-    const [tenant, setTenant] = useState<any>(null);
+    const [tenant, setTenant] = useState<TenantForm | null>(null);
     const [initialSlug, setInitialSlug] = useState('');
     const [dirty, setDirty] = useState(false);
     const [saving, setSaving] = useState(false);
@@ -143,13 +165,13 @@ export function MyCrematoryTab({ bootstrapTenant, highlightCard }: MyCrematoryTa
     }, [highlightCard]);
 
     const updateTenant = (patch: Record<string, unknown>) => {
-        setTenant((prev: any) => ({ ...prev, ...patch }));
+        setTenant(prev => ({ ...prev, ...patch }));
         setDirty(true);
         setStatusMsg(null);
     };
 
     const updateSocial = (patch: Record<string, string>) => {
-        setTenant((prev: any) => ({ ...prev, social_media: { ...(prev?.social_media || {}), ...patch } }));
+        setTenant(prev => ({ ...prev, social_media: { ...(prev?.social_media || {}), ...patch } }));
         setDirty(true);
         setStatusMsg(null);
     };
@@ -244,7 +266,8 @@ export function MyCrematoryTab({ bootstrapTenant, highlightCard }: MyCrematoryTa
             queryClient.invalidateQueries({ queryKey: ['session-bootstrap'] });
             setStatusMsg({ ok: true, text: 'Cambios guardados correctamente.' });
             showToast('Datos de tu crematorio actualizados', 'success');
-        } catch (err: any) {
+        } catch (e) {
+            const err = e as { message?: string; detail?: string };
             const msg = err?.detail || err?.message || 'Error al guardar los cambios';
             setStatusMsg({ ok: false, text: msg });
             showToast(msg, 'error');
@@ -637,7 +660,7 @@ export function MyCrematoryTab({ bootstrapTenant, highlightCard }: MyCrematoryTa
                                     <button
                                         key={scheme.id}
                                         type="button"
-                                        onClick={() => setColorScheme(scheme.id as any)}
+                                        onClick={() => setColorScheme(scheme.id)}
                                         className={`p-2 rounded-xl border transition-all flex flex-col items-center gap-1 cursor-pointer ${
                                             colorScheme === scheme.id
                                                 ? 'bg-primary/10 border-primary text-slate-900 dark:text-white'

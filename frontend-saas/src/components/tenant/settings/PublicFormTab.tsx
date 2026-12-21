@@ -1038,7 +1038,8 @@ export function PublicFormTab({ mode = 'all' }: { mode?: 'all' | 'precios' | 'fo
                     handleCopyUrl(id, generatedUrl);
                 }
             }
-        } catch (err: any) {
+        } catch (e) {
+            const err = e as { message?: string; detail?: string };
             showToast(err?.message || 'Error al guardar el formulario', 'error');
         } finally {
             setSavingPreset(false);
@@ -1051,7 +1052,8 @@ export function PublicFormTab({ mode = 'all' }: { mode?: 'all' | 'precios' | 'fo
         try {
             await putFormConfig(updated);
             showToast('Formulario eliminado', 'success');
-        } catch (err: any) {
+        } catch (e) {
+            const err = e as { message?: string; detail?: string };
             showToast(err?.message || 'Error al eliminar el formulario', 'error');
         }
     };
@@ -3261,7 +3263,7 @@ export function PublicFormTab({ mode = 'all' }: { mode?: 'all' | 'precios' | 'fo
                 <CondolenceModal
                     isOpen
                     onClose={() => setPreviewWelcomeModal(null)}
-                    tenant={tenantData as any}
+                    tenant={tenantData as React.ComponentProps<typeof CondolenceModal>['tenant']}
                     config={previewWelcomeModal}
                 />
             )}

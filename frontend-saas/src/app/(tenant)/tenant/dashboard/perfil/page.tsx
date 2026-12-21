@@ -166,8 +166,9 @@ export default function ProfilePage() {
             localStorage.setItem('saasc_user', JSON.stringify(data));
             queryClient.invalidateQueries({ queryKey: ['session-bootstrap'] });
             setSuccess('Perfil actualizado correctamente');
-        } catch (err: any) {
-            setError(err.message);
+        } catch (e) {
+            const err = e as { message?: string; detail?: string };
+            setError(err.message as string);
         } finally {
             setSaving(false);
         }
@@ -191,8 +192,9 @@ export default function ProfilePage() {
             setOldPassword('');
             setNewPassword('');
             setConfirmPassword('');
-        } catch (err: any) {
-            setError(err.message);
+        } catch (e) {
+            const err = e as { message?: string; detail?: string };
+            setError(err.message as string);
         } finally {
             setChangingPass(false);
         }

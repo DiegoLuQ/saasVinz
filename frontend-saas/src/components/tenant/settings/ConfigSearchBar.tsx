@@ -21,10 +21,6 @@ export function ConfigSearchBar({ onSelect }: ConfigSearchBarProps) {
     const results = useMemo(() => searchConfigEntries(query), [query]);
 
     useEffect(() => {
-        setActiveIdx(0);
-    }, [query]);
-
-    useEffect(() => {
         const onClickOutside = (e: MouseEvent) => {
             if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
                 setOpen(false);
@@ -37,6 +33,7 @@ export function ConfigSearchBar({ onSelect }: ConfigSearchBarProps) {
     const pick = (entry: ConfigSearchEntry) => {
         onSelect(entry);
         setQuery('');
+        setActiveIdx(0);
         setOpen(false);
     };
 
@@ -66,6 +63,7 @@ export function ConfigSearchBar({ onSelect }: ConfigSearchBarProps) {
                     onFocus={() => setOpen(true)}
                     onChange={(e) => {
                         setQuery(e.target.value);
+                        setActiveIdx(0);
                         setOpen(true);
                     }}
                     onKeyDown={onKeyDown}
@@ -78,6 +76,7 @@ export function ConfigSearchBar({ onSelect }: ConfigSearchBarProps) {
                         type="button"
                         onClick={() => {
                             setQuery('');
+                            setActiveIdx(0);
                             setOpen(false);
                         }}
                         aria-label="Limpiar búsqueda"
