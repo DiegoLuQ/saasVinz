@@ -67,8 +67,17 @@ def test_retrato_ia_y_recuerdos_para_la_familia(client, auth, db, world):
         s.commit()
         s.query(models.SaaSConfig).update({models.SaaSConfig.pet_collage_template_id: tpl.id})
         s.commit()
+        # Con 1 foto no se arma: hacen falta 3 fotos distintas
+        assert client.get(keep_url, headers=pin).json()["collage"] is None
+        m = s.query(mem_models.Memorial).filter(mem_models.Memorial.id_recuerdo == mem.id_recuerdo).one()
+        first = m.main_image_url or (m.lista_imagenes or [None])[0]
+        m.lista_imagenes = [first, first, f"https://cdn.test/{tag}/foto-2.webp"]  # repetida = cuenta una vez
+        s.commit()
+        assert client.get(keep_url, headers=pin).json()["collage"] is None
+        m.lista_imagenes = [first, f"https://cdn.test/{tag}/foto-2.webp", f"https://cdn.test/{tag}/foto-3.webp"]
+        s.commit()
         col = client.get(keep_url, headers=pin).json()["collage"]
-        assert col["template"]["id"] == tpl.id and len(col["photos"]) == 1
+        assert col["template"]["id"] == tpl.id and len(col["photos"]) == 3
         assert col["bindings"]["pet_name"].startswith("Retrato") and col["bindings"]["owner_phone"] == ""
     finally:
         s.query(models.SaaSConfig).update({models.SaaSConfig.pet_collage_template_id: None})
