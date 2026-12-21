@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { apiRequest } from '@/lib/tenant/api';
 import { motion, AnimatePresence } from 'framer-motion';
+import type { LucideIcon } from 'lucide-react';
 import {
     ShieldCheck,
     Lock,
@@ -48,7 +49,12 @@ import { useRoleConfig, useUserPermissions, useSaveUserPermissions } from '@/hoo
 import { useFeatures } from '@/hooks/useFeatures';
 import { useSessionBootstrap } from '@/hooks/useSessionBootstrap';
 
-const MODULE_ICONS: Record<string, any> = {
+/** Usuario del equipo tal como lo devuelve /api/internal/auth/users. */
+type TeamUser = { id: number; name?: string; email?: string; role?: string; [key: string]: unknown };
+/** Permiso por módulo de un usuario (/api/internal/auth/users/{id}/permissions). */
+type UserPermission = { module_key: string; is_active: boolean; actions: Record<string, boolean> };
+
+const MODULE_ICONS: Record<string, LucideIcon> = {
     dashboard: LayoutDashboard,
     clientes: Users,
     mascotas: Dog,
@@ -77,7 +83,7 @@ const OPERATIONAL_MODULE_KEYS = [
 
 // Iconos/descripciones por rol. La LISTA de roles viene del backend (habilitados);
 // aquí solo mapeamos el ícono y la descripción por key.
-const ROLE_META: Record<string, { icon: any; desc: string }> = {
+const ROLE_META: Record<string, { icon: LucideIcon; desc: string }> = {
     admin: { icon: ShieldCheck, desc: 'Control total de la cuenta.' },
     recepcion: { icon: Users, desc: 'Gestión de clientes, mascotas y órdenes.' },
     operador_cremacion: { icon: Flame, desc: 'Procesamiento de servicios y certificados.' },
@@ -111,9 +117,9 @@ export default function RolesModulosPage() {
     const [searchTerm, setSearchTerm] = useState('');
 
     // Modals state
-    const [editingUser, setEditingUser] = useState<any>(null);
-    const [permissionsUser, setPermissionsUser] = useState<any>(null);
-    const [userPermissions, setUserPermissions] = useState<any[]>([]);
+    const [editingUser, setEditingUser] = useState<TeamUser | null>(null);
+    const [permissionsUser, setPermissionsUser] = useState<TeamUser | null>(null);
+    const [userPermissions, setUserPermissions] = useState<UserPermission[]>([]);
     const [loadingPerms, setLoadingPerms] = useState(false);
     const [savingPerms, setSavingPerms] = useState(false);
 
@@ -129,10 +135,10 @@ export default function RolesModulosPage() {
 
     const { data: rawModules = [], isLoading: loadingModules } = useRoleConfig(selectedRole);
 
-    const allowedModuleKeys = bootstrapData?.rbac.modules.map((m: any) => m.module_key) || [];
+    const allowedModuleKeys = bootstrapData?.rbac.modules.map((m) => m.module_key) || [];
 
     const modules = React.useMemo(() =>
-        rawModules.filter((m: any) =>
+        rawModules.filter((m: { module_key: string }) =>
             OPERATIONAL_MODULE_KEYS.includes(m.module_key) &&
             allowedModuleKeys.includes(m.module_key)
         ),
@@ -149,7 +155,7 @@ export default function RolesModulosPage() {
     }, [bootstrapUser, router]);
 
     // Access Protection based on 'configuracion' module permission
-    const hasConfigPermission = bootstrapData?.rbac.modules.some((m: any) => m.module_key === 'configuracion' && m.is_active);
+    const hasConfigPermission = bootstrapData?.rbac.modules.some((m) => m.module_key === 'configuracion' && m.is_active);
 
     if (!hasConfigPermission && !loadingModules) {
         return (
@@ -189,7 +195,7 @@ export default function RolesModulosPage() {
         try {
             const data = await apiRequest(`/api/internal/auth/users/${userId}/permissions`);
             // Filtrar solo módulos operativos
-            const filtered = data.filter((p: any) => OPERATIONAL_MODULE_KEYS.includes(p.module_key));
+            const filtered = data.filter((p: UserPermission) => OPERATIONAL_MODULE_KEYS.includes(p.module_key));
             setUserPermissions(filtered);
         } catch (error) {
             console.error('Error fetching user permissions:', error);
@@ -209,7 +215,7 @@ export default function RolesModulosPage() {
         const password = (form.elements.namedItem('password') as HTMLInputElement).value;
 
         try {
-            const body: any = { name, email, role };
+            const body: { name: string; email: string; role: string; password?: string } = { name, email, role };
             if (password) body.password = password;
 
             await updateUserMutation.mutateAsync({

@@ -50,6 +50,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getAiUsage } from '@/lib/tenant/imageTemplates';
 import { useCanOpen } from '@/hooks/useCanOpen';
 
+type NotificationItem = ReturnType<typeof useInitialNotifications>[number];
+
 const themes = [
     { id: 'esmeralda', name: 'Esmeralda', color: '#10b981' },
     { id: 'oceano', name: 'Océano', color: '#0ea5e9' },
@@ -80,7 +82,7 @@ export default function Navbar() {
     });
     const aiCredits = aiUsage?.credits;
     const [showNotifications, setShowNotifications] = useState(false);
-    const [selectedNotification, setSelectedNotification] = useState<any>(null);
+    const [selectedNotification, setSelectedNotification] = useState<NotificationItem | null>(null);
     const [showNotifModal, setShowNotifModal] = useState(false);
     const [isSearchOpen, setIsSearchOpen] = useState(false);
 
@@ -189,7 +191,8 @@ export default function Navbar() {
             setTempToken(response.token);
             setTokenExpiry(new Date(response.expires_at));
             showToast('Enlace temporal generado (válido por 3 días)', 'success');
-        } catch (err: any) {
+        } catch (e) {
+            const err = e as { message?: string; detail?: string };
             console.error('Error generating temporary token:', err);
             const errMsg = err?.message || (typeof err === 'string' ? err : 'Error al generar enlace temporal');
             showToast(errMsg, 'error');
@@ -286,7 +289,7 @@ export default function Navbar() {
         }
     };
 
-    const handleViewSubmission = (e: React.MouseEvent, n: any) => {
+    const handleViewSubmission = (e: React.MouseEvent, n: NotificationItem) => {
         e.stopPropagation();
         if (n.type === 'new_submission' && n.data?.submission_id) {
             router.push(`/dashboard/registros/${n.data.submission_id}`);
@@ -699,8 +702,8 @@ export default function Navbar() {
                 <div className="space-y-6">
                     {/* Selector de tipo de enlace */}
                     {(() => {
-                        const customFormsList: CustomFormPreset[] = (tenantData?.form_config as any)?.custom_forms || [];
-                        const officialFormId: string | null = (tenantData?.form_config as any)?.official_form || null;
+                        const customFormsList: CustomFormPreset[] = (tenantData?.form_config as { custom_forms?: CustomFormPreset[] } | undefined)?.custom_forms || [];
+                        const officialFormId: string | null = (tenantData?.form_config as { official_form?: string | null } | undefined)?.official_form || null;
                         const officialFormName = officialFormId ? customFormsList.find(f => f.id === officialFormId)?.name : null;
                         const officialNote = (
                             <p className="text-[11px] text-muted-foreground">
