@@ -302,7 +302,7 @@ def render_vinzer_email(
         p_url = esc(process_card["url"], quote=True)
         process_html = (
             '<div style="margin: 8px 0 22px 0; padding: 18px; border-radius: 16px; background: #f0f9ff; border: 1px solid #bae6fd; text-align: center;">'
-            '<p style="margin: 0 0 4px 0; font-size: 11px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; color: #0369a1;">Transparencia en cada etapa</p>'
+            '<p style="margin: 0 0 4px 0; font-size: 11px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; color: #be123c;">Con transparencia y cariño</p>'
             f'<p style="margin: 0 0 8px 0; font-size: 18px; line-height: 1.3; font-weight: 800; color: #0A192F;">{esc(process_card.get("title") or "")}</p>'
             f'<p style="margin: 0 0 14px 0; font-size: 14px; line-height: 1.55; color: #475569; white-space: pre-wrap;">{esc(process_card.get("text") or "")}</p>'
             f'<a href="{p_url}" style="text-decoration: none;"><img src="{esc(process_card["image_url"], quote=True)}" '

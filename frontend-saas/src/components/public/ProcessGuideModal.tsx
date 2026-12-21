@@ -9,7 +9,7 @@
 import React, { useEffect, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ChevronRight, Maximize2, Sparkles, X } from 'lucide-react';
+import { ChevronRight, Heart, Maximize2, X } from 'lucide-react';
 
 export interface PublicProcessGuide {
     title: string;
@@ -23,7 +23,7 @@ const noopSubscribe = () => () => {};
 
 const ASPECT: Record<string, string> = { '2:3': '2 / 3', '1:1': '1 / 1', '16:9': '16 / 9' };
 
-/** Botón llamativo de la pantalla final del formulario. */
+/** Botón de la pantalla final del formulario: cálido y secundario (lo principal es el seguimiento). */
 export function ProcessGuideButton({ petName, onClick }: { petName?: string; onClick: () => void }) {
     return (
         <motion.button
@@ -31,20 +31,20 @@ export function ProcessGuideButton({ petName, onClick }: { petName?: string; onC
             onClick={onClick}
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.15 }}
-            className="group mb-8 w-full flex items-center gap-4 rounded-3xl p-5 text-left bg-gradient-to-r from-sky-500 via-sky-600 to-indigo-600 text-white shadow-xl shadow-sky-600/25 hover:scale-[1.01] active:scale-[0.99] transition-transform cursor-pointer"
+            transition={{ delay: 0.2 }}
+            className="group mb-8 w-full flex items-center gap-4 rounded-3xl p-5 text-left bg-white/80 dark:bg-slate-800/40 border border-rose-200/80 dark:border-rose-300/15 hover:border-rose-300 dark:hover:border-rose-300/30 hover:bg-rose-50/60 dark:hover:bg-slate-800/60 shadow-sm transition-colors cursor-pointer"
         >
-            <span className="relative shrink-0 w-12 h-12 rounded-2xl bg-white/20 flex items-center justify-center">
-                <span className="absolute inset-0 rounded-2xl bg-white/20 animate-ping opacity-40" aria-hidden />
-                <Sparkles className="w-6 h-6" />
+            <span className="shrink-0 w-12 h-12 rounded-2xl bg-rose-100 dark:bg-rose-400/10 text-rose-500 dark:text-rose-300 flex items-center justify-center">
+                <Heart className="w-6 h-6" fill="currentColor" />
             </span>
             <span className="flex-1 min-w-0">
-                <span className="block text-[10px] uppercase font-black tracking-[0.2em] text-sky-100">Transparencia en cada etapa</span>
-                <span className="block text-base sm:text-lg font-extrabold leading-tight">
-                    Conoce el proceso de cremación{petName ? ` de ${petName}` : ''}
+                <span className="block text-[10px] uppercase font-black tracking-[0.2em] text-rose-500/90 dark:text-rose-300/80">Con transparencia y cariño</span>
+                <span className="block text-base sm:text-lg font-extrabold leading-tight text-slate-800 dark:text-white">
+                    Cómo cuidaremos a {petName || 'tu compañero'}
                 </span>
+                <span className="block mt-0.5 text-xs text-slate-500 dark:text-slate-400">Conoce, paso a paso, el proceso de cremación</span>
             </span>
-            <ChevronRight className="w-6 h-6 shrink-0 transition-transform group-hover:translate-x-1" />
+            <ChevronRight className="w-5 h-5 shrink-0 text-slate-400 transition-transform group-hover:translate-x-1" />
         </motion.button>
     );
 }
@@ -92,7 +92,7 @@ export default function ProcessGuideModal({ guide, open, onClose }: {
                     >
                         <div className="sticky top-0 z-10 flex items-start gap-3 px-5 sm:px-6 pt-5 pb-3 bg-white/95 dark:bg-slate-900/95 backdrop-blur">
                             <div className="flex-1 min-w-0">
-                                <p className="text-[10px] uppercase font-black tracking-[0.2em] text-sky-600 dark:text-sky-400">Transparencia en cada etapa</p>
+                                <p className="text-[10px] uppercase font-black tracking-[0.2em] text-rose-500 dark:text-rose-300">Con transparencia y cariño</p>
                                 <h2 className="text-lg sm:text-xl font-extrabold text-slate-800 dark:text-white leading-tight">{guide.title}</h2>
                             </div>
                             <button

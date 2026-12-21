@@ -129,7 +129,7 @@ def test_correo_lleva_la_imagen_jpg_y_el_enlace():
     assert "https://m/x.jpg" in html and "x.webp" not in html
     assert "proceso=1" in html and "Ver el proceso completo" in html
     assert pg.email_card(None, "u", "Luna") is None
-    assert "Transparencia en cada etapa" not in render_vinzer_email("T", ["Hola"])
+    assert "Con transparencia y cariño" not in render_vinzer_email("T", ["Hola"])
 
 
 def test_apagada_por_defecto():
