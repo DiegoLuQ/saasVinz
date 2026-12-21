@@ -248,7 +248,7 @@ const PHASE_EDITOR_DESC: Record<PhaseKey, string> = {
     recuerdos: 'Fotos y dedicatoria',
 };
 
-export function PublicFormTab() {
+export function PublicFormTab({ mode = 'all' }: { mode?: 'all' | 'precios' | 'formulario' }) {
     const { showToast } = useToast();
     const { tenantData, refreshTenantData } = useTenant();
     const queryClient = useQueryClient();
@@ -256,7 +256,11 @@ export function PublicFormTab() {
     const [saving, setSaving] = useState(false);
 
     // Sección visible y, dentro de «Pasos y Campos», la fase que se edita
-    const [section, setSection] = useState<SectionId>('enlaces');
+    const [section, setSection] = useState<SectionId>(mode === 'precios' ? 'pesos' : 'enlaces');
+    useEffect(() => {
+        if (mode === 'precios') setSection('pesos');
+        else if (mode === 'formulario') setSection(prev => (prev === 'pesos' ? 'enlaces' : prev));
+    }, [mode]);
     const [selectedPhase, setSelectedPhase] = useState<PhaseId>('familia');
     const [presetModalTab, setPresetModalTab] = useState<PresetModalTab>('general');
 
@@ -1063,6 +1067,7 @@ export function PublicFormTab() {
     return (
         <div className="space-y-6 sm:space-y-8 animate-fade-in">
             {/* Encabezado Principal con Resumen y Acciones Rápidas */}
+            {mode !== 'precios' ? (
             <div className="rounded-3xl border border-slate-200 dark:border-white/10 bg-gradient-to-br from-slate-50 via-white to-slate-50/70 dark:from-white/[0.04] dark:via-white/[0.02] dark:to-transparent p-5 sm:p-6 shadow-xs space-y-3">
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                     <div className="space-y-2 min-w-0">
@@ -1119,13 +1124,24 @@ export function PublicFormTab() {
                 </div>
 
                 <p className="w-full text-xs sm:text-sm text-slate-600 dark:text-muted-foreground leading-relaxed pt-1 border-t border-slate-100 dark:border-white/5">
-                    Crea y personaliza los formularios que envías a las familias por WhatsApp o web: define sus pasos, campos obligatorios, tarifas por peso y mensajes de bienvenida.
+                    Crea y personaliza los formularios que envías a las familias por WhatsApp o web: define sus pasos, campos obligatorios y mensajes de bienvenida.
                 </p>
             </div>
+            ) : (
+            <div className="rounded-3xl border border-slate-200 dark:border-white/10 bg-gradient-to-br from-slate-50 via-white to-slate-50/70 dark:from-white/[0.04] dark:via-white/[0.02] dark:to-transparent p-5 sm:p-6 shadow-xs space-y-1">
+                <h3 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight">
+                    Precios, pesos y traslados
+                </h3>
+                <p className="text-xs sm:text-sm text-slate-600 dark:text-muted-foreground leading-relaxed">
+                    Configura rangos de peso, precios por plan y peso, tablas promocionales, traslados por comuna y servicios especiales.
+                </p>
+            </div>
+            )}
 
-            {/* Navegación por pestañas: 2 columnas x 2 filas en tablet/escritorio, 1 columna en móvil */}
-            <nav className="grid grid-cols-1 sm:grid-cols-2 gap-3" aria-label="Secciones del formulario">
-                {SECTIONS.map(s => {
+            {/* Navegación por pestañas: en modo 'precios' no se muestra; en 'formulario' oculta 'pesos' */}
+            {mode !== 'precios' && (
+            <nav className={`grid grid-cols-1 ${mode === 'formulario' ? 'sm:grid-cols-3' : 'sm:grid-cols-2'} gap-3`} aria-label="Secciones del formulario">
+                {SECTIONS.filter(s => (mode === 'formulario' ? s.id !== 'pesos' : true)).map(s => {
                     const Icon = s.icon;
                     const active = section === s.id;
                     const badge =
@@ -1180,6 +1196,7 @@ export function PublicFormTab() {
                     );
                 })}
             </nav>
+            )}
 
             {/* Stepper visual de Fases cuando estamos en "Pasos y Campos" (2 columnas x 2 filas en el orden del formulario activo) */}
             {section === 'fases' && (

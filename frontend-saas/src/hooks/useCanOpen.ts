@@ -23,12 +23,15 @@ export function useCanOpen() {
         if (mod && !activeModules.includes(mod)) return false;
         const feat = featureForPath(path);
         if (feat && !hasFeature(feat, featureDefault(feat))) return false;
-        // Pestañas de Configuración que dependen de una característica o módulo.
-        const tab = new URLSearchParams(href.split('?')[1] || '').get('tab');
-        if (path === '/dashboard/configuracion' && tab) {
-            const tabFeature = CONFIG_TAB_FEATURES[tab];
+        // Pestañas/secciones de Configuración que dependen de una característica o módulo.
+        const params = new URLSearchParams(href.split('?')[1] || '');
+        const tab = params.get('tab');
+        const seccion = params.get('seccion');
+        if (path === '/dashboard/configuracion' && (tab || seccion)) {
+            const key = tab || seccion || '';
+            const tabFeature = CONFIG_TAB_FEATURES[key];
             if (tabFeature && !hasFeature(tabFeature, configTabDefault(tabFeature))) return false;
-            const tabModule = CONFIG_TAB_MODULES[tab];
+            const tabModule = CONFIG_TAB_MODULES[key];
             if (tabModule && !activeModules.includes(tabModule)) return false;
         }
         return true;

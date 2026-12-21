@@ -73,7 +73,7 @@ export const GUIDES: Guide[] = [
             {
                 title: 'Genera los documentos (opcional)',
                 desc: '«Generar todo» procesa el registro y además crea los documentos que configuraste en Documentos automáticos: certificado, tarjeta de homenaje e imagen para redes.',
-                href: '/dashboard/configuracion?tab=documentos-auto', linkText: 'Documentos automáticos', feature: 'certificados:generar_todo',
+                href: '/dashboard/configuracion?seccion=documentos&tarjeta=documentos-auto', linkText: 'Documentos automáticos', feature: 'certificados:generar_todo',
             },
             {
                 title: 'Avanza las etapas y comparte el seguimiento',
@@ -177,7 +177,7 @@ export const FAQS: Faq[] = [
         category: 'Registros y órdenes',
         q: '¿Qué hace «Generar todo»?',
         a: 'Procesa el registro y luego crea los documentos que elegiste en Configuración → Documentos automáticos: certificado (queda en el Repositorio), tarjeta de homenaje e imagen para redes. Si la plantilla de redes usa IA, gasta 1 crédito y se te avisa antes. Verás el avance paso a paso; no cierres la pestaña mientras termina.',
-        href: '/dashboard/configuracion?tab=documentos-auto', linkText: 'Documentos automáticos', feature: 'certificados:generar_todo',
+        href: '/dashboard/configuracion?seccion=documentos&tarjeta=documentos-auto', linkText: 'Documentos automáticos', feature: 'certificados:generar_todo',
     },
     {
         category: 'Registros y órdenes',
@@ -233,7 +233,7 @@ export const FAQS: Faq[] = [
         category: 'Seguimiento y operación',
         q: '¿Puedo cambiar las etapas del servicio?',
         a: 'Sí. Cada crematorio define sus propias etapas, su orden y nombres en Configuración → Flujo Operativo. Son las que ven tus operadores y la familia en el seguimiento.',
-        href: '/dashboard/configuracion?tab=flujo', linkText: 'Flujo Operativo', feature: 'configuracion:flujo',
+        href: '/dashboard/configuracion?seccion=seguimiento&tarjeta=flujo', linkText: 'Flujo Operativo', feature: 'configuracion:flujo',
     },
     {
         category: 'Seguimiento y operación',
@@ -278,7 +278,7 @@ export const FAQS: Faq[] = [
         category: 'IA y créditos',
         q: '¿Cuántos créditos tengo y cómo compro más?',
         a: 'Tu plan incluye créditos cada mes, que no se acumulan; los comprados o regalados no vencen, y siempre se usan primero los del mes. El administrador del crematorio compra más en Configuración → Compra de créditos: packs de 1, 5 o 10 con el precio de tu plan en CLP y USD. Se suman al saldo cuando Vinzer confirma el pago.',
-        href: '/dashboard/configuracion?tab=creditos', linkText: 'Compra de créditos', feature: 'configuracion:creditos_ia',
+        href: '/dashboard/configuracion?seccion=plan&tarjeta=creditos', linkText: 'Compra de créditos', feature: 'configuracion:creditos_ia',
     },
     {
         category: 'IA y créditos',
@@ -319,13 +319,13 @@ export const FAQS: Faq[] = [
         category: 'Usuarios y permisos',
         q: '¿Quién decide a qué módulos accede cada rol?',
         a: 'El acceso de cada rol (Administrador, Operador, Recepción…) lo define Vinzer y en Roles y Módulos lo ves en modo lectura. Lo que sí ajustas tú es cada usuario de tu equipo.',
-        href: '/dashboard/roles-modulos', linkText: 'Roles y Módulos',
+        href: '/dashboard/configuracion?seccion=equipo', linkText: 'Roles y Módulos',
     },
     {
         category: 'Usuarios y permisos',
         q: '¿Cómo limito lo que puede hacer un usuario?',
         a: 'En Roles y Módulos → tu equipo → «Editar Permisos»: por cada módulo activas o desactivas Ver, Crear, Editar y Eliminar, o apagas el módulo completo para esa persona. Nunca puede superar lo que incluye tu plan.',
-        href: '/dashboard/roles-modulos', linkText: 'Roles y Módulos',
+        href: '/dashboard/configuracion?seccion=equipo', linkText: 'Roles y Módulos',
     },
 
     // --- Catálogo y plan ---
@@ -339,6 +339,6 @@ export const FAQS: Faq[] = [
         category: 'Catálogo y plan',
         q: '¿Por qué veo «no incluida en tu plan»?',
         a: 'Esa función no forma parte de tu plan actual. En Configuración → Facturación ves tu plan, lo que incluye cada uno y cómo cambiarte.',
-        href: '/dashboard/configuracion?tab=facturacion', linkText: 'Facturación',
+        href: '/dashboard/configuracion?seccion=plan', linkText: 'Facturación',
     },
 ];
