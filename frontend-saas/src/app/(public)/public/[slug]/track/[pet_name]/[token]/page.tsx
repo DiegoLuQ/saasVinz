@@ -2033,14 +2033,14 @@ export default function TrackingPage() {
                                 {data.process_guide.title}
                             </p>
                             <p className={`mt-1 text-xs leading-relaxed ${isDarkMode ? 'text-neutral-400' : 'text-gray-500'}`}>
-                                Conoce, paso a paso, cómo cuidamos a {data.pet_name || 'tu compañero'}.
+                                Con transparencia y cariño: así cuidamos a {data.pet_name || 'tu compañero'}.
                             </p>
                             <button
                                 type="button"
                                 onClick={() => setShowProcessGuide(true)}
                                 className={`mt-4 inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-xs font-bold transition-colors cursor-pointer ${isDarkMode ? 'bg-sky-300 text-slate-900 hover:bg-sky-200' : 'bg-sky-600 text-white hover:bg-sky-700'}`}
                             >
-                                <Sparkles size={14} /> Ver el proceso
+                                <Heart size={14} fill="currentColor" /> Ver el proceso
                             </button>
                             <ProcessGuideModal
                                 guide={data.process_guide}
