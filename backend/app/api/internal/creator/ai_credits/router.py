@@ -99,7 +99,8 @@ def update_plan_credits(plan_id: int, payload: PlanCredits, db: Session = Depend
         raise HTTPException(status_code=404, detail="Plan no encontrado")
     fields = payload.model_fields_set
     if "ai_monthly_credits" in fields and payload.ai_monthly_credits is not None:
-        # Aplica desde el próximo mes (o la próxima asignación mensual del tenant).
+        # Aplica también al mes en curso: cada crematorio del plan recibe la diferencia
+        # al leer su saldo (ai_credits.get_balance).
         plan.ai_monthly_credits = payload.ai_monthly_credits
     if "ai_extra_credit_price_usd" in fields:
         # Aplica a las próximas solicitudes de compra (las pendientes conservan su precio).
@@ -132,7 +133,12 @@ def list_balances(db: Session = Depends(_db)):
         plan_credits = ai_credits.plan_monthly_credits(t)
         b = balances.get(t.id)
         current = b is not None and b.period == period
-        monthly_remaining = b.monthly_remaining if current else plan_credits
+        if current:
+            # Si los créditos del plan cambiaron este mes, ya cuenta la diferencia
+            # (se escribe cuando el crematorio lee su saldo: ai_credits.get_balance).
+            monthly_remaining = max(0, b.monthly_remaining + plan_credits - (b.monthly_granted or 0))
+        else:
+            monthly_remaining = plan_credits
         extra = b.extra_remaining if b else 0
         rows.append({
             "tenant_id": t.id,

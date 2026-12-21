@@ -7,7 +7,9 @@ Reglas:
 - Cada clic de generar = 1 intento ("texto + ilustración" es una sola llamada).
   El intento se reserva ANTES de llamar a la IA y se devuelve si falla.
 - Bolsillo mensual: se repone cada mes con `plan.ai_monthly_credits` y no se
-  acumula. Bolsillo extra: regalos/compras, no vence. Se gasta primero el mensual.
+  acumula. Si en el mes cambian los créditos del plan (Créditos → Configuración) o
+  el crematorio cambia de plan, el saldo del mes se ajusta por la diferencia en la
+  próxima lectura (antes recién aplicaba al mes siguiente). Bolsillo extra: regalos/compras, no vence. Se gasta primero el mensual.
 - Todo cambio de saldo queda en sys_ai_credit_ledger.
 
 Las filas de saldo y de diseño se bloquean (SELECT ... FOR UPDATE) para que
@@ -116,6 +118,24 @@ def get_balance(db: Session, tenant: models.Tenant, *, lock: bool = False) -> mo
         bal.period = period
         bal.monthly_granted = granted
         bal.monthly_remaining = granted
+        db.flush()
+        return bal
+
+    # Mismo mes, pero el plan ahora da otra cantidad: se ajusta por la diferencia
+    # (lo ya gastado sigue gastado; nunca queda negativo).
+    granted = plan_monthly_credits(tenant)
+    if bal.monthly_granted != granted:
+        if lock is False:
+            bal = q.with_for_update().one()
+            if bal.period != period or bal.monthly_granted == granted:
+                return bal
+        delta = granted - (bal.monthly_granted or 0)
+        new_remaining = max(0, (bal.monthly_remaining or 0) + delta)
+        if new_remaining != bal.monthly_remaining:
+            _ledger(db, tenant.id, "monthly", new_remaining - bal.monthly_remaining, "monthly_adjust",
+                    note=f"Cambio de créditos del plan: {bal.monthly_granted or 0} → {granted} · {period}")
+        bal.monthly_granted = granted
+        bal.monthly_remaining = new_remaining
         db.flush()
     return bal
 

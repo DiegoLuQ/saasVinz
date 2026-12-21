@@ -42,7 +42,7 @@ class AiCreditLedger(Base):
     tenant_id = Column(Integer, ForeignKey("sys_tenants.id", ondelete="CASCADE"), nullable=False, index=True)
     bucket = Column(String(10), nullable=False)  # 'monthly' | 'extra'
     delta = Column(Integer, nullable=False)
-    # monthly_grant | monthly_expire | gift | purchase | consume | refund | adjust | video
+    # monthly_grant | monthly_expire | monthly_adjust | gift | purchase | consume | refund | adjust | video
     reason = Column(String(20), nullable=False)
     note = Column(Text, nullable=True)
     session_id = Column(Integer, ForeignKey("sys_ai_design_sessions.id", ondelete="SET NULL"), nullable=True)
