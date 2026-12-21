@@ -1,8 +1,8 @@
 "use client";
 
 import React, { useEffect, useState } from 'react';
+import Link from 'next/link';
 import {
-    Star,
     User,
     Mail,
     Shield,
@@ -11,111 +11,72 @@ import {
     Loader2,
     CheckCircle2,
     AlertCircle,
-    Building2,
-    Facebook,
-    Instagram,
-    Upload,
-    Phone,
-    Globe,
-    MapPin,
-    Share2,
     ChevronRight,
+    Settings,
 } from 'lucide-react';
-import { apiRequest, getImageUrl } from '@/lib/tenant/api';
-import { getMainRootUrl } from '@/lib/publicUrls';
 import { motion, AnimatePresence } from 'framer-motion';
-import { useSessionBootstrap } from '@/hooks/useSessionBootstrap';
 import { useQueryClient } from '@tanstack/react-query';
-import ImageCropper from '@/components/tenant/ImageCropper';
+import { apiRequest } from '@/lib/tenant/api';
+import { useSessionBootstrap } from '@/hooks/useSessionBootstrap';
 
-const formatRUT = (rut: string) => {
-    // Remove dots and hyphen
-    const value = rut.replace(/\./g, '').replace(/-/g, '');
-
-    if (value.length <= 1) return value;
-
-    // Extract DV
-    const dv = value.slice(-1);
-    let body = value.slice(0, -1);
-
-    // Format body with dots
-    let formattedBody = '';
-    while (body.length > 3) {
-        formattedBody = '.' + body.slice(-3) + formattedBody;
-        body = body.slice(0, -3);
-    }
-    formattedBody = body + formattedBody;
-
-    return `${formattedBody}-${dv}`;
-};
-
-const slugify = (text: string) => {
-    return text
-        .toString()
-        .toLowerCase()
-        .trim()
-        .replace(/\s+/g, '-')     // Replace spaces with -
-        .replace(/[^\w\-]+/g, '') // Remove all non-word chars
-        .replace(/\-\-+/g, '-');  // Replace multiple - with single -
-};
-
-// Secciones del perfil. Las de empresa comparten un mismo formulario/guardado.
-type SectionKey = 'cuenta' | 'empresa' | 'contacto' | 'redes' | 'seguridad';
+type SectionKey = 'cuenta' | 'seguridad';
 
 interface SectionDef {
     key: SectionKey;
     label: string;
     hint: string;
     icon: React.ElementType;
-    adminOnly?: boolean;
 }
 
 const SECTIONS: SectionDef[] = [
     { key: 'cuenta', label: 'Mi cuenta', hint: 'Tus datos personales', icon: User },
-    { key: 'empresa', label: 'Empresa', hint: 'Logo, nombre y datos legales', icon: Building2, adminOnly: true },
-    { key: 'contacto', label: 'Contacto', hint: 'Teléfono, correo y dirección', icon: MapPin, adminOnly: true },
-    { key: 'redes', label: 'Redes y reseñas', hint: 'Instagram, Facebook, Google', icon: Share2, adminOnly: true },
     { key: 'seguridad', label: 'Seguridad', hint: 'Contraseña de acceso', icon: Shield },
 ];
 
-const TENANT_SECTIONS: SectionKey[] = ['empresa', 'contacto', 'redes'];
-
-// Estilos compartidos de formulario
 const labelCls = 'text-[10px] font-bold uppercase tracking-wider text-muted-foreground';
 const inputCls = 'w-full bg-black/20 border border-white/10 rounded-2xl py-3 px-4 text-sm outline-none focus:border-primary/50 transition-colors';
 const hintCls = 'text-[11px] text-muted-foreground/70';
 
-function Field({ label, htmlFor, hint, counter, children }: {
+function Field({
+    label,
+    htmlFor,
+    hint,
+    children,
+}: {
     label: React.ReactNode;
     htmlFor?: string;
     hint?: React.ReactNode;
-    counter?: string;
     children: React.ReactNode;
 }) {
     return (
         <div className="space-y-1.5">
-            <div className="flex items-center justify-between gap-2">
-                <label htmlFor={htmlFor} className={`${labelCls} flex items-center gap-1.5`}>{label}</label>
-                {counter && <span className="text-[10px] text-muted-foreground/50 tabular-nums">{counter}</span>}
-            </div>
+            <label htmlFor={htmlFor} className={`${labelCls} flex items-center gap-1.5`}>
+                {label}
+            </label>
             {children}
             {hint && <p className={hintCls}>{hint}</p>}
         </div>
     );
 }
 
-function SectionCard({ icon: Icon, title, description, children, footer }: {
+function SectionCard({
+    icon: Icon,
+    title,
+    description,
+    footer,
+    children,
+}: {
     icon: React.ElementType;
     title: string;
     description: string;
-    children: React.ReactNode;
     footer?: React.ReactNode;
+    children: React.ReactNode;
 }) {
     return (
-        <div className="glass-card rounded-[2rem] overflow-hidden">
-            <div className="flex items-center gap-4 px-6 sm:px-8 py-6 border-b border-white/5">
-                <div className="w-12 h-12 rounded-2xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
-                    <Icon size={22} />
+        <div className="glass-card rounded-[2rem] border-white/5 overflow-hidden">
+            <div className="flex items-center gap-3 px-6 sm:px-8 py-5 border-b border-white/5">
+                <div className="w-10 h-10 rounded-2xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                    <Icon size={18} />
                 </div>
                 <div className="min-w-0">
                     <h2 className="text-lg font-bold tracking-tight">{title}</h2>
@@ -129,97 +90,66 @@ function SectionCard({ icon: Icon, title, description, children, footer }: {
 }
 
 export default function ProfilePage() {
-    const [user, setUser] = useState<{ name: string, email: string, role: string } | null>(null);
+    const [user, setUser] = useState<{ name: string; email: string; role: string } | null>(null);
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [success, setSuccess] = useState('');
     const [error, setError] = useState('');
-
-    // Sección activa (se recuerda en el hash: /dashboard/perfil#redes)
     const [active, setActive] = useState<SectionKey>('cuenta');
 
-    // Estado del Tenant
-    const [tenant, setTenant] = useState<any>(null);
-    const [tenantDirty, setTenantDirty] = useState(false);
-    const [tenantSaving, setTenantSaving] = useState(false);
-    const [logoPreview, setLogoPreview] = useState<string | null>(null);
-    const [selectedLogoFile, setSelectedLogoFile] = useState<File | null>(null);
-
-    // Image Cropper State
-    const [showCropper, setShowCropper] = useState(false);
-    const [cropSource, setCropSource] = useState<string | null>(null);
-    const fileInputRef = React.useRef<HTMLInputElement>(null);
-
-    // Estados para cambio de contraseña
     const [oldPassword, setOldPassword] = useState('');
     const [newPassword, setNewPassword] = useState('');
     const [confirmPassword, setConfirmPassword] = useState('');
     const [changingPass, setChangingPass] = useState(false);
 
-    const [showRefreshModal, setShowRefreshModal] = useState(false);
-    const [countdown, setCountdown] = useState(3);
-
     const queryClient = useQueryClient();
     const { data: bootstrapData } = useSessionBootstrap();
-
-    const [initialSlug, setInitialSlug] = useState('');
-
     const isAdmin = user?.role === 'admin' || user?.role === 'creator';
-    const visibleSections = SECTIONS.filter(s => !s.adminOnly || isAdmin);
 
     useEffect(() => {
         if (bootstrapData) {
-            if (!user) {
-                setUser(bootstrapData.user);
-            }
-            if (!tenant) {
-                const tenantData = bootstrapData.tenant;
-                const defaultSocial = { facebook: '', instagram: '', tiktok: '', whatsapp: '' };
-
-                setTenant({
-                    ...tenantData,
-                    social_media: {
-                        ...defaultSocial,
-                        ...(tenantData.social_media || {})
-                    }
-                });
-                setLogoPreview(tenantData.logo_url || null);
-                setInitialSlug(tenantData.slug || '');
-            }
+            if (!user) setUser(bootstrapData.user);
             setLoading(false);
         }
-    }, [bootstrapData]);
+    }, [bootstrapData, user]);
 
-    // Sección inicial desde el hash
+    // Compatibilidad: los hashes de empresa/contacto/redes/catalogo ahora viven en Configuración.
     useEffect(() => {
         try {
-            const hash = window.location.hash.replace('#', '') as SectionKey;
-            // «Catálogo online» se movió a Configuración: los enlaces viejos siguen funcionando
-            if ((hash as string) === 'catalogo') { window.location.replace('/dashboard/configuracion?tab=catalogo'); return; }
-            if (SECTIONS.some(s => s.key === hash)) setActive(hash);
-        } catch { /* sin hash */ }
+            const hash = window.location.hash.replace('#', '');
+            if (hash === 'catalogo') {
+                window.location.replace('/dashboard/configuracion?seccion=catalogo');
+                return;
+            }
+            if (hash === 'empresa') {
+                window.location.replace('/dashboard/configuracion?seccion=crematorio&tarjeta=empresa');
+                return;
+            }
+            if (hash === 'contacto') {
+                window.location.replace('/dashboard/configuracion?seccion=crematorio&tarjeta=contacto');
+                return;
+            }
+            if (hash === 'redes') {
+                window.location.replace('/dashboard/configuracion?seccion=crematorio&tarjeta=redes');
+                return;
+            }
+            if (SECTIONS.some(s => s.key === hash)) {
+                setActive(hash as SectionKey);
+            }
+        } catch {
+            /* sin hash */
+        }
     }, []);
-
-    // Si el rol no puede ver la sección del hash, volver a "Mi cuenta"
-    useEffect(() => {
-        if (user && !visibleSections.some(s => s.key === active)) setActive('cuenta');
-    }, [user]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const goTo = (key: SectionKey) => {
         setActive(key);
         setSuccess('');
         setError('');
-        try { window.history.replaceState(null, '', `#${key}`); } catch { /* noop */ }
-    };
-
-    const updateTenant = (patch: Record<string, unknown>) => {
-        setTenant((t: typeof tenant) => ({ ...t, ...patch }));
-        setTenantDirty(true);
-    };
-
-    const updateSocial = (patch: Record<string, string>) => {
-        setTenant((t: typeof tenant) => ({ ...t, social_media: { ...t.social_media, ...patch } }));
-        setTenantDirty(true);
+        try {
+            window.history.replaceState(null, '', `#${key}`);
+        } catch {
+            /* noop */
+        }
     };
 
     const handleUpdateProfile = async (e: React.FormEvent) => {
@@ -227,7 +157,6 @@ export default function ProfilePage() {
         setSaving(true);
         setSuccess('');
         setError('');
-
         try {
             const data = await apiRequest('/api/internal/auth/me', {
                 method: 'PATCH',
@@ -244,111 +173,15 @@ export default function ProfilePage() {
         }
     };
 
-    const handleUpdateTenant = async (e: React.FormEvent) => {
-        e.preventDefault();
-        setTenantSaving(true);
-        setSuccess('');
-        setError('');
-
-        try {
-            // 1. Subir logo si se seleccionó uno nuevo
-            const updatedTenant = { ...tenant };
-            if (selectedLogoFile) {
-                const formData = new FormData();
-                formData.append('file', selectedLogoFile);
-                const res = await apiRequest('/api/internal/tenants/upload-logo', {
-                    method: 'POST',
-                    body: formData
-                });
-                updatedTenant.logo_url = res.logo_url;
-                setSelectedLogoFile(null); // Limpiar después de subir
-            }
-
-            // El correo vacío se envía como null: "" no es un email válido para la API
-            if (!updatedTenant.email) updatedTenant.email = null;
-
-            // 2. Actualizar datos del tenant
-            const data = await apiRequest('/api/internal/tenants/me', {
-                method: 'PATCH',
-                body: JSON.stringify(updatedTenant),
-            });
-
-            setTenant(data);
-            setTenantDirty(false);
-            queryClient.invalidateQueries({ queryKey: ['session-bootstrap'] });
-            setSuccess('Datos de empresa actualizados');
-
-            // Activar modal de recarga y iniciar cuenta regresiva de 3 segundos
-            setShowRefreshModal(true);
-            let count = 3;
-            setCountdown(count);
-            const interval = setInterval(() => {
-                count -= 1;
-                setCountdown(count);
-                if (count <= 0) {
-                    clearInterval(interval);
-                    window.location.reload();
-                }
-            }, 1000);
-        } catch (err: any) {
-            setError(err.detail || err.message || 'Error al actualizar');
-        } finally {
-            setTenantSaving(false);
-        }
-    };
-
-    const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-        const file = e.target.files?.[0];
-        if (!file) return;
-
-        // Validar tipo de archivo
-        if (!file.type.startsWith('image/')) {
-            setError('Por favor selecciona una imagen válida');
-            return;
-        }
-
-        const reader = new FileReader();
-        reader.onload = () => {
-            setCropSource(reader.result as string);
-            setShowCropper(true);
-        };
-        reader.readAsDataURL(file);
-    };
-
-    const handleCropComplete = async (croppedBlob: Blob) => {
-        // Create a File from the Blob
-        const file = new File([croppedBlob], "logo.jpg", { type: "image/jpeg" });
-
-        // Cleanup old preview
-        if (logoPreview && logoPreview.startsWith('blob:')) {
-            URL.revokeObjectURL(logoPreview);
-        }
-
-        const previewUrl = URL.createObjectURL(croppedBlob);
-        setLogoPreview(previewUrl);
-        setSelectedLogoFile(file);
-        setTenantDirty(true);
-
-        setShowCropper(false);
-        setCropSource(null);
-
-        // Reset input
-        if (fileInputRef.current) {
-            fileInputRef.current.value = '';
-        }
-    };
-
     const handleChangePassword = async (e: React.FormEvent) => {
         e.preventDefault();
         if (newPassword !== confirmPassword) {
             setError('Las contraseñas no coinciden');
             return;
         }
-
         setChangingPass(true);
         setSuccess('');
         setError('');
-
         try {
             await apiRequest('/api/internal/auth/change-password', {
                 method: 'POST',
@@ -373,45 +206,32 @@ export default function ProfilePage() {
         );
     }
 
-    const isTenantSection = TENANT_SECTIONS.includes(active);
-    const formHost = getMainRootUrl().replace(/^https?:\/\//, '');
-
-    // Pie común de las secciones de empresa: un solo guardado para todas
-    const tenantFooter = (
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <p className="text-[11px] text-muted-foreground">
-                {tenantDirty
-                    ? 'Tienes cambios sin guardar. Se guardan juntos los datos de todas las secciones de empresa.'
-                    : 'Los cambios de Empresa, Contacto y Redes se guardan juntos.'}
-            </p>
-            <button
-                type="submit"
-                disabled={tenantSaving}
-                className="shrink-0 bg-primary text-primary-foreground font-bold py-3 px-6 rounded-2xl shadow-lg shadow-primary/20 hover:opacity-90 active:scale-[0.98] disabled:opacity-60 transition-all flex items-center justify-center"
-            >
-                {tenantSaving ? <Loader2 className="animate-spin mr-2" size={18} /> : <Save className="mr-2" size={18} />}
-                Guardar datos de empresa
-            </button>
-        </div>
-    );
-
     return (
-        <div className="max-w-6xl mx-auto space-y-8">
-            <div>
-                <h1 className="text-3xl font-bold tracking-tight">Mi Perfil</h1>
-                <p className="text-muted-foreground mt-1">
-                    {isAdmin ? 'Tu cuenta y los datos de tu empresa.' : 'Gestiona tu información personal y la seguridad de tu cuenta.'}
-                </p>
+        <div className="max-w-5xl mx-auto space-y-8">
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+                <div>
+                    <h1 className="text-3xl font-bold tracking-tight">Mi Perfil</h1>
+                    <p className="text-muted-foreground mt-1">
+                        Gestiona tu información personal y la seguridad de tu cuenta.
+                    </p>
+                </div>
+                {isAdmin && (
+                    <Link
+                        href="/dashboard/configuracion?seccion=crematorio"
+                        className="inline-flex items-center gap-2 rounded-2xl border border-white/10 bg-white/5 hover:bg-white/10 px-4 py-2.5 text-xs font-bold transition-colors w-fit"
+                    >
+                        <Settings size={15} className="text-primary" />
+                        Datos de mi crematorio
+                    </Link>
+                )}
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-[260px_minmax(0,1fr)] gap-6 lg:gap-8 items-start">
-                {/* Navegación por secciones: lista lateral en escritorio, fila deslizable en móvil */}
+            <div className="grid grid-cols-1 lg:grid-cols-[240px_minmax(0,1fr)] gap-6 lg:gap-8 items-start">
                 <nav aria-label="Secciones del perfil" className="lg:sticky lg:top-6">
                     <ul className="flex lg:flex-col gap-2 overflow-x-auto no-scrollbar -mx-1 px-1 pb-1 lg:pb-0">
-                        {visibleSections.map(section => {
+                        {SECTIONS.map(section => {
                             const Icon = section.icon;
                             const isActive = section.key === active;
-                            const showDirty = tenantDirty && TENANT_SECTIONS.includes(section.key);
                             return (
                                 <li key={section.key} className="shrink-0 lg:shrink">
                                     <button
@@ -426,10 +246,7 @@ export default function ProfilePage() {
                                     >
                                         <Icon size={18} className={isActive ? 'text-primary' : ''} />
                                         <span className="min-w-0 flex-1">
-                                            <span className="flex items-center gap-2 text-sm font-semibold whitespace-nowrap">
-                                                {section.label}
-                                                {showDirty && <span className="w-1.5 h-1.5 rounded-full bg-amber-400" title="Cambios sin guardar" />}
-                                            </span>
+                                            <span className="block text-sm font-semibold whitespace-nowrap">{section.label}</span>
                                             <span className="hidden lg:block text-[11px] text-muted-foreground/70 truncate">{section.hint}</span>
                                         </span>
                                         <ChevronRight size={16} className={`hidden lg:block transition-opacity ${isActive ? 'opacity-60' : 'opacity-0'}`} />
@@ -466,7 +283,6 @@ export default function ProfilePage() {
                         )}
                     </AnimatePresence>
 
-                    {/* ---------- Mi cuenta ---------- */}
                     {active === 'cuenta' && (
                         <form onSubmit={handleUpdateProfile}>
                             <SectionCard
@@ -493,7 +309,7 @@ export default function ProfilePage() {
                                                 id="user-name"
                                                 type="text"
                                                 value={user?.name || ''}
-                                                onChange={(e) => setUser(u => u ? { ...u, name: e.target.value } : null)}
+                                                onChange={(e) => setUser(u => (u ? { ...u, name: e.target.value } : null))}
                                                 className={`${inputCls} pl-11 font-medium`}
                                             />
                                         </div>
@@ -515,247 +331,6 @@ export default function ProfilePage() {
                         </form>
                     )}
 
-                    {/* ---------- Secciones de empresa (un solo formulario) ---------- */}
-                    {isAdmin && isTenantSection && (
-                        <form onSubmit={handleUpdateTenant}>
-                            {active === 'empresa' && (
-                                <SectionCard icon={Building2} title="Empresa" description={`Identidad y datos legales · ID: ${tenant?.slug || '—'}`} footer={tenantFooter}>
-                                    <div className="flex flex-col sm:flex-row items-center gap-5">
-                                        <button
-                                            type="button"
-                                            onClick={() => fileInputRef.current?.click()}
-                                            className="group relative w-28 h-28 shrink-0 rounded-3xl bg-white/5 border-2 border-dashed border-white/10 hover:border-primary/50 flex items-center justify-center overflow-hidden transition-all"
-                                            title="Cambiar logo"
-                                        >
-                                            {logoPreview ? (
-                                                // eslint-disable-next-line @next/next/no-img-element
-                                                <img src={getImageUrl(logoPreview)} className="w-full h-full object-cover" alt="Logo" />
-                                            ) : (
-                                                <span className="text-center p-3">
-                                                    <Upload className="mx-auto text-muted-foreground mb-1.5" size={22} />
-                                                    <span className="text-[10px] uppercase font-bold text-muted-foreground">Subir logo</span>
-                                                </span>
-                                            )}
-                                            <span className="absolute inset-x-0 bottom-0 bg-black/60 text-[10px] font-bold uppercase py-1 opacity-0 group-hover:opacity-100 transition-opacity">Cambiar</span>
-                                        </button>
-                                        <input
-                                            ref={fileInputRef}
-                                            type="file"
-                                            accept="image/*"
-                                            onChange={handleLogoUpload}
-                                            className="hidden"
-                                        />
-                                        <div className="text-center sm:text-left">
-                                            <p className="text-sm font-semibold">Logo de la empresa</p>
-                                            <p className={hintCls}>Formato cuadrado. Se usa en el panel, los certificados, el catálogo y la vista previa al compartir por WhatsApp.</p>
-                                        </div>
-                                    </div>
-
-                                    <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-                                        <div className="md:col-span-2">
-                                            <Field label="Nombre de la empresa" htmlFor="t-name">
-                                                <input
-                                                    id="t-name"
-                                                    value={tenant?.name || ''}
-                                                    onChange={(e) => {
-                                                        const newName = e.target.value;
-                                                        updateTenant({ name: newName, slug: slugify(newName) || tenant.slug });
-                                                    }}
-                                                    className={inputCls}
-                                                />
-                                            </Field>
-                                        </div>
-                                        <Field label="Nombre corto" htmlFor="t-short" counter={`${(tenant?.short_name || '').length}/18`}>
-                                            <input
-                                                id="t-short"
-                                                maxLength={18}
-                                                value={tenant?.short_name || ''}
-                                                onChange={(e) => {
-                                                    const val = e.target.value;
-                                                    updateTenant({ short_name: val, slug: slugify(val) || tenant.slug });
-                                                }}
-                                                className={inputCls}
-                                            />
-                                        </Field>
-                                    </div>
-
-                                    <Field
-                                        label="URL personalizada (slug)"
-                                        htmlFor="t-slug"
-                                        hint={<>Tu formulario público: <span className="text-primary font-semibold">{formHost}/{tenant?.slug || '…'}/form</span></>}
-                                    >
-                                        <input
-                                            id="t-slug"
-                                            value={tenant?.slug || ''}
-                                            onChange={(e) => {
-                                                if (error) setError('');
-                                                updateTenant({ slug: slugify(e.target.value) });
-                                            }}
-                                            onBlur={(e) => {
-                                                if (!e.target.value || !slugify(e.target.value)) {
-                                                    setTenant({ ...tenant, slug: initialSlug });
-                                                }
-                                            }}
-                                            className={`${inputCls} font-mono text-primary`}
-                                            placeholder="ej: mi-crematorio"
-                                        />
-                                    </Field>
-
-                                    <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-                                        <Field label="RUT empresa" htmlFor="t-rut">
-                                            <input
-                                                id="t-rut"
-                                                value={tenant?.rut || ''}
-                                                onChange={(e) => updateTenant({ rut: formatRUT(e.target.value) })}
-                                                className={inputCls}
-                                                placeholder="12.345.678-9"
-                                            />
-                                        </Field>
-                                        <Field label="Representante legal" htmlFor="t-rep">
-                                            <input
-                                                id="t-rep"
-                                                value={tenant?.legal_rep_name || ''}
-                                                onChange={(e) => updateTenant({ legal_rep_name: e.target.value })}
-                                                className={inputCls}
-                                            />
-                                        </Field>
-                                        <Field label="RUT representante" htmlFor="t-reprut">
-                                            <input
-                                                id="t-reprut"
-                                                value={tenant?.legal_rep_rut || ''}
-                                                onChange={(e) => updateTenant({ legal_rep_rut: formatRUT(e.target.value) })}
-                                                className={inputCls}
-                                                placeholder="12.345.678-9"
-                                            />
-                                        </Field>
-                                    </div>
-                                </SectionCard>
-                            )}
-
-                            {active === 'contacto' && (
-                                <SectionCard icon={MapPin} title="Contacto" description="Se muestran en el pie del catálogo y en los documentos" footer={tenantFooter}>
-                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                                        <Field label={<><Phone size={12} /> Teléfono</>} htmlFor="t-phone">
-                                            <input
-                                                id="t-phone"
-                                                type="tel"
-                                                autoComplete="tel"
-                                                value={tenant?.phone || ''}
-                                                onChange={(e) => updateTenant({ phone: e.target.value })}
-                                                className={inputCls}
-                                                placeholder="+56 9 1234 5678"
-                                            />
-                                        </Field>
-                                        <Field label={<><Mail size={12} /> Correo de contacto</>} htmlFor="t-email">
-                                            <input
-                                                id="t-email"
-                                                type="email"
-                                                autoComplete="email"
-                                                value={tenant?.email || ''}
-                                                onChange={(e) => updateTenant({ email: e.target.value })}
-                                                className={inputCls}
-                                                placeholder="contacto@tucrematorio.cl"
-                                            />
-                                        </Field>
-                                    </div>
-                                    <Field label={<><MapPin size={12} /> Dirección</>} htmlFor="t-address">
-                                        <input
-                                            id="t-address"
-                                            autoComplete="street-address"
-                                            value={tenant?.address || ''}
-                                            onChange={(e) => updateTenant({ address: e.target.value })}
-                                            className={inputCls}
-                                            placeholder="Ej: Balmaceda 3726"
-                                        />
-                                    </Field>
-                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                                        <Field label="Ciudad" htmlFor="t-city">
-                                            <input
-                                                id="t-city"
-                                                value={tenant?.city || ''}
-                                                onChange={(e) => updateTenant({ city: e.target.value })}
-                                                className={inputCls}
-                                                placeholder="Ej: Calama"
-                                            />
-                                        </Field>
-                                        <Field label="Región" htmlFor="t-region">
-                                            <input
-                                                id="t-region"
-                                                value={tenant?.region || ''}
-                                                onChange={(e) => updateTenant({ region: e.target.value })}
-                                                className={inputCls}
-                                                placeholder="Ej: Antofagasta"
-                                            />
-                                        </Field>
-                                    </div>
-                                </SectionCard>
-                            )}
-
-                            {active === 'redes' && (
-                                <SectionCard icon={Share2} title="Redes y reseñas" description="Enlaces que se muestran a las familias" footer={tenantFooter}>
-                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                                        <Field label={<><Instagram size={12} /> Instagram</>} htmlFor="s-ig">
-                                            <input
-                                                id="s-ig"
-                                                value={tenant?.social_media?.instagram || ''}
-                                                onChange={(e) => updateSocial({ instagram: e.target.value })}
-                                                className={inputCls}
-                                                placeholder="@usuario"
-                                            />
-                                        </Field>
-                                        <Field label={<><Facebook size={12} /> Facebook</>} htmlFor="s-fb">
-                                            <input
-                                                id="s-fb"
-                                                value={tenant?.social_media?.facebook || ''}
-                                                onChange={(e) => updateSocial({ facebook: e.target.value })}
-                                                className={inputCls}
-                                                placeholder="fb.com/pagina"
-                                            />
-                                        </Field>
-                                        <Field label="TikTok" htmlFor="s-tt">
-                                            <input
-                                                id="s-tt"
-                                                value={tenant?.social_media?.tiktok || ''}
-                                                onChange={(e) => updateSocial({ tiktok: e.target.value })}
-                                                className={inputCls}
-                                                placeholder="@usuario"
-                                            />
-                                        </Field>
-                                        <Field label={<><Globe size={12} /> Página web</>} htmlFor="s-web">
-                                            <input
-                                                id="s-web"
-                                                value={tenant?.social_media?.website || ''}
-                                                onChange={(e) => updateSocial({ website: e.target.value })}
-                                                className={inputCls}
-                                                placeholder="https://…"
-                                            />
-                                        </Field>
-                                    </div>
-
-                                    {/* Reseñas de Google: se ofrece a la familia al entregar las cenizas */}
-                                    <div className="rounded-2xl border border-white/5 bg-black/10 p-4 sm:p-5">
-                                        <Field
-                                            label={<><Star size={12} /> Enlace de reseñas de Google</>}
-                                            htmlFor="s-review"
-                                            hint={<>Lo encuentras en tu Perfil de Empresa de Google → &quot;Pedir reseñas&quot;. Se muestra a la familia al entregar las cenizas (seguimiento y WhatsApp) y en la invitación a reseñas de Configuración → Reseñas en Google. Déjalo vacío para no mostrarlo.</>}
-                                        >
-                                            <input
-                                                id="s-review"
-                                                type="url"
-                                                value={tenant?.social_media?.google_review || ''}
-                                                onChange={(e) => updateSocial({ google_review: e.target.value })}
-                                                className={inputCls}
-                                                placeholder="https://g.page/r/XXXXXXXX/review"
-                                            />
-                                        </Field>
-                                    </div>
-                                </SectionCard>
-                            )}
-
-                        </form>
-                    )}
-
-                    {/* ---------- Seguridad ---------- */}
                     {active === 'seguridad' && (
                         <form onSubmit={handleChangePassword}>
                             <SectionCard
@@ -800,45 +375,6 @@ export default function ProfilePage() {
                     )}
                 </div>
             </div>
-
-            {/* Image Cropper Modal */}
-            {showCropper && cropSource && (
-                <ImageCropper
-                    image={cropSource}
-                    aspect={1} // Force 1:1 for Logos
-                    onCropComplete={handleCropComplete}
-                    onCancel={() => {
-                        setShowCropper(false);
-                        setCropSource(null);
-                        if (fileInputRef.current) fileInputRef.current.value = '';
-                    }}
-                    title="Recortar Logo (Cuadrado)"
-                />
-            )}
-
-            {/* Modal de Recarga en Cuenta Regresiva */}
-            {showRefreshModal && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
-                    <motion.div
-                        initial={{ scale: 0.9, opacity: 0 }}
-                        animate={{ scale: 1, opacity: 1 }}
-                        className="bg-neutral-900 border border-white/10 rounded-[2rem] p-8 max-w-sm w-full text-center space-y-6 shadow-2xl"
-                    >
-                        <div className="w-16 h-16 rounded-full bg-primary/10 text-primary flex items-center justify-center mx-auto">
-                            <Loader2 className="animate-spin" size={32} />
-                        </div>
-                        <div className="space-y-2">
-                            <h3 className="text-xl font-bold text-white">Actualizando configuración</h3>
-                            <p className="text-sm text-muted-foreground">
-                                Los datos de la empresa han sido guardados. La página se recargará automáticamente en:
-                            </p>
-                        </div>
-                        <div className="text-4xl font-extrabold text-primary font-mono">
-                            {countdown}s
-                        </div>
-                    </motion.div>
-                </div>
-            )}
         </div>
     );
 }

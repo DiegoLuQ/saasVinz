@@ -44,7 +44,6 @@ import QuickTrackingModal from '@/components/tenant/dashboard/QuickTrackingModal
 import SharePublicLinksModal from '@/components/tenant/dashboard/SharePublicLinksModal';
 import DashboardHeroCarousel from '@/components/tenant/dashboard/DashboardHeroCarousel';
 import OnboardingChecklist from '@/components/tenant/dashboard/OnboardingChecklist';
-import OfficialLinksGuide from '@/components/tenant/dashboard/OfficialLinksGuide';
 import SatisfactionCard from '@/components/tenant/dashboard/SatisfactionCard';
 import { useFeatures } from '@/hooks/useFeatures';
 import { useCanOpen } from '@/hooks/useCanOpen';
@@ -313,7 +312,6 @@ export default function DashboardPage() {
 
             {/* Primeros pasos de los crematorios nuevos */}
             <OnboardingChecklist />
-            <OfficialLinksGuide />
 
             {/* ALERTA DE STOCK CRÍTICO (Urnas / Insumos <= 3) */}
             {lowStockProducts.length > 0 && (

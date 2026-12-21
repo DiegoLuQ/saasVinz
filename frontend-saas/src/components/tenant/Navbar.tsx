@@ -538,13 +538,22 @@ export default function Navbar() {
                                                 </div>
                                             )}
                                         </div>
-                                        <button
-                                            type="button"
-                                            onClick={() => { setShowNotifications(false); router.push('/dashboard/registros'); }}
-                                            className="w-full border-t border-slate-200 dark:border-white/10 py-3 text-xs font-bold text-[#0284c7] dark:text-sky-300 hover:bg-slate-50 dark:hover:bg-white/5 transition-colors"
-                                        >
-                                            Ver registros del formulario (pendientes y eliminados)
-                                        </button>
+                                        <div className="grid grid-cols-2 border-t border-slate-200 dark:border-white/10">
+                                            <button
+                                                type="button"
+                                                onClick={() => { setShowNotifications(false); router.push('/dashboard/notificaciones'); }}
+                                                className="py-3 px-2 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/5 transition-colors border-r border-slate-200 dark:border-white/10"
+                                            >
+                                                Ver todas
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => { setShowNotifications(false); router.push('/dashboard/registros'); }}
+                                                className="py-3 px-2 text-xs font-bold text-[#0284c7] dark:text-sky-300 hover:bg-slate-50 dark:hover:bg-white/5 transition-colors"
+                                            >
+                                                Ver registros
+                                            </button>
+                                        </div>
                                     </motion.div>
                                 )}
                             </AnimatePresence>
@@ -614,7 +623,7 @@ export default function Navbar() {
                                                         <button
                                                             type="button"
                                                             onClick={() => {
-                                                                router.push('/dashboard/configuracion?tab=creditos');
+                                                                router.push('/dashboard/configuracion?seccion=plan&tarjeta=creditos');
                                                                 setShowUserMenu(false);
                                                             }}
                                                             className="mt-2 w-full rounded-lg bg-violet-600 py-1.5 text-[11px] font-bold text-white hover:bg-violet-700"
@@ -649,12 +658,12 @@ export default function Navbar() {
                                         )}
                                         {canOpen('/dashboard/roles-modulos') && (
                                             <Link
-                                                href="/dashboard/roles-modulos"
+                                                href="/dashboard/configuracion?seccion=equipo"
                                                 onClick={() => setShowUserMenu(false)}
                                                 className="flex items-center w-full p-2.5 rounded-xl hover:bg-slate-50 text-xs font-semibold text-slate-700 transition-all dark:hover:bg-slate-800 dark:text-slate-200"
                                             >
                                                 <ShieldCheck size={15} className="mr-2.5 text-slate-400" />
-                                                Roles y Módulos
+                                                Equipo y Roles
                                             </Link>
                                         )}
                                         <Link

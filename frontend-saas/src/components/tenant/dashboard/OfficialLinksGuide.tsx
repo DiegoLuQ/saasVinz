@@ -62,7 +62,7 @@ export default function OfficialLinksGuide() {
                 <div className="mt-5 flex flex-col-reverse sm:flex-row gap-2 sm:justify-end">
                     <button onClick={close} className="px-5 py-2.5 rounded-2xl text-sm font-bold text-muted-foreground hover:bg-white/5">Más tarde</button>
                     <button
-                        onClick={() => { close(); router.push('/dashboard/configuracion?tab=enlaces'); }}
+                        onClick={() => { close(); router.push('/dashboard/configuracion?seccion=catalogo&tarjeta=enlaces'); }}
                         className="bg-primary text-primary-foreground px-5 py-2.5 rounded-2xl text-sm font-bold flex items-center justify-center gap-2"
                     >
                         <Settings size={16} /> Ir a la configuración

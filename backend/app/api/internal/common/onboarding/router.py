@@ -111,46 +111,59 @@ from app.utils import tz
 ONBOARDING_DAYS = 90
 
 
-def _onboarding_steps(db: Session, tenant: models.Tenant) -> list[dict]:
+def _onboarding_steps(db: Session, tenant: models.Tenant) -> tuple[list[dict], dict]:
     from app.api.internal.common.models import FormSubmission
+    from app.api.internal.catalog.models import WeightPricing
+    from app.services import official_links
 
     def count(model, *filters):
         return db.query(_func.count(model.id)).filter(model.tenant_id == tenant.id, *filters).scalar() or 0
 
-    return [
-        {"key": "datos", "title": "Sube tu logo y completa tus datos",
+    links_status = official_links.status(db, tenant)
+
+    steps = [
+        {"key": "datos", "section": "crematorio", "title": "Sube tu logo y completa tus datos",
          "description": "Tu logo y contacto aparecen en certificados, seguimiento y formulario.",
-         "href": "/dashboard/configuracion?tab=general",
+         "href": "/dashboard/configuracion?seccion=crematorio",
          "done": bool(tenant.logo_url and tenant.phone and (tenant.address or tenant.city))},
-        {"key": "servicios", "title": "Agrega tus servicios y precios",
+        {"key": "servicios", "section": "catalogo", "title": "Agrega tus servicios y planes",
          "description": "Cremación individual, comunitaria, retiro a domicilio…",
          "href": "/dashboard/gestion-servicios",
          "done": count(models.Service) + count(models.Plan) > 0},
-        {"key": "flujo", "title": "Revisa las fases de tu servicio",
+        {"key": "precios", "section": "precios", "title": "Configura tus precios por peso",
+         "description": "Rangos de peso, tabla de precios y traslados por comuna.",
+         "href": "/dashboard/configuracion?seccion=precios",
+         "done": count(WeightPricing) > 0},
+        {"key": "enlaces", "section": "catalogo", "title": "Define tus enlaces oficiales",
+         "description": "Formulario oficial, catálogo de planes y catálogo de productos.",
+         "href": "/dashboard/configuracion?seccion=catalogo&tarjeta=enlaces",
+         "done": bool(links_status.get("complete"))},
+        {"key": "flujo", "section": "seguimiento", "title": "Revisa las fases de tu servicio",
          "description": "Son las etapas que la familia ve en el seguimiento.",
-         "href": "/dashboard/configuracion?tab=flujo",
+         "href": "/dashboard/configuracion?seccion=seguimiento&tarjeta=flujo",
          "done": count(models.WorkflowStep, models.WorkflowStep.is_active.is_(True)) > 0},
-        {"key": "formulario", "title": "Prueba tu formulario para familias",
+        {"key": "formulario", "section": "formulario", "title": "Prueba tu formulario para familias",
          "description": "Copia tu enlace y envíalo de prueba: el registro llega a tu panel.",
-         "href": "/dashboard/configuracion?tab=formulario",
+         "href": "/dashboard/configuracion?seccion=formulario",
          "done": count(FormSubmission) > 0},
-        {"key": "orden", "title": "Crea tu primera orden",
+        {"key": "orden", "section": None, "title": "Crea tu primera orden",
          "description": "Desde un registro del formulario o directamente en Recepción.",
          "href": "/dashboard/recepcion-pedidos",
          "done": count(models.CremationOC) > 0},
-        {"key": "equipo", "title": "Invita a alguien de tu equipo",
+        {"key": "equipo", "section": "equipo", "title": "Invita a alguien de tu equipo",
          "description": "Cada persona con su usuario y sus permisos.",
-         "href": "/dashboard/roles-modulos",
+         "href": "/dashboard/configuracion?seccion=equipo",
          "done": count(models.User, models.User.is_active.is_(True)) > 1},
     ]
+    return steps, links_status
 
 
 @router.get("/progress")
 def onboarding_progress(db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
     tenant = db.query(models.Tenant).filter(models.Tenant.id == current_user.tenant_id).first()
-    if not tenant or current_user.role != models.UserRole.admin:
-        return {"show": False, "steps": [], "done": 0, "total": 0}
-    steps = _onboarding_steps(db, tenant)
+    if not tenant or current_user.role not in (models.UserRole.admin, models.UserRole.creator):
+        return {"show": False, "steps": [], "done": 0, "total": 0, "missing_official_links": []}
+    steps, links_status = _onboarding_steps(db, tenant)
     done = sum(1 for s in steps if s["done"])
     created = tenant.created_at
     since = tz.get_now() - timedelta(days=ONBOARDING_DAYS)
@@ -159,7 +172,13 @@ def onboarding_progress(db: Session = Depends(get_db), current_user: models.User
     recent = bool(created and created >= since)
     eligible = tenant.signup_source == "self" or recent
     show = eligible and tenant.onboarding_dismissed_at is None and done < len(steps)
-    return {"show": show, "steps": steps, "done": done, "total": len(steps)}
+    return {
+        "show": show,
+        "steps": steps,
+        "done": done,
+        "total": len(steps),
+        "missing_official_links": links_status.get("missing_labels", []),
+    }
 
 
 @router.post("/dismiss")

@@ -86,7 +86,7 @@ export function GoogleReviewTab() {
                     <div>
                         <p className="font-bold">Falta tu enlace de reseñas de Google</p>
                         <p className="text-muted-foreground mt-1">
-                            Agrégalo en <Link href="/dashboard/perfil" className="text-primary font-semibold hover:underline">Perfil → Redes y reseñas</Link>.
+                            Agrégalo en <Link href="/dashboard/configuracion?seccion=crematorio&tarjeta=redes" className="text-primary font-semibold hover:underline">Mi crematorio → Redes y reseñas</Link>.
                             Sin él la invitación no se envía.
                         </p>
                     </div>
