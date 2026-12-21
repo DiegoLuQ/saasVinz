@@ -15,6 +15,7 @@ import DashboardBannerSettings from './DashboardBannerSettings';
 import TourContentSettings from './TourContentSettings';
 import FormTemplatesSettings from './FormTemplatesSettings';
 import FormBackgroundsSettings from './FormBackgroundsSettings';
+import ProcessGuideSettings from './ProcessGuideSettings';
 import CatalogThemesSettings from './CatalogThemesSettings';
 import TrackingTemplateSettings from './TrackingTemplateSettings';
 import ModuleTelemetrySettings from './ModuleTelemetrySettings';
@@ -382,6 +383,10 @@ export default function LandingConfigPage() {
 
                     {activeTab === 'fondos_formulario' && (
                         <FormBackgroundsSettings />
+                    )}
+
+                    {activeTab === 'proceso_cremacion' && (
+                        <ProcessGuideSettings />
                     )}
 
                     {activeTab === 'temas_catalogo' && (

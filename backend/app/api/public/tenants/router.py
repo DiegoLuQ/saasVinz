@@ -37,6 +37,8 @@ class TenantPublicInfo(BaseModel):
     form_background: dict | None = None
     # «Llenar con datos de prueba» (services/demo_tenant.form_autofill_allowed)
     demo_tools: bool = False
+    # Guía «Proceso de cremación» (services/process_guide.py); None = apagada
+    process_guide: dict | None = None
 
     class Config:
         from_attributes = True
@@ -64,6 +66,10 @@ def get_tenant_by_slug(slug: str, token: str | None = None, form: str | None = N
     from app.services.demo_tenant import form_autofill_allowed, is_demo
     info.demo_tools = form_autofill_allowed(tenant)
     info.track_form = is_official(tenant, form) and not is_demo(tenant)
+    from app.services import process_guide as _pg
+    guide = _pg.resolve(db, tenant)
+    info.process_guide = {k: v for k, v in guide.items() if k != "email_image_url"} if guide else None
+    form_config.pop("process_guide", None)
     info.form_config = form_config
     from app.services.form_backgrounds import resolve as _resolve_bg
     info.form_background = _resolve_bg(db, tenant, form)

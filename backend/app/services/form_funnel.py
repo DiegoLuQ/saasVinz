@@ -11,7 +11,7 @@ mide el tiempo entre pasos). Eventos:
   open · step_view:<paso> · field_error:<campo> · field_touch:<paso>.<campo> · back:<paso> · size_select ·
   service_select · photo_add ·
   welcome_shown · welcome_video_offer · welcome_video · welcome_close · end_video ·
-  souvenir_click · card_download · whatsapp_click ·
+  souvenir_click · card_download · process_view · whatsapp_click ·
   submit_click · submit_error · submitted
 """
 from __future__ import annotations
@@ -35,7 +35,7 @@ STEP_LABELS = {"familia": "Familia", "angel": "Ángel", "camino": "Camino", "rec
                "resumen": "Resumen", "submit_click": "Pulsó «Enviar»", "submitted": "Enviado"}
 WITH_DETAIL = {"step_view": STEPS, "back": STEPS, "field_error": None, "field_touch": None}
 KINDS = ("open", "step_view", "field_error", "field_touch", "back", "size_select", "service_select", "photo_add",
-         "welcome_shown", "welcome_video_offer", "welcome_video", "welcome_close", "end_video", "souvenir_click", "card_download", "whatsapp_click", "submit_click", "submit_error", "submitted")
+         "welcome_shown", "welcome_video_offer", "welcome_video", "welcome_close", "end_video", "souvenir_click", "card_download", "process_view", "whatsapp_click", "submit_click", "submit_error", "submitted")
 CLICK_LABELS = {
     "size_select": "Eligió tamaño",
     "service_select": "Eligió plan o servicio",
@@ -45,6 +45,7 @@ CLICK_LABELS = {
     "submit_error": "Error al enviar",
     "souvenir_click": "Entró al catálogo de productos (tiendita de recuerdos)",
     "card_download": "Descargó la imagen conmemorativa",
+    "process_view": "Abrió «Proceso de cremación»",
     "whatsapp_click": "Escribió por WhatsApp",
 }
 FIELD_LABELS = {
@@ -74,6 +75,7 @@ PHASE_ACTIONS = {
     "resumen": [("submit_click", "Pulsó «Enviar»"), ("submit_error", "Error al enviar")],
     "enviado": [("card_download", "Descargó la imagen conmemorativa"),
                 ("souvenir_click", "Entró al catálogo de productos (tiendita)"),
+                ("process_view", "Abrió «Proceso de cremación»"),
                 ("whatsapp_click", "Escribió por WhatsApp"),
                 ("end_video", "Vio el video final")],
 }

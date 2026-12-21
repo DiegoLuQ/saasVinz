@@ -267,6 +267,67 @@ def update_form_background(
     return {"choices": fb.set_choices(db, tenant, payload)}
 
 
+@router.get("/process-guide")
+def get_process_guide(
+    db: Session = Depends(get_db),
+    tenant_id: int = Depends(get_tenant_id),
+    _: models.User = Depends(check_permission("configuracion", "view"))
+):
+    """Guía «Proceso de cremación» del crematorio + la imagen predeterminada de Vinzer."""
+    from app.services import process_guide as pg
+    tenant = db.query(models.Tenant).filter(models.Tenant.id == tenant_id).first()
+    if not tenant:
+        raise HTTPException(status_code=404, detail="Empresa no encontrada")
+    return pg.tenant_status(db, tenant)
+
+
+@router.put("/process-guide")
+def update_process_guide(
+    payload: Dict[str, Any],
+    db: Session = Depends(get_db),
+    tenant_id: int = Depends(get_tenant_id),
+    _: models.User = Depends(check_permission("configuracion", "edit")),
+    _f: bool = Depends(FORM_FEATURE)
+):
+    """{enabled, source: default|own, title, intro} (claves ausentes = sin cambio)."""
+    from app.services import process_guide as pg
+    tenant = db.query(models.Tenant).filter(models.Tenant.id == tenant_id).first()
+    if not tenant:
+        raise HTTPException(status_code=404, detail="Empresa no encontrada")
+    return pg.save_tenant(db, tenant, payload or {})
+
+
+@router.post("/process-guide/image")
+def upload_process_guide_image(
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    tenant_id: int = Depends(get_tenant_id),
+    _: models.User = Depends(check_permission("configuracion", "edit")),
+    _f: bool = Depends(FORM_FEATURE)
+):
+    """Imagen propia del proceso (2:3, 1:1 o 16:9): WebP para la web + JPG para el correo."""
+    from app.services import process_guide as pg
+    tenant = db.query(models.Tenant).filter(models.Tenant.id == tenant_id).first()
+    if not tenant:
+        raise HTTPException(status_code=404, detail="Empresa no encontrada")
+    return pg.set_tenant_image(db, tenant, file.file.read(pg.MAX_UPLOAD + 1))
+
+
+@router.delete("/process-guide/image")
+def delete_process_guide_image(
+    db: Session = Depends(get_db),
+    tenant_id: int = Depends(get_tenant_id),
+    _: models.User = Depends(check_permission("configuracion", "edit")),
+    _f: bool = Depends(FORM_FEATURE)
+):
+    """Quita la imagen propia: vuelve a la predeterminada de Vinzer."""
+    from app.services import process_guide as pg
+    tenant = db.query(models.Tenant).filter(models.Tenant.id == tenant_id).first()
+    if not tenant:
+        raise HTTPException(status_code=404, detail="Empresa no encontrada")
+    return pg.remove_tenant_image(db, tenant)
+
+
 @router.get("/catalog-hero")
 def get_catalog_hero(
     db: Session = Depends(get_db),
@@ -382,6 +443,8 @@ def update_form_config(
             raise HTTPException(status_code=400, detail="Tabla de precios no encontrada")
     # El fondo del formulario se guarda aparte (PUT /form-background): se conserva
     new_cfg["backgrounds"] = old_cfg.get("backgrounds") or {"main": None}
+    # La guía «Proceso de cremación» también se guarda aparte (PUT /process-guide)
+    new_cfg["process_guide"] = old_cfg.get("process_guide")
     # Videos nuevos: plan PRO/ULTRA y duración comprobada; los subidos que ya no se usan se borran.
     unused_keys = form_video.validate_new_config(tenant, old_cfg, new_cfg)
     tenant.form_config = new_cfg

@@ -313,6 +313,8 @@ class SaaSConfig(Base):
     form_templates = Column(JSON, nullable=True)
     # Fondos del formulario de las familias (services/form_backgrounds.py); NULL = ninguno (cielo animado)
     form_backgrounds = Column(JSON, nullable=True)
+    # Imagen predeterminada de la guía «Proceso de cremación» (services/process_guide.py); NULL = ninguna
+    process_guide = Column(JSON, nullable=True)
     # Temas del catálogo de planes (services/catalog_themes.py); NULL = ninguno
     catalog_themes = Column(JSON, nullable=True)
     # Plantilla por defecto para el seguimiento público (classic | warm | modern)

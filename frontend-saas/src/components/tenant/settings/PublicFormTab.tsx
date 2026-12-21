@@ -47,6 +47,7 @@ import PriceListsSection, { PRICE_LIST_STATUS, type PriceList } from './PriceLis
 import TierIconField from './TierIconField';
 import TransportSection from './TransportSection';
 import FormBackgroundPicker from './FormBackgroundPicker';
+import ProcessGuideCard from './ProcessGuideCard';
 import {
     formatCLP,
     MAX_FIELD_LABEL,
@@ -2168,6 +2169,9 @@ export function PublicFormTab() {
                             />
                             <p className="text-[11px] text-slate-500 dark:text-muted-foreground text-right">{familyNotice.length}/{MAX_FAMILY_NOTICE}</p>
                         </div>
+
+                        {/* 4. Guía «Proceso de cremación» (guarda aparte; todos los planes) */}
+                        <ProcessGuideCard />
                     </section>
                 )}
 

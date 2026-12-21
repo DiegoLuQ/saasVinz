@@ -167,6 +167,16 @@ async def send_submission_notifications(
                 except Exception as e:
                     logger.warning("[EMAIL] No se pudo armar el bloque de recuerdos (%s): %s", submission_code, e)
 
+                # Guía «Proceso de cremación» (si el crematorio la activó): abre el tracking con el modal
+                process_card = None
+                try:
+                    from app.services import process_guide
+                    sep = "&" if "?" in tracking_link else "?"
+                    process_card = process_guide.email_card(
+                        process_guide.resolve(db, tenant), f"{tracking_link}{sep}proceso=1", pet_name)
+                except Exception as e:
+                    logger.warning("[EMAIL] No se pudo armar la guía del proceso (%s): %s", submission_code, e)
+
                 try:
                     await send_action_email(
                         to=customer_email,
@@ -188,6 +198,7 @@ async def send_submission_notifications(
                         products=souvenirs,
                         whatsapp_card=whatsapp_card,  # mismo enlace/mensaje que la pantalla final
                         notice={"title": "Ten en cuenta", "text": family_notice} if family_notice else None,
+                        process_card=process_card,
                     )
                     logger.info("[EMAIL] Confirmación enviada a la familia: %s (%s)", customer_email, submission_code)
                 except Exception as e:
