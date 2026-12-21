@@ -14,6 +14,7 @@ import GenerateMissingModal from './GenerateMissingModal';
 import RedoFarewellCardModal from './RedoFarewellCardModal';
 import PetCollageModal from './PetCollageModal';
 import PetCollageCard from './PetCollageCard';
+import { PET_COLLAGE_MAX, petCollagePhotos } from '@/lib/tenant/petCollage';
 import { useFeatures } from '@/hooks/useFeatures';
 
 const KIND_LABEL: Record<TemplateExport['kind'], string> = {
@@ -77,9 +78,12 @@ interface Props {
  */
 export default function GeneratedImagesSection({ orderId, petId, petName, dedication, photoUrl, photos, petPhotos, farewellTemplateConfig, certificate, certMissing }: Props) {
     const { hasFeature } = useFeatures();
-    // Collage de la mascota (hasta 3 fotos, solo PRO/ULTRA): se arma y descarga en el navegador.
+    // Collage de la mascota (solo PRO/ULTRA): se arma y descarga en el navegador. Solo se crea
+    // cuando la mascota tiene 3 fotos distintas; con menos se avisa cuántas faltan.
     const collagePhotos = (petPhotos?.length ? petPhotos : photos || []).filter(Boolean);
-    const collageOn = hasFeature('certificados:collage_mascota', false) && !!petId && collagePhotos.length > 0;
+    const collagePhotoCount = petCollagePhotos(collagePhotos).length;
+    const collageFeature = hasFeature('certificados:collage_mascota', false) && !!petId;
+    const collageOn = collageFeature && collagePhotoCount >= PET_COLLAGE_MAX;
     const [collageOpen, setCollageOpen] = useState(false);
     const { showToast } = useToast();
     const queryClient = useQueryClient();
@@ -296,6 +300,15 @@ export default function GeneratedImagesSection({ orderId, petId, petName, dedica
             {/* Collage de la mascota, ya armado (no se guarda: se dibuja al abrir la orden) */}
             {collageOn && petId && (
                 <PetCollageCard petId={petId} petName={petName} photos={collagePhotos} onEdit={() => setCollageOpen(true)} />
+            )}
+            {collageFeature && !collageOn && (
+                <div className="flex items-center gap-2.5 rounded-xl border border-dashed border-fuchsia-500/30 bg-fuchsia-500/[0.03] px-3 py-2.5">
+                    <LayoutGrid size={14} className="shrink-0 text-fuchsia-600/70 dark:text-fuchsia-400/70" />
+                    <p className="text-[11px] text-muted-foreground">
+                        El collage de {petName || 'la mascota'} se crea cuando tiene {PET_COLLAGE_MAX} fotos.
+                        {' '}Ahora tiene {collagePhotoCount}: {collagePhotoCount === PET_COLLAGE_MAX - 1 ? 'falta 1' : `faltan ${PET_COLLAGE_MAX - collagePhotoCount}`}.
+                    </p>
+                </div>
             )}
 
             {/* Contenido principal: listado o estado vacío */}

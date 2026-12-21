@@ -51,8 +51,9 @@ def portrait_is_main(memorial) -> bool:
 
 def collage(db: Session, memorial) -> Optional[dict]:
     """Datos para armar el collage de la mascota en el navegador de la familia, o None.
-    Requiere la plantilla predeterminada del SuperAdmin y que el plan del crematorio
-    incluya el collage de la mascota."""
+    Requiere la plantilla predeterminada del SuperAdmin, que el plan del crematorio
+    incluya el collage de la mascota y que el memorial tenga 3 fotos distintas
+    (misma regla que la orden, decisión 2026-12-20)."""
     from app.services import image_template_ai, pet_collage, plan_features
     tenant = getattr(memorial, "tenant", None)
     pet = getattr(memorial, "pet", None)
@@ -71,9 +72,9 @@ def collage(db: Session, memorial) -> Optional[dict]:
         u = normalize_image_url(u) if u else None
         if u and u.startswith("http") and u not in photos:
             photos.append(u)
+    if len(photos) < pet_collage.MAX_PHOTOS:
+        return None  # con menos de 3 fotos no se arma el collage
     photos = photos[:pet_collage.MAX_PHOTOS]
-    if not photos:
-        return None
     bindings = image_template_ai.template_bindings(pet, None, tenant)
     return {
         "template": {
