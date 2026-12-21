@@ -84,3 +84,45 @@ def test_dos_diseños_a_la_vez_no_gastan_doble(db, world, template):
     assert sorted(map(str, results)) == ["409", "ok"], results
     db.expire_all()
     assert ai_credits.get_balance(db, db.query(models.Tenant).get(world["tenant_a"])).extra_remaining == 0
+
+
+def test_cambiar_creditos_del_plan_ajusta_el_mes_en_curso(client, auth, db, world):
+    """Antes el nuevo valor recién aplicaba el mes siguiente: el crematorio seguía con el anterior."""
+    tenant = db.query(models.Tenant).get(world["tenant_a"])
+    plan = tenant.effective_plan or tenant.subscription_plan
+    original = plan.ai_monthly_credits or 0
+    try:
+        plan.ai_monthly_credits = 3
+        db.commit()
+        bal = ai_credits.get_balance(db, tenant, lock=True)
+        bal.monthly_granted, bal.monthly_remaining = 3, 1  # ya gastó 2 de 3
+        db.commit()
+
+        # El SuperAdmin sube el plan a 10 en Créditos → Configuración
+        r = client.put(f"/api/internal/creator/ai-credits/plans/{plan.id}", headers=auth("creator"),
+                       json={"ai_monthly_credits": 10})
+        assert r.status_code == 200, r.text
+        row = next(x for x in client.get("/api/internal/creator/ai-credits/balances", headers=auth("creator")).json()["items"]
+                   if x["tenant_id"] == tenant.id)
+        assert row["monthly_remaining"] == 8  # vista previa en el panel, sin escribir
+        db.expire_all()
+        bal = ai_credits.get_balance(db, tenant)
+        db.commit()
+        assert (bal.monthly_granted, bal.monthly_remaining) == (10, 8)  # 1 + 7 de diferencia
+        assert db.query(models.AiCreditLedger).filter(
+            models.AiCreditLedger.tenant_id == tenant.id, models.AiCreditLedger.reason == "monthly_adjust",
+            models.AiCreditLedger.delta == 7).count() >= 1
+
+        # Bajarlo nunca deja el saldo negativo
+        plan.ai_monthly_credits = 2
+        db.commit()
+        db.expire_all()
+        bal = ai_credits.get_balance(db, tenant)
+        db.commit()
+        assert (bal.monthly_granted, bal.monthly_remaining) == (2, 0)
+    finally:
+        plan.ai_monthly_credits = original
+        db.commit()
+        db.expire_all()
+        ai_credits.get_balance(db, tenant)
+        db.commit()

@@ -108,6 +108,7 @@ const PURCHASE_STATUS: Record<PurchaseRow['status'], { label: string; cls: strin
 const REASONS: Record<string, string> = {
     monthly_grant: 'Créditos del plan',
     monthly_expire: 'Vencen créditos del mes',
+    monthly_adjust: 'Cambio de créditos del plan',
     gift: 'Regalo',
     purchase: 'Compra',
     consume: 'Uso (diseño)',
