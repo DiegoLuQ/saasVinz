@@ -216,6 +216,7 @@ def render_vinzer_email(
     review_card: dict | None = None,
     whatsapp_card: dict | None = None,
     notice: dict | None = None,
+    process_card: dict | None = None,
 ) -> str:
     """HTML del correo. Los textos son planos (se escapan).
 
@@ -293,6 +294,25 @@ def render_vinzer_email(
             '<p style="margin: 0 0 14px 0; font-size: 12px; color: #64748b; word-break: break-all;">'
             '¿No funciona el botón? Copia este enlace en tu navegador:<br>'
             f'<a href="{url}" style="color: #0e7490;">{esc(button_url)}</a></p>'
+        )
+    # Guía «Proceso de cremación» (services/process_guide.py): {title, text, image_url (JPG:
+    # Outlook no muestra WebP), url, button_label}. Solo en el correo de confirmación.
+    process_html = ""
+    if process_card and process_card.get("image_url") and process_card.get("url"):
+        p_url = esc(process_card["url"], quote=True)
+        process_html = (
+            '<div style="margin: 8px 0 22px 0; padding: 18px; border-radius: 16px; background: #f0f9ff; border: 1px solid #bae6fd; text-align: center;">'
+            '<p style="margin: 0 0 4px 0; font-size: 11px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; color: #0369a1;">Transparencia en cada etapa</p>'
+            f'<p style="margin: 0 0 8px 0; font-size: 18px; line-height: 1.3; font-weight: 800; color: #0A192F;">{esc(process_card.get("title") or "")}</p>'
+            f'<p style="margin: 0 0 14px 0; font-size: 14px; line-height: 1.55; color: #475569; white-space: pre-wrap;">{esc(process_card.get("text") or "")}</p>'
+            f'<a href="{p_url}" style="text-decoration: none;"><img src="{esc(process_card["image_url"], quote=True)}" '
+            f'alt="{esc(process_card.get("title") or "Proceso de cremación")}" width="500" '
+            'style="display: block; width: 100%; max-width: 500px; height: auto; margin: 0 auto 16px auto; border-radius: 12px; border: 0;"></a>'
+            '<table role="presentation" cellpadding="0" cellspacing="0" style="margin: 0 auto;"><tr>'
+            '<td style="border-radius: 12px; background: #0369a1;">'
+            f'<a href="{p_url}" style="display: inline-block; padding: 12px 26px; font-weight: 700; font-size: 14px; color: #ffffff; text-decoration: none;">'
+            f'{esc(process_card.get("button_label") or "Ver el proceso completo")}</a></td></tr></table>'
+            '</div>'
         )
     # Bloque de productos (p. ej. «Recuerdos para honrar a X»): {title, subtitle, items:
     # [{name, price, image_url}], button_label, url}. Grilla de 3 columnas (2 en móvil no
@@ -408,7 +428,7 @@ def render_vinzer_email(
   <tr><td style="padding: 30px 28px 26px 28px; color: #0f172a; font-size: 15px; line-height: 1.65;">
     {kicker_html}
     <h1 style="margin: 0 0 18px 0; font-size: 22px; line-height: 1.3; color: #0A192F;">{esc(title)}</h1>
-    {body}{button}{review_html}{shop}{note}
+    {body}{button}{process_html}{review_html}{shop}{note}
   </td></tr>
   <tr><td style="background: #0A192F; padding: 24px 28px; text-align: center; font-size: 13px; line-height: 1.7; color: #94a3b8;">
     {eslogan}
@@ -451,6 +471,7 @@ async def send_action_email(
     review_card: dict | None = None,
     whatsapp_card: dict | None = None,
     notice: dict | None = None,
+    process_card: dict | None = None,
 ) -> None:
     """Correo transaccional: título, párrafos (texto plano) y un botón opcional.
     Con `brand` sale con la marca de un crematorio («Crematorio X vía Vinzer»);
@@ -460,7 +481,7 @@ async def send_action_email(
     if not recipients:
         return  # solo direcciones de ejemplo: no se envía
     html_body = render_vinzer_email(title, paragraphs, button_label, button_url, footer, kicker, brand, rows, image_url, products,
-                                    highlight, preheader, review_card, whatsapp_card, notice)
+                                    highlight, preheader, review_card, whatsapp_card, notice, process_card)
     if not reply_to:
         reply_to = _brand().get("correo") or None
     await fm.send_message(MessageSchema(

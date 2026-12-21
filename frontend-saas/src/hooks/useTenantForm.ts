@@ -1,4 +1,5 @@
 import { type AgeUnit } from '@/lib/petAge';
+import type { PublicProcessGuide } from '@/components/public/ProcessGuideModal';
 import type { PublicTransport } from '@/lib/transport';
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { apiRequest, API_BASE_URL } from '@/lib/api';
@@ -39,6 +40,8 @@ export interface Tenant {
     form_background?: PublicFormBackground | null;
     /** Muestra «Llenar con datos de prueba» (crematorio demo o entorno de desarrollo) */
     demo_tools?: boolean;
+    /** Guía «Proceso de cremación» (components/public/ProcessGuideModal.tsx); null = apagada */
+    process_guide?: PublicProcessGuide | null;
 }
 
 export interface PublicFormBackground {

@@ -1,6 +1,6 @@
 import {
     Activity, Bot, Building2, ClipboardList, Database, ImageIcon, Landmark, Layout, MessageCircle,
-    MonitorPlay, Palette, Phone, Share2, type LucideIcon,
+    MonitorPlay, Palette, Phone, Share2, Sparkles, type LucideIcon,
 } from 'lucide-react';
 
 /**
@@ -32,6 +32,7 @@ export const CONFIG_SECTIONS: ConfigSection[] = [
             { id: 'panel', label: 'Banner del panel', icon: ImageIcon },
             { id: 'formularios', label: 'Plantillas de formulario', icon: ClipboardList },
             { id: 'fondos_formulario', label: 'Fondos del formulario', icon: ImageIcon },
+            { id: 'proceso_cremacion', label: 'Proceso de cremación', icon: Sparkles },
             { id: 'temas_catalogo', label: 'Temas de catálogo', icon: ImageIcon },
             { id: 'seguimiento', label: 'Diseño de seguimiento', icon: Palette },
         ],

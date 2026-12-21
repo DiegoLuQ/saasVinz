@@ -226,6 +226,7 @@ def get_tracking_info(
             tenant_plan=tenant_plan_name,
             show_vinzer_brand=_show_brand(tenant),
             souvenir_store_url=_store_url(db, tenant, token),
+            process_guide=_process_guide(db, tenant),
             tracking_template=active_tpl,
             tracking_template_config=tpl_config,
         )
@@ -363,6 +364,7 @@ def get_tracking_info(
         feedback_enabled=delivered and feature_on(tenant),
         feedback={"rating": fb.rating, "comment": fb.comment} if fb else None,
         souvenir_store_url=_store_url(db, tenant, token),
+        process_guide=_process_guide(db, tenant),
         tracking_template=active_tpl,
         tracking_template_config=tpl_config,
     )
@@ -418,6 +420,15 @@ def _resolve_pet_ai_design(db: Session, tenant: models.Tenant, pet: models.Pet) 
         db.rollback()
         return None
     return None
+
+
+def _process_guide(db, tenant):
+    try:
+        from app.services import process_guide
+        g = process_guide.resolve(db, tenant)
+        return {k: v for k, v in g.items() if k != "email_image_url"} if g else None
+    except Exception:
+        return None
 
 
 def _store_url(db, tenant, ref=None):

@@ -159,6 +159,12 @@ export const FAQS: Faq[] = [
         a: 'Sí, en «Bienvenida y avisos». El mensaje puede ser general o distinto en cada formulario específico. El botón «Ver video» (hasta 30 segundos, subido o desde Vimeo / Cloudflare Stream) está disponible en los planes PRO y ULTRA.',
         href: '/dashboard/configuracion?tab=formulario', linkText: 'Bienvenida y avisos', feature: 'configuracion:formulario',
     },
+    {
+        category: 'Formulario público',
+        q: '¿Cómo le explico a la familia el proceso de cremación?',
+        a: 'En «Bienvenida y avisos» → «Proceso de cremación» activa la guía (viene apagada). Puedes usar la infografía de Vinzer o subir tu propia imagen (vertical 2:3, cuadrada 1:1 u horizontal 16:9) y escribir un título y una introducción. Al enviar el formulario, la familia ve el botón «Conoce el proceso de cremación», que abre la imagen; también va en el correo de confirmación, junto al enlace del seguimiento, y en la página de seguimiento.',
+        href: '/dashboard/configuracion?tab=formulario', linkText: 'Bienvenida y avisos', feature: 'configuracion:formulario',
+    },
 
     // --- Registros y órdenes ---
     {

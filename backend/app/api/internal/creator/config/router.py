@@ -52,6 +52,49 @@ def update_form_templates(
     return {"templates": templates, "is_default": is_default, **form_templates.catalog()}
 
 
+@router.get("/process-guide")
+def get_process_guide_default(
+    db: Session = Depends(get_db),
+    current_creator: models.User = Depends(auth.get_current_creator)
+):
+    """Imagen predeterminada de la guía «Proceso de cremación» + cuántos crematorios la activaron."""
+    from app.services import process_guide as pg
+    return {"default": pg.get_default(db), "default_title": pg.DEFAULT_TITLE, "usage": pg.usage(db),
+            "limits": {"title": pg.MAX_TITLE, "intro": pg.MAX_INTRO}}
+
+
+@router.put("/process-guide")
+def update_process_guide_default(
+    payload: dict,
+    db: Session = Depends(get_db),
+    current_creator: models.User = Depends(auth.get_current_creator)
+):
+    """{title, intro}: textos por defecto (el crematorio puede escribir los suyos)."""
+    from app.services import process_guide as pg
+    return {"default": pg.save_default_texts(db, payload or {})}
+
+
+@router.post("/process-guide/image")
+def upload_process_guide_default_image(
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    current_creator: models.User = Depends(auth.get_current_creator)
+):
+    """Imagen predeterminada (2:3, 1:1 o 16:9): WebP para la web + JPG para el correo."""
+    from app.services import process_guide as pg
+    return {"default": pg.set_default_image(db, file.file.read(pg.MAX_UPLOAD + 1))}
+
+
+@router.delete("/process-guide/image")
+def delete_process_guide_default_image(
+    db: Session = Depends(get_db),
+    current_creator: models.User = Depends(auth.get_current_creator)
+):
+    """Quita la predeterminada: los crematorios sin imagen propia dejan de mostrar la guía."""
+    from app.services import process_guide as pg
+    return {"default": pg.remove_default_image(db)}
+
+
 @router.get("/form-backgrounds")
 def get_form_backgrounds(
     db: Session = Depends(get_db),

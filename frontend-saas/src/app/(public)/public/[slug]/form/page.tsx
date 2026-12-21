@@ -33,6 +33,7 @@ import {
 import Image from 'next/image';
 import AngelWhatsappCard from '@/components/public/AngelWhatsappCard';
 import ContractSummaryCard from '@/components/public/ContractSummaryCard';
+import ProcessGuideModal, { ProcessGuideButton } from '@/components/public/ProcessGuideModal';
 import Link from 'next/link';
 import html2canvas from 'html2canvas';
 
@@ -104,6 +105,7 @@ export default function TenantFormPage() {
     const [copiedTrackLink, setCopiedTrackLink] = React.useState(false);
     const [isDownloadingCard, setIsDownloadingCard] = React.useState(false);
     const [watchingEndVideo, setWatchingEndVideo] = React.useState(false);
+    const [showProcessGuide, setShowProcessGuide] = React.useState(false);
     const cardExportRef = React.useRef<HTMLDivElement>(null);
 
     const handleDownloadCard = async () => {
@@ -525,6 +527,27 @@ export default function TenantFormPage() {
 
                     {/* Lo práctico (código, próximos pasos, plazo) y lo opcional, más abajo */}
                     <div className="lg:max-w-2xl lg:mx-auto lg:mt-8">
+                    {/* Guía «Proceso de cremación» (si el crematorio la activó; services/process_guide.py).
+                        En embed abre la imagen aparte: un modal fijo en un iframe alto puede quedar fuera de vista. */}
+                    {tenant.process_guide && (
+                        <>
+                            <ProcessGuideButton
+                                petName={petData.name}
+                                onClick={() => {
+                                    trackFormEvent('process_view');
+                                    if (isEmbed) window.open(tenant.process_guide!.image_url, '_blank', 'noopener');
+                                    else setShowProcessGuide(true);
+                                }}
+                            />
+                            {!isEmbed && (
+                                <ProcessGuideModal
+                                    guide={tenant.process_guide}
+                                    open={showProcessGuide}
+                                    onClose={() => setShowProcessGuide(false)}
+                                />
+                            )}
+                        </>
+                    )}
                     {/* Resumen de lo contratado: bajo la tarjeta conmemorativa, sobre la tiendita */}
                     <ContractSummaryCard
                         petName={petData.name}

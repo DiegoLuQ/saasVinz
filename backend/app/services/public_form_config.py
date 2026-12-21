@@ -295,7 +295,14 @@ def normalize_form_config(raw: Any) -> dict:
         "custom_forms": custom_forms,
         # Fondo elegido por formulario (services/form_backgrounds.py); se edita aparte
         "backgrounds": _clean_bg_choices(raw.get("backgrounds")),
+        # Guía «Proceso de cremación» (services/process_guide.py); se edita aparte
+        "process_guide": _clean_process_guide(raw.get("process_guide")),
     }
+
+
+def _clean_process_guide(raw: Any) -> dict:
+    from app.services.process_guide import clean_tenant
+    return clean_tenant(raw)
 
 
 def _clean_bg_choices(raw: Any) -> dict:
