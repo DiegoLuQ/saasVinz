@@ -7,13 +7,15 @@
  * Backend: GET /api/internal/kpis?year=&month= (app/services/kpis.py).
  */
 import React, { useMemo, useState } from 'react';
+import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import {
     BarChart3, Building2, ClipboardList, Dog, Flame, Heart, Loader2, MapPin, Package, Receipt, Stethoscope, Wallet, Wrench, Layers,
-    Search, ArrowDown, Scale, Sparkles,
+    Search, ArrowDown, Scale, Sparkles, Calculator, Lock,
 } from 'lucide-react';
 import { apiRequest } from '@/lib/tenant/api';
 import { useCurrentUser } from '@/hooks/useSessionBootstrap';
+import { useCanOpen } from '@/hooks/useCanOpen';
 import TenantPlanImpactWidget from '@/components/tenant/indicadores/TenantPlanImpactWidget';
 
 /** `pending` (servicios especiales): órdenes con el servicio «a cotizar» aún en $0. */
@@ -313,6 +315,8 @@ const STATUS_SUBTITLES: Record<OrderStatusFilter, (period: string) => string> = 
 export default function IndicadoresPage() {
     const currentUser = useCurrentUser();
     const isOwner = OWNER.includes(currentUser?.role ?? '');
+    const { canOpen } = useCanOpen();
+    const simulator = '/dashboard/indicadores/simulador';
     const now = new Date();
     const [year, setYear] = useState(now.getFullYear());
     const [month, setMonth] = useState<number | null>(now.getMonth() + 1);
@@ -344,6 +348,9 @@ export default function IndicadoresPage() {
                     </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
+                    <Link href={simulator} className="inline-flex items-center gap-2 rounded-xl bg-[#2a78d6] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#2369bd]">
+                        <Calculator size={16} /> Simulador de precios {!canOpen(simulator) && <Lock size={13} aria-label="No incluido en tu plan" />}
+                    </Link>
                     <select aria-label="Estado" value={status} onChange={e => setStatus(e.target.value as OrderStatusFilter)} className={selectCls}>
                         {STATUS_OPTIONS.map(opt => (
                             <option key={opt.key} value={opt.key}>{opt.label}</option>

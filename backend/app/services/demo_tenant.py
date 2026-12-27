@@ -128,6 +128,7 @@ _TENANT_TABLES = [
     "rec_recuerdos",
     "web_form_events", "web_form_submissions",
     "inv_catalog_events", "inv_catalog_tokens",
+    "srv_price_simulations",
     "srv_plan_products", "srv_plan_services", "srv_plans", "srv_weight_pricing", "srv_price_lists", "srv_services",
     "inv_products", "inv_categories", "inv_providers",
     "crm_pets", "crm_customers", "crm_agreements", "ptn_partner_links",

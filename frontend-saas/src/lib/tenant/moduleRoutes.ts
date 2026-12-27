@@ -51,12 +51,13 @@ const ROUTE_FEATURES: { prefix: string; feature: string; exact?: boolean }[] = [
     { prefix: '/dashboard/partners', feature: 'veterinarios:gestionar' },
     { prefix: '/dashboard/roles-modulos', feature: 'configuracion:roles' },
     { prefix: '/dashboard/convenios', feature: 'clientes:convenios' },
+    { prefix: '/dashboard/indicadores/simulador', feature: 'dashboard:simulador' },
     { prefix: '/dashboard/indicadores', feature: 'dashboard:metricas' },
 ];
 
 /** Características que, sin valor guardado en el plan, NO se incluyen (el resto sí).
  * Mismo criterio que el backend (NAME_FALLBACK / feature_on). */
-const FEATURE_OFF_BY_DEFAULT = new Set(['configuracion:resena_google', 'certificados:video_homenaje', 'certificados:collage_mascota']);
+const FEATURE_OFF_BY_DEFAULT = new Set(['configuracion:resena_google', 'certificados:video_homenaje', 'certificados:collage_mascota', 'dashboard:simulador']);
 
 /** Valor por defecto de una característica cuando el plan no la tiene guardada. */
 export function featureDefault(feature: string): boolean {

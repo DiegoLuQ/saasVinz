@@ -51,6 +51,21 @@ def official_form_funnel(
     return form_funnel.report(db, _start(date_from), end, tenant_id)
 
 
+@router.get("/plan-sales")
+def plan_sales_report(
+    month: str = Query(..., pattern=r"^20\d{2}-(0[1-9]|1[0-2])$"),
+    months: int = Query(1, ge=1, le=12),
+    tenant_id: Optional[int] = Query(None),
+    db: Session = Depends(get_db),
+    _creator=Depends(get_current_creator),
+):
+    """Planes vendidos por mes: crematorio, plan, especie, tamaño y precio (services/plan_sales.py)."""
+    from app.services import plan_sales
+
+    apply_bypass_rls(db)
+    return plan_sales.monthly_report(db, int(month[:4]), int(month[5:]), months, tenant_id)
+
+
 @router.get("/tenant/{tenant_id}/monthly")
 def tenant_monthly(
     tenant_id: int,

@@ -337,6 +337,12 @@ export const FAQS: Faq[] = [
     },
     {
         category: 'Catálogo y plan',
+        q: '¿Cómo pruebo precios nuevos antes de cambiarlos?',
+        a: 'En Indicadores → Simulador de precios escribe los precios nuevos o agrega planes, revisa cuántos planes de cada tipo simular al mes (vienen de tus ventas reales) y compara ventas, ganancia y participación. Puedes guardar cada simulación; tus planes y tu catálogo no cambian.',
+        href: '/dashboard/indicadores/simulador', linkText: 'Simulador de precios',
+    },
+    {
+        category: 'Catálogo y plan',
         q: '¿Por qué veo «no incluida en tu plan»?',
         a: 'Esa función no forma parte de tu plan actual. En Configuración → Facturación ves tu plan, lo que incluye cada uno y cómo cambiarte.',
         href: '/dashboard/configuracion?seccion=plan', linkText: 'Facturación',

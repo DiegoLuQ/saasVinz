@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { apiRequest } from '@/lib/admin/api';
 import { downloadGlobalCatalogPdf } from '@/components/admin/catalog/buildCatalogReportPdf';
+import PlanSalesReport from '@/components/admin/catalog/PlanSalesReport';
 import WhatsappMoonSummary from '@/components/admin/catalog/WhatsappMoonSummary';
 
 // --- GET /api/internal/creator/catalog-funnel (backend services/catalog_funnel.py) ---
@@ -442,6 +443,9 @@ export default function CatalogFunnelPage() {
                                 )}
                             </div>
                     </div>
+
+                    {/* Planes vendidos por mes: plan, mascota, peso y precio */}
+                    <PlanSalesReport tenantId={tenantId || undefined} />
 
                     {/* WhatsApp con Moon: cuántas familias activan los avisos, por crematorio */}
                     {!tenantId && <WhatsappMoonSummary dateFrom={dateFrom} dateTo={dateTo} />}

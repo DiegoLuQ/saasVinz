@@ -333,6 +333,8 @@ from app.api.internal.catalog.product_requests.router import router as product_r
 app.include_router(product_requests_router, prefix="/api/internal/product-requests", tags=["Solicitudes de productos"])
 from app.api.internal.common.kpis.router import router as kpis_router
 app.include_router(kpis_router, prefix="/api/internal/kpis", tags=["Indicadores"])
+from app.api.internal.common.price_simulator.router import router as price_simulator_router
+app.include_router(price_simulator_router, prefix="/api/internal/price-simulator", tags=["Simulador de precios"])
 app.include_router(form_tokens_router, prefix="/api/internal/form-tokens", tags=["Form Tokens"])
 app.include_router(health_router, prefix="/api/internal", tags=["Health"])
 app.include_router(media_router, prefix="/api/internal", tags=["Biblioteca de Medios"])
