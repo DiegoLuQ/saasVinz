@@ -37,6 +37,8 @@ export interface Service {
     weight_prices?: Record<string, number> | null;
     /** Planes: peso máximo de la mascota en kg (null = sin límite) */
     max_weight?: number | null;
+    /** Planes: peso mínimo de la mascota en kg (null = sin mínimo) */
+    min_weight?: number | null;
     /** «Precio a cotizar»: el crematorio informa el valor después */
     price_on_request?: boolean;
     /** Nota importante que la familia debe conocer */

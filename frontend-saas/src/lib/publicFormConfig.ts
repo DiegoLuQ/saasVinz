@@ -221,15 +221,21 @@ export function planPriceForTier(basePrice: number, weightPrices: PlanWeightPric
 }
 
 /**
- * ¿El plan acepta esta mascota? Peso máximo del plan (ej. «Minigarritas» hasta 1 kg).
+ * ¿El plan acepta esta mascota? Peso mínimo / máximo del plan (ej. «Minigarritas» hasta 1 kg).
  * Con kg: kg <= máximo. Con un tramo: se muestra si el tramo empieza bajo el máximo
- * («0 – 1» sí, «1 – 4» no). Mismo criterio que plan_fits_weight del backend.
+ * («0 – 1» sí, «1 – 4» no) y termina sobre el mínimo (mínimo 1: «0 – 1» no, «1 – 4» sí).
+ * Tramo abierto o sin tramo = sin tope. Mismo criterio que plan_fits_weight del backend.
  */
-export function planFitsWeight(planMax: number | null | undefined, tierMin?: number | null, kg?: number | null): boolean {
-    if (!planMax) return true;
-    if (kg != null && kg > 0) return kg <= planMax;
-    if (tierMin != null) return tierMin <= 0 || tierMin < planMax;
-    return true;
+export function planFitsWeight(
+    plan: { min_weight?: number | null; max_weight?: number | null },
+    tier?: { min_weight: number; max_weight: number | null } | null,
+    kg?: number | null,
+): boolean {
+    const { min_weight: min, max_weight: max } = plan;
+    if (kg != null && kg > 0) return (!max || kg <= max) && (!min || kg >= min);
+    if (!tier) return true;
+    if (max && tier.min_weight > 0 && tier.min_weight >= max) return false;
+    return !(min && tier.max_weight != null && tier.max_weight <= min);
 }
 
 /** Tramo de peso "hasta X kg" del crematorio (max_weight null = abierto). */

@@ -403,8 +403,8 @@ async def submit_public_form(
                                           "max_weight": tier.max_weight, "price": 0}
     sub_tier_id = submission_tier_id(db, tenant_id, pet_dict, list_tiers) if price_table else None
 
-    # Peso máximo del plan (ej. «Minigarritas» hasta 1 kg): no se acepta para mascotas mayores.
-    from app.services.public_form_config import plan_fits_weight
+    # Peso mínimo / máximo del plan (ej. «Minigarritas» hasta 1 kg): no se acepta para otras mascotas.
+    from app.services.public_form_config import plan_fits_weight, plan_weight_text
     _kg = None
     if pet_dict.get("weightKg") not in (None, ""):
         try:
@@ -416,12 +416,11 @@ async def submit_public_form(
     _plan_ids = [int(i.split("_")[1]) for i in services_list_ids
                  if isinstance(i, str) and i.startswith("plan_") and i.split("_")[1].isdigit()]
     if _plan_ids and (_kg is not None or _tier_min is not None):
-        for _p in db.query(models.Plan).filter(models.Plan.id.in_(_plan_ids), models.Plan.tenant_id == tenant_id,
-                                               models.Plan.max_weight.isnot(None)):
-            if not plan_fits_weight(_p.max_weight, _tier_min, _kg):
+        for _p in db.query(models.Plan).filter(models.Plan.id.in_(_plan_ids), models.Plan.tenant_id == tenant_id):
+            if not plan_fits_weight(_p.max_weight, _tier_min, _kg, _p.min_weight, _snap.get("max_weight")):
                 raise HTTPException(
                     status_code=400,
-                    detail=f"El plan «{_p.name}» es solo para mascotas de hasta {f'{_p.max_weight:g}'.replace('.', ',')} kg. Elige otro plan.",
+                    detail=f"El plan «{_p.name}» es solo para mascotas {plan_weight_text(_p)}. Elige otro plan.",
                 )
 
     # Pre-fetch lookup to avoid N+1 queries ideally, but for now simple loop is fine for small forms

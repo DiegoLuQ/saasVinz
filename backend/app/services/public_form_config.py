@@ -356,17 +356,23 @@ def tier_for_weight(tiers: list, weight: float | None):
     return None
 
 
-def plan_fits_weight(plan_max: float | None, tier_min: float | None = None, kg: float | None = None) -> bool:
+def plan_fits_weight(plan_max: float | None, tier_min: float | None = None, kg: float | None = None,
+                     plan_min: float | None = None, tier_max: float | None = None) -> bool:
     """¿El plan acepta esta mascota? (mismo criterio que planFitsWeight del frontend)
     Con kg: kg <= máximo. Con un tramo: se muestra si el tramo empieza bajo el máximo
-    (ej. máximo 1 kg: «0 – 1» sí, «1 – 4» no). Sin peso o sin máximo: sí."""
-    if not plan_max:
-        return True
+    y termina sobre el mínimo (ej. máximo 1 kg: «0 – 1» sí, «1 – 4» no; mínimo 1 kg: al revés).
+    `tier_max` None = tramo abierto. Sin peso o sin límites: sí."""
     if kg is not None and kg > 0:
-        return kg <= plan_max
-    if tier_min is not None:
-        return tier_min <= 0 or tier_min < plan_max
-    return True
+        return (not plan_max or kg <= plan_max) and (not plan_min or kg >= plan_min)
+    if plan_max and tier_min is not None and tier_min > 0 and tier_min >= plan_max:
+        return False
+    return not (plan_min and tier_max is not None and tier_max <= plan_min)
+
+
+def plan_weight_text(plan) -> str:
+    """«hasta 1 kg» / «desde 1 kg» / «de 1 a 10 kg»."""
+    lo, hi = (f"{v:g}".replace(".", ",") if v else None for v in (plan.min_weight, plan.max_weight))
+    return f"de {lo} a {hi} kg" if lo and hi else f"desde {lo} kg" if lo else f"hasta {hi} kg"
 
 
 def clean_weight_prices(raw: Any, tier_ids: set) -> dict | None:

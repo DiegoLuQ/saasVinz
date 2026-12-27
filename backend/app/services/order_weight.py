@@ -30,7 +30,7 @@ from sqlalchemy.orm import Session
 
 from app import models
 from app.services.public_form_config import (
-    get_weight_tiers, plan_fits_weight, tier_for_weight, tier_range_text, uses_price_table,
+    get_weight_tiers, plan_fits_weight, plan_weight_text, tier_for_weight, tier_range_text, uses_price_table,
 )
 
 MAX_KG = 500
@@ -104,7 +104,7 @@ def options(db: Session, tenant_id: int, oc) -> dict:
                         for l in db.query(models.PlanOC).filter(models.PlanOC.cremation_id == oc.id)
                         .order_by(models.PlanOC.es_principal.desc(), models.PlanOC.id).all()],
         "plans": [{"id": p.id, "name": _plan_label(p), "price": float(p.price or 0), "max_weight": p.max_weight,
-                   "products": len(p.products or [])}
+                   "min_weight": p.min_weight, "products": len(p.products or [])}
                   for p in db.query(models.Plan).filter(models.Plan.tenant_id == tenant_id,
                                                         models.Plan.is_active.is_(True))
                   .order_by(models.Plan.group_name.nullsfirst(), models.Plan.name).all()],
@@ -215,8 +215,10 @@ def apply(service, tenant_id: int, oc, *, tier_id: Optional[int], weight: Option
 
     for line in plan_lines:
         plan = db.query(models.Plan).get(line.plan_id) if line.plan_id else None
-        if plan is not None and not plan_fits_weight(plan.max_weight, tier.min_weight if tier else None, oc.weight):
-            warnings.append(f"El plan «{plan.name}» admite hasta {plan.max_weight:g} kg".replace(".", ","))
+        if plan is not None and not plan_fits_weight(
+                plan.max_weight, tier.min_weight if tier else None, oc.weight,
+                plan.min_weight, tier.max_weight if tier else None):
+            warnings.append(f"El plan «{plan.name}» es para mascotas {plan_weight_text(plan)}")
 
     if weight_changed and oc.pet is not None and tier is not None:
         oc.pet.size = _tier_text(tier)[:100]

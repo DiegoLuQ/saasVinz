@@ -55,8 +55,9 @@ export default function EditPlanPage() {
     const [quickProduct, setQuickProduct] = useState({ name: '', cost_price: 0, sale_price: 0 });
     const [notFound, setNotFound] = useState(false);
     const [serviceGroupFilter, setServiceGroupFilter] = useState<string>('all');
-    // Texto del campo «Peso máximo» (acepta coma decimal); el número va en currentPlan.max_weight
+    // Textos de «Peso mínimo / máximo» (aceptan coma decimal); los números van en currentPlan
     const [maxWeightText, setMaxWeightText] = useState('');
+    const [minWeightText, setMinWeightText] = useState('');
 
     // Grupos: de servicios (para elegir los incluidos) y de planes (para el campo Grupo)
     const serviceGroupNames = useMemo(
@@ -89,6 +90,7 @@ export default function EditPlanPage() {
                     optional_service_ids: plan.optional_service_ids || [],
                     product_ids: plan.products?.map(p => p.id) || [],
                 });
+                setMinWeightText(plan.min_weight ? String(plan.min_weight).replace('.', ',') : '');
                 setMaxWeightText(plan.max_weight ? String(plan.max_weight).replace('.', ',') : '');
             } else {
                 setNotFound(true);
@@ -401,11 +403,28 @@ export default function EditPlanPage() {
                     </div>
 
                     <div className="space-y-2">
-                        <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider ml-1">Peso máximo de la mascota (opcional)</label>
-                        <div className="flex items-center gap-2">
+                        <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider ml-1">Peso de la mascota (opcional)</label>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-sm text-muted-foreground">Desde</span>
                             <input
                                 type="text"
                                 inputMode="decimal"
+                                aria-label="Peso mínimo de la mascota en kg"
+                                value={minWeightText}
+                                onChange={(e) => {
+                                    const raw = e.target.value.replace(/[^\d.,]/g, '');
+                                    setMinWeightText(raw);
+                                    const n = parseFloat(raw.replace(',', '.'));
+                                    setCurrentPlan({ ...currentPlan, min_weight: raw && n > 0 ? n : null });
+                                }}
+                                className="w-32 bg-black/20 border border-white/10 rounded-2xl py-3 px-4 outline-none focus:border-amber-500/40 transition-all text-sm font-medium"
+                                placeholder="Sin mínimo"
+                            />
+                            <span className="text-sm text-muted-foreground">hasta</span>
+                            <input
+                                type="text"
+                                inputMode="decimal"
+                                aria-label="Peso máximo de la mascota en kg"
                                 value={maxWeightText}
                                 onChange={(e) => {
                                     const raw = e.target.value.replace(/[^\d.,]/g, '');
@@ -419,7 +438,7 @@ export default function EditPlanPage() {
                             <span className="text-sm text-muted-foreground">kg</span>
                         </div>
                         <p className="text-[10px] text-muted-foreground/60 ml-1">
-                            Ej. 1 para un plan solo hasta 1 kg. En el catálogo y el formulario este plan se oculta cuando el tamaño o el peso de la mascota es mayor.
+                            Ej. «hasta 1» para un plan de mascotas pequeñas; «desde 1» para uno que no las incluye. En el catálogo y el formulario el plan se oculta cuando el tamaño o el peso elegido queda fuera.
                         </p>
                     </div>
 

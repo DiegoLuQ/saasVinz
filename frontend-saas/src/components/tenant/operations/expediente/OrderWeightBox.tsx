@@ -17,7 +17,7 @@ interface Options {
     weight_price: number;
     total: number;
     order_plans: { line_id: number; plan_id: number | null; name: string; price: number }[];
-    plans: { id: number; name: string; price: number; max_weight: number | null; products: number }[];
+    plans: { id: number; name: string; price: number; max_weight: number | null; min_weight: number | null; products: number }[];
 }
 interface Preview {
     tier_text: string | null;
@@ -192,7 +192,7 @@ export default function OrderWeightBox({ orderId, canEdit, lockedReason, onSaved
                         )}
                         {data.plans.map((p) => (
                             <option key={p.id} value={p.id}>
-                                {p.name}{p.id === line?.plan_id ? ' (actual)' : ''}{p.max_weight ? ` · hasta ${String(p.max_weight).replace('.', ',')} kg` : ''}
+                                {p.name}{p.id === line?.plan_id ? ' (actual)' : ''}{p.min_weight ? ` · desde ${String(p.min_weight).replace('.', ',')} kg` : ''}{p.max_weight ? ` · hasta ${String(p.max_weight).replace('.', ',')} kg` : ''}
                             </option>
                         ))}
                     </select>
