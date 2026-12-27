@@ -1,6 +1,7 @@
 import React from 'react';
 import { Document, Image, Page, StyleSheet, Text, View } from '@react-pdf/renderer';
 import { clp, dec, pctChange, signedClp, type Pair, type PriceTable, type SimConfig, type SimResult, type SimTables, type SoldTable } from '@/lib/tenant/priceSimulator';
+import { moveNotes, planLimits, volumeRows } from '@/lib/tenant/simulatorLimits';
 import { cellChange, cellText, compareSold, sameTiers } from '@/lib/tenant/simulatorTables';
 
 const NAVY = '#0f2a4a', INK = '#1e293b', MUTED = '#64748b', LINE = '#e2e8f0', UP = '#047857', DOWN = '#be123c';
@@ -78,6 +79,42 @@ function ResultTable({ title, head, rows }: { title: string; head: string; rows:
                     </View>
                 );
             })}
+        </View>
+    );
+}
+
+/** Otras cantidades y límite por plan, lado a lado. */
+function Limits({ result, volumes }: { result: SimResult; volumes: number[] }) {
+    const { gain, metric, rows } = planLimits(result);
+    const word = metric === 'margin' ? 'ganancia' : 'ventas';
+    const base = result.totals.base[metric] ?? 0;
+    const worse = gain <= -1;
+    const right = (flex: number) => ({ flex, textAlign: 'right' as const });
+    return (
+        <View style={{ flexDirection: 'row', gap: 26 }} wrap={rows.length > KEEP}>
+            <View style={{ flex: 1.15 }}>
+                <Text style={s.h2}>¿Y si vendo otra cantidad?</Text>
+                <Text style={s.small}>Misma mezcla de planes y precios simulados, contra hoy{metric === 'margin' ? ' (en ganancia)' : ''}.</Text>
+                <View style={s.tr}><Text style={[s.th, { flex: 1.7 }]}>Planes al mes</Text><Text style={[s.th, right(1)]}>{metric === 'margin' ? 'Ganancia' : 'Ventas'}</Text><Text style={[s.th, right(1.6)]}>Contra hoy</Text></View>
+                {volumeRows(result, volumes).map((r, i) => (
+                    <View key={i} style={[s.tr, r.tag === 'sim' ? { backgroundColor: '#f0f9ff' } : {}]} wrap={false}>
+                        <Text style={[s.bold, { flex: 1.7 }]}>{dec(r.units)}{r.tag === 'sim' ? ' (simulado)' : r.tag === 'even' ? ' (igual que hoy)' : ''}</Text>
+                        <Text style={right(1)}>{clp(r[metric] ?? 0)}</Text>
+                        <Text style={[right(1.6), { color: r.tag === 'even' ? MUTED : tone((r[metric] ?? 0) - base) }]}>{r.tag === 'even' ? 'Igual' : diff(base, r[metric] ?? 0)}</Text>
+                    </View>
+                ))}
+            </View>
+            <View style={{ flex: 1 }}>
+                <Text style={s.h2}>{worse ? '¿Cuánto le falta a cada plan?' : '¿Cuánto puede bajar cada plan?'}</Text>
+                <Text style={s.small}>{worse ? `Ventas extra para igualar la ${metric === 'margin' ? 'ganancia' : 'venta'} de hoy, un plan a la vez.` : `Con los demás planes igual, antes de tener menos ${word} que hoy.`}</Text>
+                <View style={s.tr}><Text style={[s.th, { flex: 2 }]}>Plan</Text><Text style={[s.th, right(0.8)]}>Simulado</Text><Text style={[s.th, right(1.2)]}>{worse ? 'Te faltan' : 'Puede perder'}</Text></View>
+                {rows.map(p => (
+                    <View key={p.key} style={s.tr} wrap={false}>
+                        <Text style={[s.bold, { flex: 2 }]}>{t(p.name)}</Text><Text style={right(0.8)}>{dec(p.units)}</Text>
+                        <Text style={[right(1.2), s.bold]}>{p.room === null ? `No deja ${word}` : p.all ? 'Todas' : `${dec(p.room)} (${dec(p.pct ?? 0)} %)`}</Text>
+                    </View>
+                ))}
+            </View>
         </View>
     );
 }
@@ -202,7 +239,7 @@ export default function SimulationPDF({ tenantName, logo, title, result, config,
     const { base, sim } = result.totals;
     const be = result.breakeven;
     const sold = tables?.view === 'sold' ? tables.sold : null;
-    const notes = [...(config.notes ?? []),
+    const notes = [...(config.notes ?? []), ...moveNotes(config),
         `Solo el valor de los planes${config.target ? ' con su recargo por peso' : ''}: sin adicionales${config.target ? '' : ', recargos'}, traslado ni descuentos.`,
         'Es una estimación con ventas pasadas: no asegura ventas futuras.'];
     return (
@@ -243,6 +280,8 @@ export default function SimulationPDF({ tenantName, logo, title, result, config,
                     ...result.plans.map(p => ({ name: `${p.name}${p.is_new ? ' (nuevo)' : ''}`, pair: p })), { name: 'Total', pair: result.totals, total: true }]} />
                 {!!result.sizes?.length && <ResultTable title="Resultado por rango de peso" head="Rango" rows={result.sizes.map(x => ({ name: x.label, pair: x }))} />}
                 <ResultTable title="Resultado por tipo de mascota" head="Mascota" rows={result.species.map(x => ({ name: x.label, pair: x }))} />
+
+                <Limits result={result} volumes={config.volumes ?? []} />
 
                 {tables && (
                     <View>

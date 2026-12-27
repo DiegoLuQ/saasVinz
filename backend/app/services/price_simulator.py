@@ -16,6 +16,8 @@ Reglas:
   pasan a SUS rangos: con kg exactos, directo; con un rango que abarca varios nuevos, en partes
   iguales o según `splits`. `plan_map` = qué plan pasa a cuál. `group` = grupo de planes con que
   se simula: cada plan vendido pasa al del mismo nombre en ese grupo. Ver `_retarget`.
+- `parts` = familias que pasan de una línea a otro plan, al precio de ese plan en el mismo peso (lo
+  resuelve la pantalla con la tabla simulada; `moves` es lo que escribió el usuario).
 - `sold_table` = lo vendido (planes y rangos de entonces, cantidad y cobrado con recargo) y
   `pairs` = cada plan y peso vendido con el plan y rango que le toca en la tabla nueva.
 - Ganancia solo cuando TODOS los planes con cantidad tienen costo; si falta alguno se informa cuál.
@@ -70,6 +72,23 @@ class NewPlanIn(_In):
     cost: float = Field(default=0, ge=0, le=1e9)
     qty: float = Field(ge=0, le=100_000)
     source: Optional[str] = Field(default=None, max_length=40)  # plan_key del que salen; None = demanda nueva
+
+
+class MoveIn(_In):
+    """«10 de Recuerdo pasan a Colectivo», como lo escribió el usuario."""
+    source: str = Field(min_length=1, max_length=40)
+    to: str = Field(min_length=1, max_length=40)
+    qty: float = Field(gt=0, le=100_000)
+
+
+class PartIn(_In):
+    """Lo que sale de una línea y entra a otro plan, conservando su peso y especie."""
+    line: str = Field(min_length=1, max_length=120)
+    plan_key: str = Field(min_length=1, max_length=40)
+    name: str = Field(min_length=1, max_length=160)
+    qty: float = Field(ge=0, le=100_000)
+    price: float = Field(ge=0, le=1e9)
+    cost: float = Field(default=0, ge=0, le=1e9)
 
 
 class SourceIn(_In):
@@ -157,6 +176,9 @@ class SimulationIn(SourceIn):
     lines: list[LineIn] = Field(max_length=600)
     new_plans: list[NewPlanIn] = Field(default_factory=list, max_length=10)
     demand_pct: float = Field(default=0, ge=-90, le=100)
+    moves: list[MoveIn] = Field(default_factory=list, max_length=10)
+    parts: list[PartIn] = Field(default_factory=list, max_length=1000)
+    volumes: list[float] = Field(default_factory=list, max_length=8)
 
 
 # --- Mes base ---------------------------------------------------------------
@@ -496,9 +518,20 @@ def simulate(data: SimulationIn) -> dict:
         raise HTTPException(status_code=400, detail="Hay planes repetidos en la simulación")
 
     names = {ln.plan_key: ln.name for ln in data.lines}
+    by_key = {ln.key: ln for ln in data.lines}
+    out: dict[str, float] = {}  # unidades que dejan cada línea por un cambio de plan
+    for part in data.parts:
+        if part.line not in by_key:
+            raise HTTPException(status_code=400, detail=f"El plan del que salen las familias hacia «{part.name}» ya no está en la simulación")
+        out[part.line] = out.get(part.line, 0) + part.qty
+    for k, qty in out.items():
+        if qty > by_key[k].qty + 0.05:
+            raise HTTPException(status_code=400, detail=(
+                f"Salen {qty:g} familias de «{by_key[k].name}», pero solo hay {round(by_key[k].qty, 1):g} al mes"))
+    own = {ln.key: max(0.0, ln.qty - out.get(ln.key, 0)) for ln in data.lines}
     available: dict[str, float] = {}
     for ln in data.lines:
-        available[ln.plan_key] = available.get(ln.plan_key, 0) + ln.qty
+        available[ln.plan_key] = available.get(ln.plan_key, 0) + own[ln.key]
     moved: dict[str, float] = {}
     for n in data.new_plans:
         if n.source is None:
@@ -516,7 +549,11 @@ def simulate(data: SimulationIn) -> dict:
     for ln in data.lines:
         left = max(0.0, 1 - moved.get(ln.plan_key, 0) / available[ln.plan_key]) if available[ln.plan_key] > 0 else 1.0
         lines.append((ln.plan_key, ln.name, False, ln.base_qty, ln.base_price, ln.base_cost,
-                      ln.qty * left, ln.price, ln.cost, _mix([ln]), ln.size))
+                      own[ln.key] * left, ln.price, ln.cost, _mix([ln]), ln.size))
+    for part in data.parts:
+        ln = by_key[part.line]
+        lines.append((part.plan_key, names.get(part.plan_key, part.name), False, 0.0, 0.0, 0.0,
+                      part.qty, part.price, part.cost, _mix([ln]), ln.size))
     overall = _mix(data.lines)
     for i, n in enumerate(data.new_plans):
         mix = _mix([ln for ln in data.lines if ln.plan_key == n.source]) if n.source else {}

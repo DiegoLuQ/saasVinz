@@ -121,7 +121,7 @@ function BeforeAfter({ tables, config }: { tables: SimTables; config: SimConfig 
                     </tbody>
                 </table>
             </div>
-            <p className={`px-4 pb-4 pt-2 text-xs ${muted}`}>Con las cantidades que vendiste, sin los cambios de cantidad ni los planes agregados a mano.</p>
+            <p className={`px-4 pb-4 pt-2 text-xs ${muted}`}>Con las cantidades que vendiste, sin los cambios de cantidad o de plan ni los planes agregados a mano.</p>
         </div>
     );
 }

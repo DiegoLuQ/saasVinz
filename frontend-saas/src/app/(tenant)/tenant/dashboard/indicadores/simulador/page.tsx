@@ -11,13 +11,14 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { ArrowLeft, Calculator, Download, Loader2, Plus, RotateCcw, Save, Trash2 } from 'lucide-react';
 import { useCurrentTenant, useCurrentUser } from '@/hooks/useSessionBootstrap';
 import { useToast } from '@/app/(tenant)/tenant/context/ToastContext';
-import QuantitiesModal, { type QtyRow } from '@/components/tenant/simulador/QuantitiesModal';
+import QuantitiesModal, { type MoveDraft, type QtyRow } from '@/components/tenant/simulador/QuantitiesModal';
 import PriceTables from '@/components/tenant/simulador/PriceTables';
 import { buildSimulationPdf } from '@/components/tenant/simulador/buildSimulationPdf';
 import TargetPanel from '@/components/tenant/simulador/TargetPanel';
 import SimulationResults from '@/components/tenant/simulador/SimulationResults';
 import { downloadBlob } from '@/components/diagnostics/buildDiagnosticPdf';
 import { applyPrices, buildNotes, loadTables } from '@/lib/tenant/simulatorTables';
+import { resolveMoves } from '@/lib/tenant/simulatorLimits';
 import { MoneyInput, card, ghostBtn, inputCls, muted, primaryBtn, strong, th } from '@/components/tenant/simulador/ui';
 import {
     NOTES, WINDOWS, clp, dec, deleteScenario, getBaseline, getScenario, listScenarios, runSimulation, saveScenario, signedClp, toQty,
@@ -56,6 +57,8 @@ export default function PriceSimulatorPage() {
     const [costs, setCosts] = useState<Record<string, number>>({});
     const [qtys, setQtys] = useState<Record<string, string>>({});
     const [drafts, setDrafts] = useState<Draft[]>([]);
+    const [moves, setMoves] = useState<MoveDraft[]>([]);
+    const [volumes, setVolumes] = useState<number[]>([]);
     const [bulk, setBulk] = useState('');
     const [demand, setDemand] = useState('');
     const [modal, setModal] = useState(false);
@@ -81,7 +84,7 @@ export default function PriceSimulatorPage() {
     const planNames = useMemo(() => new Map(lines.map(l => [l.plan_key, l.name])), [lines]);
 
     /** Cualquier cambio deja obsoleto el resultado mostrado. */
-    const edit = (fn: () => void) => { fn(); setDone(null); };
+    const edit = (fn: () => void) => { fn(); setDone(null); if (run.isError) run.reset(); };
     const startPrice = (l: BaseLine) => l.price ?? l.base_price;
     const startCost = (l: BaseLine) => l.cost ?? l.base_cost;
     const priceOf = (l: BaseLine) => prices[l.key] ?? startPrice(l);
@@ -91,7 +94,7 @@ export default function PriceSimulatorPage() {
     /** Otro mes, otra comparación u otra tabla: se recalcula el mes base (deja la simulación abierta). */
     const changeSource = (p: Partial<Source>) => edit(() => {
         setSource(s => ({ ...s, ...p })); setLoaded(null); setQtys({});
-        if ('target' in p || 'plan_map' in p) { setPrices({}); setCosts({}); setBulk(''); }
+        if ('target' in p || 'plan_map' in p) { setPrices({}); setCosts({}); setBulk(''); setMoves([]); }
     });
     const changeMonths = (m: number) => changeSource({ months: m, splits: {} });
     const changeTarget = (value: string) => changeSource({
@@ -100,7 +103,7 @@ export default function PriceSimulatorPage() {
     // Cada plan vendido pasa solo al del mismo nombre en el grupo
     const changeGroup = (v: string) => changeSource({ group: v === '*' ? null : v, plan_map: {} });
     const reset = () => {
-        setSource(START); setLoaded(null); setScenario(null); setPrices({}); setCosts({}); setQtys({}); setDrafts([]);
+        setSource(START); setLoaded(null); setScenario(null); setPrices({}); setCosts({}); setQtys({}); setDrafts([]); setMoves([]); setVolumes([]);
         setBulk(''); setDemand(''); setName(''); setCurrentTable(null); setDone(null);
     };
     const applyBulk = () => {
@@ -117,7 +120,8 @@ export default function PriceSimulatorPage() {
         const count = groupTotals(lines, () => 1);
         return {
             ...source, target_name: target ? targetName : null, period,
-            demand_pct: change,
+            demand_pct: change, volumes,
+            moves: moves.filter(m => toQty(m.qty) > 0).map(m => ({ source: m.source, to: m.to, qty: toQty(m.qty) })),
             lines: lines.map(l => {
                 // La cantidad se elige por plan y se reparte entre sus tamaños como se vende hoy.
                 const total = baseQty.get(l.plan_key) ?? 0;
@@ -138,11 +142,11 @@ export default function PriceSimulatorPage() {
         mutationFn: async () => {
             const config = buildConfig();
             config.notes = loaded ? loaded.notes ?? [] : buildNotes(source, config, data);
-            const [result, tables] = await Promise.all([
-                runSimulation(config),
-                // Una simulación guardada conserva sus tablas; si no, las de hoy
-                loaded?.tables ? { ...loaded.tables, next: applyPrices(loaded.tables.next, config) } : loadTables(config, currentTable, !!loaded, loaded ? undefined : data),
-            ]);
+            // Una simulación guardada conserva sus tablas; si no, las de hoy
+            const tables = loaded?.tables ? { ...loaded.tables, next: applyPrices(loaded.tables.next, config) }
+                : await loadTables(config, currentTable, !!loaded, loaded ? undefined : data);
+            config.parts = resolveMoves(config, tables.next);
+            const result = await runSimulation(config);
             return { config: { ...config, tables }, result };
         },
         onSuccess: r => {
@@ -179,6 +183,8 @@ export default function PriceSimulatorPage() {
             // Solo las cantidades cambiadas: las demás conservan su decimal exacto
             setQtys(Object.fromEntries([...q].filter(([k, v]) => Math.abs(v - (b.get(k) ?? 0)) > 1e-6).map(([k, v]) => [k, qtyText(v)])));
             setDrafts(c.new_plans.map(p => ({ id: nextId.current++, name: p.name, price: p.price, cost: p.cost, qty: qtyText(p.qty), source: p.source ?? '' })));
+            setMoves((c.moves ?? []).map(m => ({ id: nextId.current++, source: m.source, to: m.to, qty: qtyText(m.qty) })));
+            setVolumes(c.volumes ?? []);
             setDemand(c.demand_pct ? qtyText(c.demand_pct) : ''); setBulk('');
             setDone({ result: s.result, config: c });
         },
@@ -232,6 +238,12 @@ export default function PriceSimulatorPage() {
     // Lo que toma un plan nuevo se descuenta de su plan de origen.
     const taken = new Map<string, number>();
     drafts.forEach(d => d.source && taken.set(d.source, (taken.get(d.source) ?? 0) + toQty(d.qty)));
+    const gained = new Map<string, number>();
+    moves.forEach(m => {
+        if (!m.source || !m.to || m.source === m.to) return;
+        taken.set(m.source, (taken.get(m.source) ?? 0) + toQty(m.qty));
+        gained.set(m.to, (gained.get(m.to) ?? 0) + toQty(m.qty));
+    });
     const items = saved.data?.items ?? [];
     const groups = [...new Set([...(data?.plans.map(p => p.group ?? '') ?? []), ...(group !== null ? [group] : [])])].sort();
 
@@ -417,14 +429,17 @@ export default function PriceSimulatorPage() {
                             </button>
                         </form>
                     </div>
-                    <SimulationResults result={done.result} />
+                    <SimulationResults result={done.result} volumes={volumes} onVolumes={v => { setVolumes(v); setDone(d => d && { ...d, config: { ...d.config, volumes: v } }); }} />
                     {done.config.tables && <PriceTables tables={done.config.tables} config={done.config} options={data?.targets ?? []} busy={changeTable.isPending} onCurrent={v => changeTable.mutate(v)} />}
                 </section>
             )}
 
             {modal && (
                 <QuantitiesModal
-                    rows={qtyRows.map(r => ({ ...r, taken: taken.get(r.key) }))}
+                    rows={qtyRows.map(r => ({ ...r, taken: taken.get(r.key), gained: gained.get(r.key) }))}
+                    moves={moves} plans={[...planNames].map(([key, n]) => ({ key, name: n }))}
+                    onAddMove={() => edit(() => setMoves(ms => [...ms, { id: nextId.current++, source: '', to: '', qty: '' }]))}
+                    onMove={(id, p) => edit(() => setMoves(ms => (p ? ms.map(m => (m.id === id ? { ...m, ...p } : m)) : ms.filter(m => m.id !== id))))}
                     months={months} period={period} loading={isFetching && !loaded} running={run.isPending}
                     error={run.error ? message(run.error, 'No se pudo hacer la simulación') : null}
                     demand={demand} onDemand={v => edit(() => setDemand(v))}
@@ -432,7 +447,7 @@ export default function PriceSimulatorPage() {
                     onChange={(key, v) => (key.startsWith('new:')
                         ? patchDraft(Number(key.slice(4)), { qty: v })
                         : edit(() => setQtys(q => ({ ...q, [key]: v }))))}
-                    onReset={() => edit(() => { setQtys({}); setDemand(''); })}
+                    onReset={() => edit(() => { setQtys({}); setDemand(''); setMoves([]); })}
                     onRun={() => run.mutate()} onClose={() => setModal(false)}
                 />
             )}

@@ -51,7 +51,13 @@ export interface SimTables {
     /** Contra qué se compara: lo vendido o una tabla de precios */
     view?: 'sold' | 'table';
     /** No venían en la simulación guardada: son las de hoy */ late: boolean }
-export interface SimConfig extends Partial<Omit<Source, 'months'>> { months: number; target_name?: string | null; tables?: SimTables | null; notes?: string[]; period: string | null; lines: SimLine[]; new_plans: NewPlan[]; demand_pct: number }
+/** Familias que cambian de un plan a otro (plan_key). */
+export interface Move { source: string; to: string; qty: number }
+export interface SimConfig extends Partial<Omit<Source, 'months'>> { months: number; target_name?: string | null; tables?: SimTables | null; notes?: string[]; moves?: Move[];
+    /** `moves` ya repartidos por peso, con el precio del plan de destino */
+    parts?: { line: string; plan_key: string; name: string; qty: number; price: number; cost: number }[];
+    /** Otras cantidades probadas en «¿Y si vendo otra cantidad?» */
+    volumes?: number[]; period: string | null; lines: SimLine[]; new_plans: NewPlan[]; demand_pct: number }
 
 export interface Side {
     units: number; sales: number; avg_price: number; pct_units: number; pct_sales: number;

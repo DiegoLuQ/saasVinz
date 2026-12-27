@@ -93,6 +93,28 @@ def test_plan_nuevo_sale_de_otro(client, auth):
             "lines": [_line()], "new_plans": [{"name": "X", "price": 1, **bad}]}).status_code == 400
 
 
+def test_familias_que_cambian_de_plan(client, auth):
+    h = auth("a")
+    lines = [_line(size="5 – 15 kg"), _line("b", base_price=50_000, price=50_000, base_qty=2, qty=2, size="0 – 5 kg", species={"Gato": 1})]
+    part = {"line": "a", "plan_key": "pb", "name": "Plan b", "qty": 4, "price": 60_000, "cost": 20_000}
+    move = {"source": "pa", "to": "pb", "qty": 4}
+    r = _run(client, h, lines=lines, moves=[move], parts=[part])
+    plans = {p["key"]: p["sim"] for p in r["plans"]}
+    assert (plans["pa"]["units"], plans["pb"]["units"]) == (6, 6)
+    assert plans["pb"]["sales"] == 2 * 50_000 + 4 * 60_000 and r["totals"]["sim"]["units"] == r["totals"]["base"]["units"] == 12
+    assert r["totals"]["sim"]["margin"] == 6 * 60_000 + 2 * 10_000 + 4 * 40_000
+    # Conservan su peso y su especie
+    assert {s["label"]: s["sim"]["units"] for s in r["sizes"]} == {"5 – 15 kg": 10, "0 – 5 kg": 2}
+    assert {s["label"]: s["sim"]["units"] for s in r["species"]} == {"Perro": 7.5, "Gato": 4.5}
+    # Un plan nuevo solo puede tomar de las que quedan; no salen más de las que hay
+    for bad in ({"parts": [{**part, "qty": 11}]}, {"parts": [{**part, "line": "z"}]},
+                {"parts": [part], "new_plans": [{"name": "X", "price": 1, "qty": 7, "source": "pa"}]}):
+        assert client.post(f"{BASE}/simulate", headers=h, json={"lines": lines, **bad}).status_code == 400
+    s = client.post(f"{BASE}/scenarios", headers=h, json={"name": "Cambios", "config": {"lines": lines, "moves": [move], "parts": [part], "volumes": [55]}})
+    assert s.status_code == 200 and s.json()["config"]["moves"] == [move] and s.json()["config"]["volumes"] == [55]
+    client.delete(f"{BASE}/scenarios/{s.json()['id']}", headers=h)
+
+
 def test_sin_costo_no_inventa_ganancia(client, auth):
     r = _run(client, auth("a"), lines=[_line(), _line("b", base_cost=0, cost=0)])
     assert r["totals"]["sim"]["margin"] is None and r["missing_cost"] == ["Plan b"]
