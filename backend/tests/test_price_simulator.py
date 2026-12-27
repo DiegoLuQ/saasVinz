@@ -209,6 +209,43 @@ def test_pasar_ventas_a_otro_plan(client, db, nueva):
         client.delete(f"/api/internal/plans/{new}", headers=h)
 
 
+def test_lo_vendido_contra_un_grupo_de_planes(client, db, nueva):
+    h, pid = nueva["h"], nueva["plan_id"]
+    oid = _order(client, db, h, pid, 70000, "Gato", nueva["when"])
+    nueva["ids"].append(oid)
+    db.get(models.CremationOC, oid).pet.size = "Chico (0 – 4 kg)"
+    db.get(models.CremationOC, oid).financial.weight_price = 6000
+    new = client.post(f"/api/internal/plans/{pid}/copy", headers=h).json()["id"]
+    plan, group = db.get(models.Plan, new), f"V2 {uuid.uuid4().hex[:5]}"
+    plan.name, plan.group_name, plan.is_active = db.get(models.Plan, pid).name, group, True
+    db.commit()
+    try:
+        data, rows = _target(client, nueva, group=group)
+        # Mismo nombre en el grupo elegido: pasa solo, y el grupo deja fuera a los demás planes
+        assert not rows and {ln["plan_key"] for ln in data["lines"] if not ln["base_qty"]} == set()
+        assert next(s for s in data["sold"] if s["id"] == pid)["to"] == new
+        # Lo vendido: rangos de entonces, con el recargo; sin tamaño al final
+        t = data["sold_table"]
+        row = next(r for r in t["rows"] if r["name"] == next(s["name"] for s in data["sold"] if s["id"] == pid))
+        i = next(n for n, r in enumerate(t["ranges"]) if plan_sales.parse_range(r) == (0, 4))
+        assert row["cells"][i] == {"units": 1, "price": 76000}
+        assert t["ranges"][-1] == plan_sales.NO_SIZE and row["cells"][-1] == {"units": 3, "price": 85000}
+        # Antes y ahora: una fila por cada rango nuevo, y apunta a una línea que existe
+        pairs = [p for p in data["pairs"] if p["name"] == row["name"]]
+        assert [(p["units"], p["price"], p["note"]) for p in pairs] == [(0.5, 76000, None), (0.5, 76000, None), (3, 85000, "no_size")]
+        assert {p["line"] for p in data["pairs"]} <= {ln["key"] for ln in data["lines"]}
+        # Se guarda con la simulación
+        table = client.get(f"{BASE}/price-table", headers=h, params={"value": "general"}).json()
+        s = client.post(f"{BASE}/scenarios", headers=h, json={"name": "Vendido", "config": {
+            "lines": [_line()], "group": group, "tables": {"current": table, "next": table, "sold": t, "pairs": data["pairs"], "view": "sold"}}})
+        assert s.status_code == 200, s.text
+        cfg = s.json()["config"]
+        assert cfg["group"] == group and cfg["tables"]["view"] == "sold" and cfg["tables"]["sold"] == t and cfg["tables"]["pairs"] == data["pairs"]
+        client.delete(f"{BASE}/scenarios/{s.json()['id']}", headers=h)
+    finally:
+        client.delete(f"/api/internal/plans/{new}", headers=h)
+
+
 def test_tabla_ajena_o_inexistente(client, auth, nueva):
     body = {"months": 1, "target": str(nueva["list"]["id"])}
     assert client.post(f"{BASE}/baseline", headers=auth("b"), json=body).status_code in (403, 404)

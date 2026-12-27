@@ -1,7 +1,7 @@
 import React from 'react';
 import { Document, Image, Page, StyleSheet, Text, View } from '@react-pdf/renderer';
-import { clp, dec, pctChange, signedClp, type Pair, type PriceTable, type SimConfig, type SimResult, type SimTables } from '@/lib/tenant/priceSimulator';
-import { cellChange, cellText, sameTiers } from '@/lib/tenant/simulatorTables';
+import { clp, dec, pctChange, signedClp, type Pair, type PriceTable, type SimConfig, type SimResult, type SimTables, type SoldTable } from '@/lib/tenant/priceSimulator';
+import { cellChange, cellText, compareSold, sameTiers } from '@/lib/tenant/simulatorTables';
 
 const NAVY = '#0f2a4a', INK = '#1e293b', MUTED = '#64748b', LINE = '#e2e8f0', UP = '#047857', DOWN = '#be123c';
 
@@ -129,9 +129,79 @@ function Prices({ title, table, tables }: { title: string; table: PriceTable; ta
     );
 }
 
+function Sold({ table, period }: { table: SoldTable; period: string | null }) {
+    const blocks = Array.from({ length: Math.max(1, Math.ceil(table.ranges.length / PER_BLOCK)) }, (_, b) => b * PER_BLOCK);
+    return (
+        <View>
+            {blocks.map(from => (
+                <View key={from} wrap={table.rows.length > KEEP}>
+                    <View wrap={false} minPresenceAhead={40}>
+                        <Text style={s.h2}>Lo que vendiste{from > 0 ? ' (continuación)' : ''}</Text>
+                        <Text style={s.small}>{period ? `${t(period)} · ` : ''}planes al mes y precio promedio cobrado, con el recargo por peso</Text>
+                        <View style={s.tr}>
+                            <Text style={[s.th, { flex: 2 }]}>Plan</Text>
+                            {table.ranges.slice(from, from + PER_BLOCK).map(r => <Text key={r} style={[s.th, { flex: 1, textAlign: 'right', paddingLeft: 4 }]}>{t(r)}</Text>)}
+                        </View>
+                    </View>
+                    {table.rows.map((r, n) => (
+                        <View key={n} style={s.tr} wrap={false}>
+                            <View style={{ flex: 2, paddingRight: 6 }}>
+                                <Text style={s.bold}>{t(r.name)}</Text>
+                                {!r.active && <Text style={s.small}>inactivo hoy</Text>}
+                            </View>
+                            {r.cells.slice(from, from + PER_BLOCK).map((c, i) => (
+                                <View key={i} style={{ flex: 1 }}>
+                                    <Text style={[{ textAlign: 'right' }, c ? {} : s.small]}>{c ? clp(c.price) : 'Sin ventas'}</Text>
+                                    {c && <Text style={[s.small, { textAlign: 'right' }]}>{dec(c.units)} {c.units === 1 ? 'vendido' : 'vendidos'}</Text>}
+                                </View>
+                            ))}
+                        </View>
+                    ))}
+                </View>
+            ))}
+        </View>
+    );
+}
+
+function BeforeAfter({ tables, config }: { tables: SimTables; config: SimConfig }) {
+    const data = compareSold(tables, config);
+    if (!data?.rows.length) return null;
+    const num = (flex: number) => ({ flex, textAlign: 'right' as const });
+    return (
+        <View wrap={data.rows.length > KEEP}>
+            <View wrap={false} minPresenceAhead={40}>
+                <Text style={s.h2}>Antes y ahora</Text>
+                <Text style={s.small}>Cada plan y peso vendido, con el plan y precio que le toca en la tabla {t(tables.next.name)}. Con las cantidades vendidas.</Text>
+                <View style={s.tr}>
+                    <Text style={[s.th, { flex: 2.6 }]}>Vendiste</Text><Text style={[s.th, num(0.6)]}>Al mes</Text><Text style={[s.th, num(1)]}>Cobraste</Text>
+                    <Text style={[s.th, { flex: 2.6, paddingLeft: 16 }]}>Ahora sería</Text><Text style={[s.th, num(1)]}>Precio nuevo</Text><Text style={[s.th, num(1.5)]}>Diferencia</Text>
+                </View>
+            </View>
+            {data.rows.map((r, n) => (
+                <View key={n} style={s.tr} wrap={false}>
+                    <View style={{ flex: 2.6 }}><Text style={s.bold}>{t(r.from)}</Text><Text style={s.small}>{t(r.fromSize)}</Text></View>
+                    <Text style={num(0.6)}>{dec(r.units)}</Text>
+                    <Text style={num(1)}>{clp(r.before)}</Text>
+                    <View style={{ flex: 2.6, paddingLeft: 16 }}><Text style={s.bold}>{t(r.to)}</Text><Text style={s.small}>{t(r.toSize)}</Text>
+                        {!!r.note && <Text style={s.small}>{r.note}</Text>}</View>
+                    <Text style={[num(1), s.bold]}>{r.after === null ? '–' : clp(r.after)}</Text>
+                    <Text style={[num(1.5), { color: tone((r.after ?? r.before) - r.before) }]}>{r.after === null ? '–' : diff(r.before, r.after)}</Text>
+                </View>
+            ))}
+            <View style={[s.tr, { backgroundColor: '#f8fafc' }]} wrap={false}>
+                <Text style={[s.bold, { flex: 2.6 }]}>Total ventas al mes</Text>
+                <Text style={[num(0.6), s.bold]}>{dec(data.units)}</Text><Text style={[num(1), s.bold]}>{clp(data.before)}</Text>
+                <Text style={{ flex: 2.6, paddingLeft: 16 }} /><Text style={[num(1), s.bold]}>{clp(data.after)}</Text>
+                <Text style={[num(1.5), s.bold, { color: tone(data.after - data.before) }]}>{diff(data.before, data.after)}</Text>
+            </View>
+        </View>
+    );
+}
+
 export default function SimulationPDF({ tenantName, logo, title, result, config, tables }: SimulationPdfProps) {
     const { base, sim } = result.totals;
     const be = result.breakeven;
+    const sold = tables?.view === 'sold' ? tables.sold : null;
     const notes = [...(config.notes ?? []),
         `Solo el valor de los planes${config.target ? ' con su recargo por peso' : ''}: sin adicionales${config.target ? '' : ', recargos'}, traslado ni descuentos.`,
         'Es una estimación con ventas pasadas: no asegura ventas futuras.'];
@@ -177,10 +247,11 @@ export default function SimulationPDF({ tenantName, logo, title, result, config,
                 {tables && (
                     <View>
                         {tables.late && <Text style={s.note}>La simulación se guardó sin sus tablas de precios: estas son las vigentes al {date(tables.current.at)}.</Text>}
-                        <Prices title="Precios actuales" table={tables.current} />
-                        <Prices title="Precios simulados" table={tables.next} tables={tables} />
-                        {!sameTiers(tables.current, tables.next) && <Text style={[s.small, { marginTop: 5 }]}>Los rangos de peso son distintos: no se calcula el cambio celda por celda.</Text>}
+                        {sold ? <Sold table={sold} period={config.period} /> : <Prices title="Precios actuales" table={tables.current} />}
+                        <Prices title={config.target ? 'Planes nuevos' : 'Precios simulados'} table={tables.next} tables={tables} />
+                        {!sold && !sameTiers(tables.current, tables.next) && <Text style={[s.small, { marginTop: 5 }]}>Los rangos de peso son distintos: no se calcula el cambio celda por celda.</Text>}
                         <Text style={[s.small, { marginTop: 5 }]}>«base» = el plan no tiene precio propio en ese rango y se cobra su precio base.</Text>
+                        {sold && <BeforeAfter tables={tables} config={config} />}
                     </View>
                 )}
 

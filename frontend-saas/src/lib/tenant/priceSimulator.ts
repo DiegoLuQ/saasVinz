@@ -17,6 +17,8 @@ export type Compare = 'today' | 'charged';
 /** Contra qué se compara y con qué tabla se simula (null = precios de hoy). */
 export interface Source {
     months: number; compare: Compare; target: string | null;
+    /** Grupo de planes nuevos (null = todos, '' = sin grupo). */
+    group: string | null;
     plan_map: Record<string, number>; splits: Record<string, Record<string, number>>;
 }
 export interface Baseline {
@@ -24,7 +26,9 @@ export interface Baseline {
     orders: number; without_plan: number; units: number; lines: BaseLine[];
     targets: { value: string; name: string; status: string }[];
     plans: { id: number; name: string; group: string | null }[];
+    sold_table: SoldTable;
     /** Solo al simular con otra tabla */
+    pairs?: SoldPair[];
     sold?: { id: number; name: string; units: number; to: number | null; active: boolean }[];
     splits?: { key: string; from: string; units: number; to: { tier_id: number; label: string; pct: number }[] }[];
     precision?: { exact: number; split: number; unknown: number };
@@ -38,7 +42,15 @@ export interface PriceTable {
     /** `base` = usa el precio base del plan; `none` = no se ofrece en ese peso. plan_id null = plan nuevo */
     rows: { plan_id: number | null; name: string; group: string | null; cells: { price: number; kind: 'cell' | 'base' | 'none' }[] }[];
 }
-export interface SimTables { current: PriceTable; next: PriceTable; /** No venían en la simulación guardada: son las de hoy */ late: boolean }
+/** Lo vendido en el periodo: planes × rangos de entonces (null = sin ventas). */
+export interface SoldTable { ranges: string[]; rows: { name: string; active: boolean; cells: ({ units: number; price: number } | null)[] }[] }
+/** Un plan y peso vendido, y la línea simulada (`line`) que lo reemplaza. */
+export interface SoldPair { name: string; size: string; units: number; price: number; line: string; note: BaseLine['note'] }
+export interface SimTables {
+    current: PriceTable; next: PriceTable; sold?: SoldTable | null; pairs?: SoldPair[] | null;
+    /** Contra qué se compara: lo vendido o una tabla de precios */
+    view?: 'sold' | 'table';
+    /** No venían en la simulación guardada: son las de hoy */ late: boolean }
 export interface SimConfig extends Partial<Omit<Source, 'months'>> { months: number; target_name?: string | null; tables?: SimTables | null; notes?: string[]; period: string | null; lines: SimLine[]; new_plans: NewPlan[]; demand_pct: number }
 
 export interface Side {
@@ -88,3 +100,9 @@ export const pctChange = (from: number, to: number) => (from ? (100 * (to - from
 export const toQty = (s: string) => Math.max(0, Number(s.replace(',', '.')) || 0);
 /** Monto en pesos: solo dígitos («120.000» → 120000). */
 export const toMoney = (s: string) => Number(s.replace(/\D/g, '').slice(0, 9)) || 0;
+
+export const NOTES = {
+    base_price: 'Sin precio en este rango: usa el precio base',
+    not_offered: 'Este plan no se ofrece en este rango',
+    no_size: 'Sin peso que calce: conserva su valor',
+};
