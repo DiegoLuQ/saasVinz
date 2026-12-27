@@ -32,6 +32,8 @@ import {
 } from 'lucide-react';
 import Image from 'next/image';
 import AngelWhatsappCard from '@/components/public/AngelWhatsappCard';
+import TrackingExplainer from '@/components/public/TrackingExplainer';
+import LocalServiceNotice from '@/components/public/LocalServiceNotice';
 import ContractSummaryCard from '@/components/public/ContractSummaryCard';
 import ProcessGuideModal, { ProcessGuideButton } from '@/components/public/ProcessGuideModal';
 import Link from 'next/link';
@@ -165,6 +167,10 @@ export default function TenantFormPage() {
         setPetData,
         images,
         setImages,
+        planRules,
+        addressInCamino,
+        askCity,
+        transport,
         services,
         selectedServices,
         ownerErrors,
@@ -256,7 +262,7 @@ export default function TenantFormPage() {
     // --- Success State ---
     if (isSuccess) {
         const trackUrl = submissionCode ? buildTrackingUrl(tenant.slug, petData.name, submissionCode) : '';
-        const whatsappShareText = `Hola, acabo de registrar el servicio para ${petData.name || 'mi mascota'} en ${tenant.name}. Mi código de solicitud es: ${submissionCode}. Pueden ver el seguimiento en vivo aquí: ${trackUrl}`;
+        const whatsappShareText = `Hola, acabo de registrar el servicio para ${petData.name || 'mi mascota'} en ${tenant.name}. Mi código de solicitud es: ${submissionCode}. Aquí pueden ver en qué etapa va el servicio: ${trackUrl}`;
         const whatsappShareUrl = `https://wa.me/?text=${encodeURIComponent(whatsappShareText)}`;
 
         // Resumen de la solicitud enviado directo al WhatsApp del crematorio.
@@ -316,6 +322,8 @@ export default function TenantFormPage() {
             '📍 *DIRECCIONES*',
             formConfig.fields.pickup.visible ? line(fieldLabel(formConfig.fields.pickup, 'Retiro'), pickupAddr || 'Por coordinar') : null,
             formConfig.fields.address.visible ? line(fieldLabel(formConfig.fields.address, 'Entrega'), deliveryAddr || 'Por coordinar') : null,
+            planRules.pickup_at_local ? line('Retiro', 'Llevaré a mi mascota al local') : null,
+            planRules.delivery_at_local ? line('Entrega', 'Retiraré las cenizas en el local') : null,
             ...(chosenPlans.length ? ['', '📦 *PLAN ELEGIDO*', ...chosenPlans] : []),
             ...(chosenExtras.length ? ['', '➕ *SERVICIOS ADICIONALES*', ...chosenExtras] : []),
             ...(estimatedTotal > 0 ? [
@@ -397,6 +405,7 @@ export default function TenantFormPage() {
                             items={[]}
                             total={0}
                             trackUrl={submissionCode ? trackUrl : null}
+                            trackingSteps={tenant.tracking_steps}
                             onOpen={() => trackFormEvent('whatsapp_click')}
                         />
                     )}
@@ -429,9 +438,10 @@ export default function TenantFormPage() {
                                 rel="noopener noreferrer"
                                 className="mt-5 w-full inline-flex items-center justify-center gap-2.5 py-4 px-5 rounded-2xl bg-sky-600 hover:bg-sky-700 dark:bg-sky-500 dark:hover:bg-sky-400 text-white dark:text-slate-950 font-extrabold text-sm sm:text-base shadow-lg shadow-sky-600/25 transition-all hover:scale-[1.01] active:scale-[0.99]"
                             >
-                                Ver el seguimiento de {petData.name || 'tu compañero'}
+                                Ver en qué etapa va {petData.name || 'tu compañero'}
                                 <ExternalLink className="w-4 h-4" />
                             </a>
+                            <TrackingExplainer petName={petData.name} steps={tenant.tracking_steps} className="mt-4" />
 
                             {/* Enlace legible (sin https:// ni la «í» codificada) + copiar */}
                             <div className="mt-4 flex items-center gap-2 rounded-xl bg-slate-100/80 dark:bg-slate-950/60 border border-slate-200/70 dark:border-slate-800 p-1.5 pl-3">
@@ -555,6 +565,9 @@ export default function TenantFormPage() {
                             )}
                         </>
                     )}
+                    {/* Plan sin retiro / entrega: lo más importante es a dónde ir */}
+                    <LocalServiceNotice rules={planRules} petName={petData.name} address={tenant.local_address} className="mb-8" />
+
                     {/* Resumen de lo contratado: bajo la tarjeta conmemorativa, sobre la tiendita */}
                     <ContractSummaryCard
                         petName={petData.name}
@@ -566,7 +579,7 @@ export default function TenantFormPage() {
                         weightRange={petData.weightRange}
                         ownerData={ownerData}
                         formConfig={formConfig}
-                        transport={tenant.transport}
+                        transport={transport}
                     />
 
                     {/* 3. Tu código de solicitud */}
@@ -605,7 +618,7 @@ export default function TenantFormPage() {
                                 { icon: Clock, text: `${tenant.name} revisará tu solicitud (≤24h)`, color: 'text-amber-500', done: false },
                                 { icon: PhoneIcon, text: `Te contactaremos por ${ownerData.contactPreference === 'whatsapp' ? 'WhatsApp' : ownerData.contactPreference === 'phone' ? 'llamada telefónica' : 'WhatsApp o llamada'}`, color: 'text-sky-500', done: false },
                                 ...(ownerData.email?.trim() ? [{ icon: Mail, text: `Te enviaremos por correo (${ownerData.email.trim()}) cada etapa del servicio de ${petData.name || 'tu compañero'}, con su enlace de seguimiento`, color: 'text-sky-500', done: false }] : []),
-                                { icon: Sparkles, text: angelWhatsapp ? `${angelWhatsapp.assistant_name} te avisará por WhatsApp cada paso de ${petData.name || 'tu compañero'}` : `Podrás seguir cada paso de ${petData.name || 'tu compañero'} en vivo`, color: 'text-indigo-500', done: false },
+                                { icon: Sparkles, text: angelWhatsapp ? `${angelWhatsapp.assistant_name} te avisará por WhatsApp cada paso de ${petData.name || 'tu compañero'}` : `Podrás ver en qué etapa va ${petData.name || 'tu compañero'} con tu enlace de seguimiento`, color: 'text-indigo-500', done: false },
                             ].map((step, i) => (
                                 <div key={i} className="flex items-start gap-3">
                                     <div className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 mt-0.5 ${
@@ -698,7 +711,7 @@ export default function TenantFormPage() {
                                 <Gift className="w-5 h-5 text-sky-600 dark:text-sky-300" />
                             </div>
                             <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">
-                                Mientras nuestro equipo se dirige a retirar a <b className="text-slate-800 dark:text-slate-100">{petData.name || 'tu compañero'}</b>, puedes revisar con calma las opciones para llevar su recuerdo siempre contigo.
+                                {planRules.pickup_at_local ? 'Mientras preparamos todo para recibir a' : 'Mientras nuestro equipo se dirige a retirar a'} <b className="text-slate-800 dark:text-slate-100">{petData.name || 'tu compañero'}</b>, puedes revisar con calma las opciones para llevar su recuerdo siempre contigo.
                             </p>
                             <a
                                 onClick={() => trackFormEvent('souvenir_click')}
@@ -932,7 +945,12 @@ export default function TenantFormPage() {
                                         tenantCountry={tenant.country}
                                         tenantRegion={tenant.region}
                                         formConfig={formConfig}
-                                        transport={tenant.transport}
+                                        transport={transport}
+                                        section={addressInCamino ? 'contact' : 'all'}
+                                        planRules={planRules}
+                                        askCity={askCity}
+                                        petName={petData.name}
+                                        localAddress={tenant.local_address}
                                     />
                                 )}
                                 {currentStepKey === 'angel' && (
@@ -952,6 +970,26 @@ export default function TenantFormPage() {
                                         toggleService={toggleService}
                                         showPrices={formConfig.show_service_prices}
                                     />
+                                )}
+                                {/* Algún plan se recibe o entrega en el local: la dirección se pide según el plan elegido */}
+                                {currentStepKey === 'camino' && addressInCamino && (
+                                    <div className="mt-8">
+                                        <OwnerInfoStep
+                                            section="address"
+                                            data={ownerData}
+                                            updateData={(d) => setOwnerData(prev => ({ ...prev, ...d }))}
+                                            errors={ownerErrors}
+                                            tenantSlug={slug}
+                                            tenantCountry={tenant.country}
+                                            tenantRegion={tenant.region}
+                                            formConfig={formConfig}
+                                            transport={transport}
+                                            planRules={planRules}
+                                            askCity={askCity}
+                                            petName={petData.name}
+                                            localAddress={tenant.local_address}
+                                        />
+                                    </div>
                                 )}
                                 {currentStepKey === 'recuerdos' && (
                                     <MemoryStep
@@ -974,9 +1012,13 @@ export default function TenantFormPage() {
                                         farewellTemplate={farewellTemplate}
                                         formConfig={formConfig}
                                         weightTiers={weightTiers}
-                                        transport={tenant.transport}
+                                        transport={transport}
                                         phaseOrder={phaseOrder}
                                         phaseLabels={phaseLabels}
+                                        planRules={planRules}
+                                        addressInCamino={addressInCamino}
+                                        askCity={askCity}
+                                        localAddress={tenant.local_address}
                                     />
                                 )}
                                 {currentStepKey === 'resumen' && images.length > 0 && (

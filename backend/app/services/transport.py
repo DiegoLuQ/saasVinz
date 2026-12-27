@@ -166,6 +166,13 @@ def owner_communes(owner: dict) -> tuple[str, str]:
     pickup = owner.get("pickupCommune") or ""
     if owner.get("pickupSameAsOwner") and not pickup:
         pickup = delivery
+    # Tramos que hace la propia familia (plan que se recibe / entrega en el local): no se cobran
+    from app.services.plan_form_rules import at_local
+    local = at_local(owner)
+    if local.get("pickup"):
+        pickup = ""
+    if local.get("delivery"):
+        delivery = ""
     return str(pickup), str(delivery)
 
 

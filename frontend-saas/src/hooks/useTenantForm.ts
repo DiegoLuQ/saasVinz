@@ -11,6 +11,7 @@ import { changedFields, formSessionId, resetFormSession, sendFormEvent, type For
 import { MAX_MEMORIAL_PHOTOS } from '@/components/public/ImageUploadStep';
 import { isFuturePartialDate, isValidPartialDate } from '@/lib/petDates';
 import { cleanPhaseOrder, mergeWelcomeModal, phaseName, phrasePhase, planFitsWeight, planPriceForTier, PHASE_DEFAULTS, resolveFormConfig, tierForWeight, type PhaseKey, type PublicFormConfig, type WeightTier } from '@/lib/publicFormConfig';
+import { applyPlanRules, applyRulesToTransport, selectedPlanRules, someLocalPlan } from '@/lib/planFormRules';
 import { validateEmailStrict, validatePhoneStrict, autoFixEmailDomain, formatTitleCaseName } from '@/lib/formatters';
 
 export interface Tenant {
@@ -42,6 +43,10 @@ export interface Tenant {
     demo_tools?: boolean;
     /** Guía «Proceso de cremación» (components/public/ProcessGuideModal.tsx); null = apagada */
     process_guide?: PublicProcessGuide | null;
+    /** Dirección del local (planes donde la familia trae / retira ahí); null = sin escribir */
+    local_address?: string | null;
+    /** Etapas del Flujo Operativo (para explicar el seguimiento) */
+    tracking_steps?: string[];
 }
 
 export interface PublicFormBackground {
@@ -130,6 +135,8 @@ export const INITIAL_PET_DATA: PetData = {
 /** Botón «Conoce a tu angelito» de la pantalla final (respuesta de submit-form). */
 /** qr_url = enlace contado para el QR del computador (en local = url directo). */
 export interface AngelWhatsapp { code: string; assistant_name: string; phone: string; url: string; qr_url?: string }
+
+const NO_IMAGES: File[] = [];
 
 export function useTenantForm(
     slug: string,
@@ -437,7 +444,7 @@ export function useTenantForm(
     // Custom form preset (ej. /form/[slug]?form=eutanasia o ?form=custom_id)
     const customFormParam = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('form') : null;
 
-    const { formConfig, customFormPreset } = useMemo(() => {
+    const { formConfig: baseFormConfig, customFormPreset } = useMemo(() => {
         const base = resolveFormConfig(tenant?.form_config);
         if (!customFormParam) {
             return { formConfig: base, customFormPreset: null };
@@ -515,7 +522,41 @@ export function useTenantForm(
         [services, activeTierId, hiddenPlanIds]
     );
 
+    // Plan elegido sin retiro / entrega / recuerdos (ej. «Colectivo»): lo que no usa deja de
+    // existir para todo lo que sigue (pasos, validación, resumen, envío).
+    const planRules = useMemo(() => selectedPlanRules(services, visibleSelected), [services, visibleSelected]);
+    const formConfig = useMemo(() => applyPlanRules(baseFormConfig, planRules), [baseFormConfig, planRules]);
+    const transport = useMemo(() => applyRulesToTransport(tenant?.transport, planRules), [tenant, planRules]);
+    const shownImages = planRules.hide_memories ? NO_IMAGES : images;
+    /** Se retira en el local: la comuna se ofrece como dato opcional */
+    const askCity = !!planRules.delivery_at_local && baseFormConfig.fields.address.visible;
+    // Si algún plan es «en el local», la dirección se pide junto al plan (no antes de elegirlo).
+    const addressInCamino = useMemo(() => {
+        const order = cleanPhaseOrder(customFormPreset?.phase_order);
+        const { familia, camino } = baseFormConfig.phases;
+        return someLocalPlan(services) && familia !== false && camino !== false
+            && order.indexOf('camino') > order.indexOf('familia');
+    }, [services, baseFormConfig, customFormPreset]);
+
     // 6. Validaciones
+    const addressErrors = useCallback(() => {
+        const errors: Record<string, string> = {};
+        const f = formConfig.fields;
+        if (f.address.required && !(ownerData.address || '').trim()) errors.address = 'Requerido';
+        // Retiro y entrega son dos direcciones: el retiro puede ser obligatorio
+        if (f.pickup.required && !(ownerData.veterinary || '').trim()) errors.veterinary = 'Requerido';
+        if (f.address.visible && (ownerData.address || '').length > 70) errors.address = 'Máx 70 caracteres';
+        return errors;
+    }, [ownerData, formConfig]);
+
+    /** Paso Camino: la dirección que se pide después de elegir el plan. */
+    const validateAddress = useCallback(() => {
+        const errors = addressErrors();
+        setOwnerErrors(errors);
+        Object.keys(errors).forEach((k) => trackFormEvent('field_error', k));
+        return Object.keys(errors).length === 0;
+    }, [addressErrors, trackFormEvent]);
+
     const validateOwner = useCallback(() => {
         const errors: Record<string, string> = {};
         const f = formConfig.fields;
@@ -534,20 +575,17 @@ export function useTenantForm(
             if (emailErr) errors.email = emailErr;
         }
         if (f.contactPreference.required && !ownerData.contactPreference) errors.contactPreference = 'Selecciona una opción';
-        if (f.address.required && blank(ownerData.address)) errors.address = 'Requerido';
-        // Retiro y entrega son dos direcciones: el retiro puede ser obligatorio
-        if (f.pickup.required && blank(ownerData.veterinary)) errors.veterinary = 'Requerido';
+        if (!addressInCamino) Object.assign(errors, addressErrors());
         if (f.comments.required && blank(ownerData.comments)) errors.comments = 'Requerido';
 
         if (ownerData.fullName.length > 50) errors.fullName = 'Máx 50 caracteres';
         if (ownerData.email && ownerData.email.length > 100) errors.email = 'Máx 100 caracteres';
-        if ((ownerData.address || '').length > 70) errors.address = 'Máx 70 caracteres';
         if ((ownerData.rut || '').length > 13) errors.rut = 'RUT inválido';
 
         setOwnerErrors(errors);
         Object.keys(errors).forEach((k) => trackFormEvent('field_error', k));
         return Object.keys(errors).length === 0;
-    }, [ownerData, formConfig, trackFormEvent]);
+    }, [ownerData, formConfig, trackFormEvent, addressInCamino, addressErrors]);
 
     const validatePet = useCallback(() => {
         const errors: Record<string, string> = {};
@@ -617,6 +655,24 @@ export function useTenantForm(
         return steps;
     }, [formConfig.phases, phaseOrder, phaseLabels]);
 
+    // Al elegir el plan puede aparecer o desaparecer «Recuerdos»: la familia sigue en el mismo
+    // paso aunque cambie su número (ajuste durante el render, antes de pintar).
+    const stepIds = tenant ? activeSteps.map(s => s.id).join() : '';
+    const [prevStepIds, setPrevStepIds] = useState('');
+    if (stepIds !== prevStepIds) {
+        setPrevStepIds(stepIds);
+        if (prevStepIds && stepIds) {
+            const before = prevStepIds.split(',');
+            const after = stepIds.split(',');
+            const move = (n: number) => {
+                const i = after.indexOf(before[n - 1]);
+                return i >= 0 ? i + 1 : Math.min(n, after.length);
+            };
+            setCurrentStep(move(currentStep));
+            setMaxVisitedStep(move(maxVisitedStep));
+        }
+    }
+
     const currentStepDef = activeSteps[currentStep - 1] || activeSteps[0];
     const currentStepKey = currentStepDef?.id || 'familia';
     const totalSteps = activeSteps.length;
@@ -630,6 +686,8 @@ export function useTenantForm(
             if (!validateOwner()) return;
         } else if (currentDef.id === 'angel') {
             if (!validatePet()) return;
+        } else if (currentDef.id === 'camino') {
+            if (addressInCamino && !validateAddress()) return;
         } else if (currentDef.id === 'recuerdos') {
             const mem = formConfig.memories;
             if (mem?.require_photos && images.length === 0) {
@@ -648,7 +706,7 @@ export function useTenantForm(
             setCurrentStep(prev => prev + 1);
             setMaxVisitedStep(prev => Math.max(prev, currentStep + 1));
         }
-    }, [currentStep, totalSteps, activeSteps, validateOwner, validatePet, formConfig.memories, images, petData.dedication, trackFormEvent]);
+    }, [currentStep, totalSteps, activeSteps, validateOwner, validatePet, addressInCamino, validateAddress, formConfig.memories, images, petData.dedication, trackFormEvent]);
 
     const handleBack = useCallback(() => {
         trackFormEvent('back', activeSteps[currentStep - 1]?.id);
@@ -698,12 +756,16 @@ export function useTenantForm(
             const stepId = activeSteps[s - 1]?.id;
             if (stepId === 'familia' && !validateOwner()) return;
             if (stepId === 'angel' && !validatePet()) return;
+            if (stepId === 'camino' && addressInCamino && !validateAddress()) {
+                setCurrentStep(s);  // ahí se ve qué falta
+                return;
+            }
         }
 
         setCurrentStep(targetStep);
         setMaxVisitedStep(prev => Math.max(prev, targetStep));
         window.scrollTo({ top: 0, behavior: 'smooth' });
-    }, [currentStep, totalSteps, activeSteps, validateOwner, validatePet]);
+    }, [currentStep, totalSteps, activeSteps, validateOwner, validatePet, addressInCamino, validateAddress]);
 
     const toggleService = useCallback((id: string, singleSelect: boolean = false) => {
         trackFormEvent('service_select');
@@ -736,11 +798,11 @@ export function useTenantForm(
             const fromPlan = !!(params.get('plan_id') || params.get('plan'));
             const fixedId = customFormPreset?.associated_service_id;
             const { owner, pet, selected } = buildDemoForm({
-                family, tenant, formConfig, services, weightTiers,
+                family, tenant, formConfig: baseFormConfig, services, weightTiers,
                 keepTierId: fromTier ? petData.weightTierId : undefined,
                 keepServiceIds: fixedId ? [fixedId] : fromPlan ? selectedServices : [],
             });
-            const photo = formConfig.phases.recuerdos !== false ? await loadDemoPhoto(family) : null;
+            const photo = baseFormConfig.phases.recuerdos !== false ? await loadDemoPhoto(family) : null;
             setOwnerData({ ...INITIAL_OWNER_DATA, ...owner });
             setPetData({ ...INITIAL_PET_DATA, ...pet });
             setSelectedServices(selected);
@@ -786,7 +848,7 @@ export function useTenantForm(
 
         try {
             // Optimizar imágenes antes del envío
-            const compressed = await compressImages(images.slice(0, MAX_MEMORIAL_PHOTOS));
+            const compressed = await compressImages(shownImages.slice(0, MAX_MEMORIAL_PHOTOS));
 
             const formData = new FormData();
             formData.append('tenant_id', String(tenant.id));
@@ -803,11 +865,14 @@ export function useTenantForm(
             if (!f.contactPreference.visible) owner.contactPreference = '';
             if (!f.comments.visible) owner.comments = '';
             if (!f.pickup.visible) { owner.veterinary = ''; owner.pickupRegion = ''; owner.pickupCommune = ''; }
-            if (!f.address.visible) { owner.address = ''; owner.commune = ''; }
+            if (!f.address.visible) { owner.address = ''; if (!askCity) owner.commune = ''; }
+            // Un solo bloque visible: ya no hay «misma dirección» que copiar
+            if (planRules.pickup_at_local || planRules.delivery_at_local) owner.pickupSameAsOwner = false;
             const pet = {
                 ...petData,
                 name: formatTitleCaseName(petData.name).trim(),
             };
+            if (planRules.hide_memories) { pet.dedication = ''; pet.photoConsent = undefined; }
             if (!f.nickname.visible) pet.nickname = '';
             if (!f.breed.visible) pet.breed = '';
             if (!f.age.visible) { pet.age = ''; pet.ageUnit = undefined; pet.ageAuto = undefined; }
@@ -920,8 +985,12 @@ export function useTenantForm(
         setOwnerData,
         petData,
         setPetData,
-        images,
+        images: shownImages,
         setImages,
+        planRules,
+        addressInCamino,
+        askCity,
+        transport,
         services: pricedServices,
         selectedServices: visibleSelected,
         ownerErrors,

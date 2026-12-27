@@ -17,7 +17,8 @@ import {
     Star,
     Store,
     Folder,
-    Zap
+    Zap,
+    ClipboardList
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -34,6 +35,13 @@ import { useToast } from '@/app/(tenant)/tenant/context/ToastContext';
 import SearchableSelect from '@/components/tenant/SearchableSelect';
 import PlanImageUploader from '@/components/tenant/catalog/PlanImageUploader';
 import { apiRequest } from '@/lib/tenant/api';
+import type { PlanFormRules } from '@/lib/planFormRules';
+
+const FORM_RULE_OPTIONS: { key: keyof PlanFormRules; label: string; hint: string }[] = [
+    { key: 'pickup_at_local', label: 'La familia trae a su mascota al local', hint: 'No se pide el lugar de retiro ni se cobra ese traslado.' },
+    { key: 'delivery_at_local', label: 'La familia retira las cenizas en el local', hint: 'No se pide la dirección de entrega. Región y comuna quedan opcionales.' },
+    { key: 'hide_memories', label: 'Ocultar la sección Recuerdos', hint: 'No se piden fotos ni dedicatoria.' },
+];
 
 export default function EditPlanPage() {
     const { id } = useParams();
@@ -478,6 +486,47 @@ export default function EditPlanPage() {
                         />
                         <p className="text-[10px] text-muted-foreground/60 ml-1">Aviso destacado en la tarjeta del plan. Vacío: no se muestra.</p>
                     </div>
+                </div>
+
+                {/* Section: lo que pide el formulario de las familias con este plan */}
+                <div className="bg-white/[0.03] rounded-3xl p-6 border border-white/[0.04] space-y-5">
+                    <div className="flex items-center gap-3 pb-3 border-b border-white/[0.04]">
+                        <div className="p-2 rounded-xl bg-gradient-to-br from-amber-500/15 to-amber-600/5 border border-amber-500/10">
+                            <ClipboardList className="text-amber-400" size={16} />
+                        </div>
+                        <div>
+                            <h3 className="text-xs font-black uppercase tracking-widest text-white">Formulario para este plan</h3>
+                            <p className="text-[9px] text-muted-foreground/50">Qué deja de pedir el formulario cuando la familia elige este plan</p>
+                        </div>
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        {FORM_RULE_OPTIONS.map(({ key, label, hint }) => {
+                            const on = !!currentPlan?.form_rules?.[key];
+                            return (
+                                <button
+                                    key={key}
+                                    type="button"
+                                    role="switch"
+                                    aria-checked={on}
+                                    onClick={() => setCurrentPlan({ ...currentPlan, form_rules: { ...(currentPlan?.form_rules || {}), [key]: !on } })}
+                                    className={`rounded-2xl py-3 px-4 border flex items-start gap-3 transition-all text-left ${
+                                        on ? 'bg-amber-500/15 border-amber-500/40' : 'bg-black/20 border-white/10 hover:border-amber-500/30'
+                                    }`}
+                                >
+                                    <span className="flex-1 min-w-0">
+                                        <span className={`block text-sm font-bold ${on ? 'text-amber-400' : 'text-muted-foreground'}`}>{label}</span>
+                                        <span className="block text-[11px] text-muted-foreground mt-1">{hint}</span>
+                                    </span>
+                                    <span className={`shrink-0 mt-0.5 w-9 h-5 rounded-full p-0.5 transition-colors ${on ? 'bg-amber-500' : 'bg-white/15'}`}>
+                                        <span className={`block w-4 h-4 rounded-full bg-white transition-transform ${on ? 'translate-x-4' : ''}`} />
+                                    </span>
+                                </button>
+                            );
+                        })}
+                    </div>
+                    <p className="text-[10px] text-muted-foreground/60 ml-1">
+                        Sin marcar nada, el formulario pide todo. Si algún plan se recibe o entrega en el local, el formulario pide la dirección después de elegir el plan, y la familia ve la dirección de tu local (Configuración → General).
+                    </p>
                 </div>
 
                 {/* Section 2: Composition */}

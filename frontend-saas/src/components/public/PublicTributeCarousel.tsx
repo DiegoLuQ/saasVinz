@@ -6,16 +6,33 @@ import {
     Check,
     Download,
     Heart,
+    Images,
     Loader2,
+    Palette,
     Share2,
     Sparkles,
 } from 'lucide-react';
 import FarewellPreview from '@/app/(tenant)/tenant/dashboard/documentos/disenos/components/FarewellPreview';
 import PublicAiDesignCard, { type PublicAiDesignData } from '@/components/public/PublicAiDesignCard';
 
+import PublicCollageCard, { type PublicPetCollage } from '@/components/public/PublicCollageCard';
+
+type SlideId = 'homenaje' | 'collage' | 'recuerdo' | 'retrato';
+
+const SLIDES: Record<SlideId, { label: string; icon: typeof Heart; tab: string; dot: string }> = {
+    homenaje: { label: 'Homenaje', icon: Sparkles, tab: 'bg-gradient-to-r from-orange-500 to-amber-500 text-white shadow-md shadow-orange-500/25', dot: 'bg-amber-500' },
+    collage: { label: 'Collage', icon: Images, tab: 'bg-sky-600 text-white shadow-sm', dot: 'bg-sky-500' },
+    recuerdo: { label: 'Recuerdo', icon: Heart, tab: 'bg-violet-600 text-white shadow-sm', dot: 'bg-violet-500' },
+    retrato: { label: 'Retrato', icon: Palette, tab: 'bg-violet-600 text-white shadow-sm', dot: 'bg-violet-500' },
+};
+
 interface PublicTributeCarouselProps {
     farewellConfig: any | null;
     aiDesign?: PublicAiDesignData | null;
+    /** Ilustración IA que el diseño no incluye */
+    aiIllustration?: PublicAiDesignData | null;
+    /** Collage con las 3 fotos de la mascota */
+    collage?: PublicPetCollage | null;
     petName: string;
     isDarkMode: boolean;
     variant?: 'central' | 'compact';
@@ -29,6 +46,8 @@ interface PublicTributeCarouselProps {
 export default function PublicTributeCarousel({
     farewellConfig,
     aiDesign,
+    aiIllustration,
+    collage,
     petName,
     isDarkMode,
     variant = 'compact',
@@ -38,27 +57,21 @@ export default function PublicTributeCarousel({
     copiedLink = false,
     onShare,
 }: PublicTributeCarouselProps) {
-    const [slide, setSlide] = useState<0 | 1>(0);
+    const [slide, setSlide] = useState<SlideId | null>(null);
 
-    const hasFarewell = !!farewellConfig;
-    const hasDesign = !!aiDesign;
-
-    if (!hasFarewell && !hasDesign) return null;
-
-    if (!hasFarewell && aiDesign) {
-        return (
-            <PublicAiDesignCard
-                design={aiDesign}
-                petName={petName}
-                isDarkMode={isDarkMode}
-                variant={variant}
-            />
-        );
-    }
+    const slides: SlideId[] = [
+        ...(farewellConfig ? ['homenaje' as const] : []),
+        ...(collage ? ['collage' as const] : []),
+        ...(aiDesign ? ['recuerdo' as const] : []),
+        ...(aiIllustration ? ['retrato' as const] : []),
+    ];
+    if (slides.length === 0) return null;
 
     const isCentral = variant === 'central';
-    const hasBoth = hasFarewell && hasDesign;
-    const activeSlide: 0 | 1 = hasBoth ? slide : 0;
+    const hasMany = slides.length > 1;
+    /** Columna angosta con 3 o más pestañas: sin íconos para que quepan en una fila */
+    const tight = !isCentral && slides.length > 2;
+    const active: SlideId = slide && slides.includes(slide) ? slide : slides[0];
 
     // Dimensiones del homenaje conmemorativo según formato guardado
     const baseHeight = 550;
@@ -73,7 +86,7 @@ export default function PublicTributeCarousel({
     const scale = Math.min(isCentral ? 0.76 : 0.58, targetWidth / dims.width);
 
     const cardSurface =
-        activeSlide === 1
+        active !== 'homenaje'
             ? isDarkMode
                 ? 'bg-[#0f1a35]/65 border-violet-400/25'
                 : 'bg-gradient-to-br from-violet-50/70 via-white to-amber-50/30 border-violet-200/80 shadow-md shadow-violet-500/5'
@@ -108,56 +121,49 @@ export default function PublicTributeCarousel({
                 </div>
             )}
 
-            {/* Controles del carrusel cuando existen ambos recuerdos */}
-            {hasBoth && (
+            {/* Selector cuando hay más de un recuerdo */}
+            {hasMany && (
                 <div
                     className={`w-full flex items-center justify-center pb-3 mb-4 border-b ${
                         isDarkMode ? 'border-white/10' : 'border-black/5'
                     }`}
                 >
-                    <div className="flex items-center gap-1 p-1 rounded-full bg-black/5 dark:bg-white/5">
-                        <button
-                            type="button"
-                            onClick={() => setSlide(0)}
-                            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider transition-all duration-200 cursor-pointer ${
-                                activeSlide === 0
-                                    ? 'bg-gradient-to-r from-orange-500 to-amber-500 text-white shadow-md shadow-orange-500/25'
-                                    : isDarkMode
-                                        ? 'text-slate-400 hover:text-white'
-                                        : 'text-gray-600 hover:text-gray-900'
-                            }`}
-                        >
-                            <Sparkles size={11} />
-                            <span>Homenaje</span>
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => setSlide(1)}
-                            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider transition-all duration-200 cursor-pointer ${
-                                activeSlide === 1
-                                    ? 'bg-violet-600 text-white shadow-sm'
-                                    : isDarkMode
-                                        ? 'text-slate-400 hover:text-white'
-                                        : 'text-gray-600 hover:text-gray-900'
-                            }`}
-                        >
-                            <Heart size={11} />
-                            <span>Recuerdo</span>
-                        </button>
+                    <div className="flex flex-wrap items-center justify-center gap-1 p-1 rounded-3xl bg-black/5 dark:bg-white/5">
+                        {slides.map((id) => {
+                            const { label, icon: Icon, tab } = SLIDES[id];
+                            return (
+                                <button
+                                    key={id}
+                                    type="button"
+                                    aria-pressed={active === id}
+                                    onClick={() => setSlide(id)}
+                                    className={`inline-flex items-center gap-1.5 ${tight ? 'px-2 text-[9px]' : 'px-3 text-[10px] tracking-wider'} py-1.5 rounded-full font-extrabold uppercase transition-all duration-200 cursor-pointer ${
+                                        active === id
+                                            ? tab
+                                            : isDarkMode
+                                                ? 'text-slate-400 hover:text-white'
+                                                : 'text-gray-600 hover:text-gray-900'
+                                    }`}
+                                >
+                                    {!tight && <Icon size={11} />}
+                                    <span>{label}</span>
+                                </button>
+                            );
+                        })}
                     </div>
                 </div>
             )}
 
             <AnimatePresence mode="wait" initial={false}>
                 <motion.div
-                    key={activeSlide}
-                    initial={{ opacity: 0, x: activeSlide === 1 ? 14 : -14 }}
+                    key={active}
+                    initial={{ opacity: 0, x: 14 }}
                     animate={{ opacity: 1, x: 0 }}
-                    exit={{ opacity: 0, x: activeSlide === 1 ? -14 : 14 }}
+                    exit={{ opacity: 0, x: -14 }}
                     transition={{ duration: 0.22, ease: 'easeOut' }}
                     className="w-full"
                 >
-                    {activeSlide === 0 ? (
+                    {active === 'homenaje' ? (
                 <div className="flex flex-col items-center text-center w-full">
                     <div
                         className={
@@ -280,9 +286,11 @@ export default function PublicTributeCarousel({
                     )}
                 </div>
             ) : (
-                aiDesign && (
+                active === 'collage' && collage ? (
+                    <PublicCollageCard collage={collage} petName={petName} isDarkMode={isDarkMode} variant={variant} />
+                ) : (
                     <PublicAiDesignCard
-                        design={aiDesign}
+                        design={(active === 'retrato' ? aiIllustration : aiDesign)!}
                         petName={petName}
                         isDarkMode={isDarkMode}
                         variant={variant}
@@ -293,18 +301,18 @@ export default function PublicTributeCarousel({
                 </motion.div>
             </AnimatePresence>
 
-            {/* Indicadores inferiores de carrusel */}
-            {hasBoth && (
+            {/* Indicadores inferiores */}
+            {hasMany && (
                 <div className="flex items-center justify-center gap-2 mt-4">
-                    {[0, 1].map((idx) => (
+                    {slides.map((id) => (
                         <button
-                            key={idx}
+                            key={id}
                             type="button"
-                            onClick={() => setSlide(idx as 0 | 1)}
-                            aria-label={idx === 0 ? 'Ver Homenaje Conmemorativo' : 'Ver Recuerdo Especial'}
+                            onClick={() => setSlide(id)}
+                            aria-label={`Ver ${SLIDES[id].label}`}
                             className={`h-2 rounded-full transition-all cursor-pointer ${
-                                activeSlide === idx
-                                    ? `w-6 ${idx === 0 ? 'bg-amber-500' : 'bg-violet-500'}`
+                                active === id
+                                    ? `w-6 ${SLIDES[id].dot}`
                                     : `w-2 ${isDarkMode ? 'bg-white/20 hover:bg-white/40' : 'bg-black/15 hover:bg-black/30'}`
                             }`}
                         />
@@ -314,4 +322,3 @@ export default function PublicTributeCarousel({
         </div>
     );
 }
-

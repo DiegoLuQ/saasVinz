@@ -360,7 +360,7 @@
             (d.etapa ? '<div class="vinzer-st-stage">Etapa actual: ' + esc(d.etapa) + '</div>' : '') +
             (prog > 0 ? '<div class="vinzer-prog" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + prog + '"><div class="vinzer-prog-bar" style="width:' + prog + '%"></div></div>' : '') +
             '</div></div>' +
-            link(d.tracking_url, "vinzer-track-link", "Ver seguimiento en vivo →") +
+            link(d.tracking_url, "vinzer-track-link", "Ver el seguimiento por etapas →") +
             '</div>';
         hideBroken(result);
     }
@@ -396,9 +396,9 @@
 
     function trackingBlock() {
         return '<div class="vinzer-track-wrap"><div class="vinzer-track">' +
-            '<span class="vinzer-eyebrow">' + ICON_PAW + ' Seguimiento en tiempo real</span>' +
+            '<span class="vinzer-eyebrow">' + ICON_PAW + ' Seguimiento por etapas</span>' +
             '<h4>Sigue el proceso de tu mascota</h4>' +
-            '<p>Ingresa el código que te entregó el crematorio para ver la etapa actual y abrir el seguimiento en vivo.</p>' +
+            '<p>Ingresa el código que te entregó el crematorio para ver la etapa actual y abrir su seguimiento.</p>' +
             '<div class="vinzer-row"><div class="vinzer-field">' + ICON_SEARCH +
             '<label class="vinzer-sr" for="vinzer-code">Código de seguimiento</label>' +
             '<input id="vinzer-code" class="vinzer-code" type="text" maxlength="64" placeholder="Ej: HNIHLZULB3" autocomplete="off" autocapitalize="characters" spellcheck="false"></div>' +

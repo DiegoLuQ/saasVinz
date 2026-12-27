@@ -46,7 +46,7 @@ function TrackHomeContent() {
             <main className="relative min-h-[100dvh] flex flex-col items-center justify-center p-5 bg-gradient-to-b from-stone-50 via-white to-amber-50/50 text-stone-800 text-center">
                 <Loader2 className="animate-spin text-amber-500 mb-4" size={40} />
                 <h2 className="text-lg font-bold">Buscando seguimiento {codeParam}...</h2>
-                <p className="text-xs text-stone-500 mt-1">Cargando la información en tiempo real</p>
+                <p className="text-xs text-stone-500 mt-1">Cargando las etapas del servicio</p>
             </main>
         );
     }
@@ -79,7 +79,7 @@ function TrackHomeContent() {
                         Seguimiento de tu mascota
                     </h1>
                     <p className="mt-2 text-sm sm:text-base text-stone-500 leading-relaxed max-w-xs">
-                        Ingresa el código que te entregó el crematorio para ver el estado del servicio en tiempo real.
+                        Ingresa el código que te entregó el crematorio para ver en qué etapa va el servicio.
                     </p>
                 </div>
 

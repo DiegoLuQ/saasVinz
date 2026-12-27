@@ -354,6 +354,7 @@ class PlanService:
             max_weight=plan_in.max_weight,
             min_weight=plan_in.min_weight,
             is_priority=plan_in.is_priority,
+            form_rules=plan_in.form_rules,
             tenant_id=tenant_id
         )
         self.db.add(db_plan)
@@ -399,6 +400,7 @@ class PlanService:
             sort_order=src.sort_order,
             weight_prices=dict(src.weight_prices) if isinstance(src.weight_prices, dict) else src.weight_prices,
             group_name=src.group_name, max_weight=src.max_weight, min_weight=src.min_weight, is_priority=src.is_priority,
+            form_rules=dict(src.form_rules) if isinstance(src.form_rules, dict) else None,
         )
         self.db.add(new)
         self.db.flush()

@@ -3,6 +3,8 @@ import { formatRut, sanitizeEmailInput, autoFixEmailDomain, emailHasInvalidChars
 import { ChevronDown, MessageCircle, Phone, Sparkles, MapPin, Truck } from 'lucide-react';
 import { ownerCommunes, quotePriceText, quoteTransport, transportPlaces, type PublicTransport } from '@/lib/transport';
 import { Country, State, City } from 'country-state-city';
+import LocalServiceNotice from '@/components/public/LocalServiceNotice';
+import type { PlanFormRules } from '@/lib/planFormRules';
 import { DEFAULT_FORM_CONFIG, fieldLabel, fieldSuffix, type PublicFormConfig } from '@/lib/publicFormConfig';
 
 export interface OwnerData {
@@ -42,6 +44,14 @@ interface Props {
     formConfig?: PublicFormConfig;
     /** Cobro de traslado por comuna (null = el crematorio no lo cobra) */
     transport?: PublicTransport | null;
+    /** contact = datos sin direcciones; address = solo direcciones (tras elegir el plan) */
+    section?: 'all' | 'contact' | 'address';
+    /** Lo que el plan elegido no incluye (lib/planFormRules.ts) */
+    planRules?: PlanFormRules;
+    /** Plan que se retira en el local: región y comuna opcionales */
+    askCity?: boolean;
+    petName?: string;
+    localAddress?: string | null;
 }
 
 const COUNTRY_CODES = [
@@ -79,8 +89,10 @@ const CONTACT_OPTIONS = [
 // Cambiar a `true` para reactivarlo en el formulario público.
 const SHOW_SERVICE_CODE = false;
 
-export default function OwnerInfoStep({ data, updateData, errors, tenantSlug, hideServiceCode, tenantCountry, tenantRegion, formConfig = DEFAULT_FORM_CONFIG, transport }: Props) {
+export default function OwnerInfoStep({ data, updateData, errors, tenantSlug, hideServiceCode, tenantCountry, tenantRegion, formConfig = DEFAULT_FORM_CONFIG, transport, section = 'all', planRules = {}, askCity = false, petName, localAddress }: Props) {
     const f = formConfig.fields;
+    const showContact = section !== 'address';
+    const showAddresses = section !== 'contact';
     const [countryCode, setCountryCode] = useState('+56');
     const [localPhone, setLocalPhone] = useState('');
     // Se escribió una ñ, tilde u otro carácter que el correo no admite (se reemplazó).
@@ -130,32 +142,21 @@ export default function OwnerInfoStep({ data, updateData, errors, tenantSlug, hi
 
     // "Mismo lugar que el tutor": el retiro copia la dirección de entrega
     useEffect(() => {
-        if (!data.pickupSameAsOwner) return;
+        if (!data.pickupSameAsOwner || !f.address.visible || !f.pickup.visible) return;
         const next = { veterinary: data.address || '', pickupRegion: data.region || '', pickupCommune: data.commune || '' };
         if (next.veterinary !== (data.veterinary || '') || next.pickupRegion !== (data.pickupRegion || '') || next.pickupCommune !== (data.pickupCommune || '')) {
             updateData(next);
         }
-    }, [data.pickupSameAsOwner, data.address, data.region, data.commune, data.veterinary, data.pickupRegion, data.pickupCommune, updateData]);
+    }, [f.address.visible, f.pickup.visible, data.pickupSameAsOwner, data.address, data.region, data.commune, data.veterinary, data.pickupRegion, data.pickupCommune, updateData]);
 
     // Retiro y entrega en la misma dirección: se pide una sola vez (en el bloque de
     // retiro) y el bloque de "Dirección de Entrega" se oculta.
     const sameAddress = !!data.pickupSameAsOwner && f.address.visible && f.pickup.visible;
-    const showDeliveryAddress = f.address.visible && !sameAddress;
+    const showDeliveryAddress = showAddresses && f.address.visible && !sameAddress;
+    const showComments = showContact && f.comments.visible;
 
-    const addressFields = (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-            <div className="sm:col-span-2">
-                <label className="form-label">Calle y Número{fieldSuffix(f.address)}</label>
-                <input
-                    type="text"
-                    value={data.address}
-                    onChange={(e) => updateData({ address: e.target.value.slice(0, 70) })}
-                    className={`input-emotional ${errors.address ? 'border-red-500/50 focus:ring-red-500/10' : ''}`}
-                    placeholder="Ej: Av. Providencia 1234"
-                    maxLength={70}
-                />
-                {errors.address && <p className="text-[10px] text-red-500 mt-2 font-bold uppercase tracking-tight ml-2">! {errors.address}</p>}
-            </div>
+    const cityFields = (
+        <>
             <div>
                 <label className="form-label">Región{f.address.required ? ' *' : ''}</label>
                 <div className="relative">
@@ -201,6 +202,24 @@ export default function OwnerInfoStep({ data, updateData, errors, tenantSlug, hi
                     />
                 )}
             </div>
+        </>
+    );
+
+    const addressFields = (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+            <div className="sm:col-span-2">
+                <label className="form-label">Calle y Número{fieldSuffix(f.address)}</label>
+                <input
+                    type="text"
+                    value={data.address}
+                    onChange={(e) => updateData({ address: e.target.value.slice(0, 70) })}
+                    className={`input-emotional ${errors.address ? 'border-red-500/50 focus:ring-red-500/10' : ''}`}
+                    placeholder="Ej: Av. Providencia 1234"
+                    maxLength={70}
+                />
+                {errors.address && <p className="text-[10px] text-red-500 mt-2 font-bold uppercase tracking-tight ml-2">! {errors.address}</p>}
+            </div>
+            {cityFields}
         </div>
     );
 
@@ -257,6 +276,7 @@ export default function OwnerInfoStep({ data, updateData, errors, tenantSlug, hi
 
     return (
         <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
+            {showContact && (<>
             <div className="text-center mb-10">
                 <h2 className="form-title text-slate-800 dark:text-slate-100 mb-1.5">
                     Información de la Familia
@@ -400,7 +420,11 @@ export default function OwnerInfoStep({ data, updateData, errors, tenantSlug, hi
                 )}
             </div>
 
-            {f.pickup.visible && (
+            </>)}
+
+            {showAddresses && <LocalServiceNotice rules={planRules} petName={petName} address={localAddress} />}
+
+            {showAddresses && f.pickup.visible && (
             <div className="form-card space-y-6">
                 <div>
                     <div className="flex items-center gap-2 mb-6">
@@ -501,7 +525,14 @@ export default function OwnerInfoStep({ data, updateData, errors, tenantSlug, hi
             </div>
             )}
 
-            {(showDeliveryAddress || f.comments.visible || (SHOW_SERVICE_CODE && !hideServiceCode)) && (
+            {showAddresses && askCity && (
+            <div className="form-card space-y-5">
+                <h3 className="form-heading text-slate-800 dark:text-slate-100">¿De dónde nos visitas? (Opcional)</h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">{cityFields}</div>
+            </div>
+            )}
+
+            {(showDeliveryAddress || showComments || (SHOW_SERVICE_CODE && !hideServiceCode && showContact)) && (
             <div className="form-card space-y-6">
                 {showDeliveryAddress && (
                 <div>
@@ -519,7 +550,7 @@ export default function OwnerInfoStep({ data, updateData, errors, tenantSlug, hi
                 </div>
                 )}
 
-                {SHOW_SERVICE_CODE && !hideServiceCode && (
+                {SHOW_SERVICE_CODE && !hideServiceCode && showContact && (
                     <div className="pt-4 border-t border-slate-50 dark:border-slate-800/50">
                         <label className="form-label">Código de Servicio (Opcional)</label>
                         <input
@@ -533,7 +564,7 @@ export default function OwnerInfoStep({ data, updateData, errors, tenantSlug, hi
                     </div>
                 )}
 
-                {f.comments.visible && (
+                {showComments && (
                 <div className={showDeliveryAddress ? 'pt-4 border-t border-slate-50 dark:border-slate-800/50' : ''}>
                     <label className="form-label">{fieldLabel(f.comments, 'Comentarios / Referencias')}{fieldSuffix(f.comments)}</label>
                     <textarea
@@ -549,7 +580,7 @@ export default function OwnerInfoStep({ data, updateData, errors, tenantSlug, hi
             </div>
             )}
 
-            <TransportNotice transport={transport} data={data} />
+            {showAddresses && <TransportNotice transport={transport} data={data} />}
         </div>
     );
 }

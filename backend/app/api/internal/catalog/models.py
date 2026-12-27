@@ -113,6 +113,9 @@ class Plan(Base):
     max_weight = Column(Float, nullable=True)
     # Peso mínimo (kg, NULL = sin mínimo): se oculta para tamaños menores. Migración e6a8c0d2f451.
     min_weight = Column(Float, nullable=True)
+    # Qué pide el formulario al elegir este plan {pickup_at_local, delivery_at_local, hide_memories};
+    # NULL = completo (app/services/plan_form_rules.py). Migración f8b0d2e4c663.
+    form_rules = Column(JSON(none_as_null=True), nullable=True)
     # Plan prioritario: sus órdenes se marcan y van primero en Panel de Trabajo / Dashboard
     is_priority = Column(Boolean, nullable=False, default=False, server_default="false")
     created_at = Column(DateTime(timezone=True), default=tz.get_now)

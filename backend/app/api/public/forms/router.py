@@ -353,17 +353,7 @@ async def submit_public_form(
     except json.JSONDecodeError:
         raise HTTPException(status_code=400, detail="Datos inválidos (JSON)")
 
-    # 2.1 Campos obligatorios configurados por el crematorio + tramo de peso
-    apply_form_config_to_submission(db, tenant, owner_dict, pet_dict, form_preset_id=form_preset_id,
-                                    photo_count=len(validated_files))
-    # 2.1b Traslado por comuna: el servidor calcula y congela el cobro (lo que el navegador
-    # mande en owner_data.transport se ignora).
-    from app.services import transport as _transport
-    owner_dict.pop("transport", None)
-    pet_dict.pop("photosFailed", None)  # solo lo escribe el servidor (paso 4)
-    _transport.snapshot_into(_transport.config_of(tenant), owner_dict)
-
-    # 2.2 Si el formulario personalizado tiene un servicio/plan asociado predeterminado, asegurarlo en la orden
+    # 2.0 Si el formulario personalizado tiene un servicio/plan asociado predeterminado, asegurarlo en la orden
     if form_preset_id and tenant.form_config:
         cfg = normalize_form_config(tenant.form_config)
         preset = next((p for p in cfg.get("custom_forms", []) if p.get("id") == form_preset_id), None)
@@ -371,6 +361,21 @@ async def submit_public_form(
             assoc_id = str(preset["associated_service_id"]).strip()
             if assoc_id and assoc_id not in services_list_ids:
                 services_list_ids.append(assoc_id)
+
+    # 2.0b Plan sin retiro / entrega (la familia va al local): no exige ni guarda esas direcciones
+    from app.services import plan_form_rules
+    plan_rules = plan_form_rules.rules_for(db, tenant_id, services_list_ids)
+    plan_form_rules.apply_to_owner(owner_dict, plan_rules, tenant)
+
+    # 2.1 Campos obligatorios configurados por el crematorio + tramo de peso
+    apply_form_config_to_submission(db, tenant, owner_dict, pet_dict, form_preset_id=form_preset_id,
+                                    photo_count=len(validated_files), plan_rules=plan_rules)
+    # 2.1b Traslado por comuna: el servidor calcula y congela el cobro (lo que el navegador
+    # mande en owner_data.transport se ignora).
+    from app.services import transport as _transport
+    owner_dict.pop("transport", None)
+    pet_dict.pop("photosFailed", None)  # solo lo escribe el servidor (paso 4)
+    _transport.snapshot_into(_transport.config_of(tenant), owner_dict)
 
     # 3. Enrich Services Data (Snapshot Prices)
     enriched_services = []

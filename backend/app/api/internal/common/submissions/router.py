@@ -706,13 +706,17 @@ def create_services_from_submission(
         # ("Dirección o Lugar de Retiro") y su región/comuna en pickupRegion /
         # pickupCommune. Antes solo iba a las notas y "Dirección de Retiro"
         # aparecía vacía en la orden.
-        pickup_text = (owner.get("veterinary") or "").strip()
+        # Plan sin retiro / entrega: la orden lo dice en el mismo lugar que la dirección
+        from app.services import plan_form_rules
+        local = plan_form_rules.at_local(owner)
+        pickup_text = plan_form_rules.ORDER_PICKUP_TEXT if local.get("pickup") else (owner.get("veterinary") or "").strip()
         db.add(models.CremationLogistics(
             cremation_id=db_cremation.id,
             tenant_id=tenant_id,
             region=region,
             city=city,
-            address=owner.get("address") or owner.get("Dirección"),
+            address=plan_form_rules.ORDER_DELIVERY_TEXT if local.get("delivery")
+            else (owner.get("address") or owner.get("Dirección")),
             pickup_address=pickup_text or None,
             pickup_region=(owner.get("pickupRegion") or "").strip() or None,
             pickup_city=(owner.get("pickupCommune") or "").strip() or None,
@@ -732,7 +736,7 @@ def create_services_from_submission(
         ))
         
         # 4. Partitioned: Details
-        pickup_loc = (owner.get("veterinary") or "").strip()
+        pickup_loc = pickup_text
         if not pickup_loc:
             pickup_loc = "PARTICULAR_SIN_CONVENIO"
             

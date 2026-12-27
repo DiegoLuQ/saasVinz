@@ -15,6 +15,7 @@ import {
 import { motion, AnimatePresence } from 'framer-motion';
 import { API_BASE_URL } from '@/lib/api';
 import { formatCLP } from '@/lib/publicFormConfig';
+import type { PlanFormRules } from '@/lib/planFormRules';
 
 export interface SubItem {
     id: string;
@@ -39,6 +40,8 @@ export interface Service {
     max_weight?: number | null;
     /** Planes: peso mínimo de la mascota en kg (null = sin mínimo) */
     min_weight?: number | null;
+    /** Planes: lo que el formulario deja de pedir (lib/planFormRules.ts) */
+    form_rules?: PlanFormRules | null;
     /** «Precio a cotizar»: el crematorio informa el valor después */
     price_on_request?: boolean;
     /** Nota importante que la familia debe conocer */

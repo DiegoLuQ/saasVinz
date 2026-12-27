@@ -149,6 +149,18 @@ export const FAQS: Faq[] = [
     },
     {
         category: 'Formulario público',
+        q: '¿Qué ve la familia en «Homenaje» dentro del seguimiento?',
+        a: 'La tarjeta de homenaje, la imagen creada con IA si ya la guardaste para esa mascota, y el collage si tu plan lo incluye y la mascota tiene 3 fotos distintas. Todo se puede descargar desde el mismo enlace de seguimiento.',
+        href: '/dashboard/recepcion-pedidos', linkText: 'Recepción y Pedidos',
+    },
+    {
+        category: 'Formulario público',
+        q: '¿Qué hago si un plan no incluye retiro ni entrega?',
+        a: 'En Gestión de Servicios edita el plan y usa «Formulario para este plan»: marca si la familia trae a su mascota al local, si retira ahí las cenizas y si se oculta la sección Recuerdos. Al elegir ese plan, el formulario deja de pedir esas direcciones, no cobra ese traslado y muestra la dirección de tu local (la de Configuración → General). La comuna queda opcional.',
+        href: '/dashboard/gestion-servicios', linkText: 'Gestión de Servicios',
+    },
+    {
+        category: 'Formulario público',
         q: '¿Cómo cobro el traslado según la comuna?',
         a: 'En Formulario y Pesos → Pesos y precios → «Traslados por comuna» creas zonas con un precio de traslado (por ejemplo «Zona urbana» sin cargo y «Zona 2» a $8.000) y les asignas comunas; una comuna solo puede estar en una zona. Se cobra una sola vez por servicio (cubre retiro y entrega de cenizas): eliges si cuenta la comuna de retiro, la de entrega o ambas, y si caen en zonas distintas se cobra la más cara. En el formulario la familia ve el valor al elegir la comuna y se suma al total; si la comuna no está en ninguna zona ve un aviso y puede enviar igual (queda «a cotizar»). El valor llega al registro y a la orden, donde puedes editarlo. Los convenios no descuentan el traslado.',
         href: '/dashboard/configuracion?tab=formulario', linkText: 'Pesos y precios', feature: 'configuracion:formulario',

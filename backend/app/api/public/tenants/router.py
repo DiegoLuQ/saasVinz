@@ -39,6 +39,10 @@ class TenantPublicInfo(BaseModel):
     demo_tools: bool = False
     # Guía «Proceso de cremación» (services/process_guide.py); None = apagada
     process_guide: dict | None = None
+    # Dirección del local, para los planes donde la familia trae / retira ahí (services/plan_form_rules.py)
+    local_address: str | None = None
+    # Etapas activas del Flujo Operativo, para explicar el seguimiento al enviar el formulario
+    tracking_steps: list[str] = []
 
     class Config:
         from_attributes = True
@@ -60,6 +64,11 @@ def get_tenant_by_slug(slug: str, token: str | None = None, form: str | None = N
     info = TenantPublicInfo.model_validate(tenant)
     from app.services.plan_features import show_vinzer_brand
     info.show_vinzer_brand = show_vinzer_brand(tenant)
+    from app.services.plan_form_rules import local_address
+    info.local_address = local_address(tenant)
+    info.tracking_steps = [name for (name,) in db.query(models.WorkflowStep.name).filter(
+        models.WorkflowStep.tenant_id == tenant.id, models.WorkflowStep.is_active == True,  # noqa: E712
+    ).order_by(models.WorkflowStep.order_index)]
     from app.services.official_links import store_url
     info.souvenir_store_url = store_url(db, tenant)
     from app.services.form_funnel import is_official
@@ -125,6 +134,7 @@ class ServicePublicInfo(BaseModel):
     weight_prices: dict | None = None
     max_weight: float | None = None  # kg (planes): el formulario lo oculta en pesos mayores
     min_weight: float | None = None  # kg (planes): … y en pesos menores
+    form_rules: dict | None = None  # planes: qué deja de pedir el formulario (services/plan_form_rules.py)
 
     class Config:
         from_attributes = True
@@ -176,6 +186,7 @@ def get_tenant_services(slug: str, token: str | None = None, form: str | None = 
     ).all()
     
     from app.services.public_form_config import clean_weight_prices, get_weight_tiers, uses_price_table
+    from app.services.plan_form_rules import clean as clean_form_rules
     from app.services.price_lists import effective_for_request, plan_weight_prices
     price_list = effective_for_request(db, tenant, token, form)  # enlace del catálogo o tabla del formulario
     price_table = uses_price_table(tenant) or price_list is not None
@@ -200,6 +211,7 @@ def get_tenant_services(slug: str, token: str | None = None, form: str | None = 
             "weight_prices": clean_weight_prices(plan_weight_prices(price_list, p), tier_ids) if price_table else None,
             "max_weight": p.max_weight,
             "min_weight": p.min_weight,
+            "form_rules": clean_form_rules(p.form_rules),
         })
         
     # Fetch Products

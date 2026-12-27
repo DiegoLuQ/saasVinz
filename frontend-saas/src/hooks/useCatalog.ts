@@ -1,3 +1,4 @@
+import type { PlanFormRules } from '@/lib/planFormRules';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiRequest } from '@/lib/tenant/api';
 import { useToast } from '@/app/(tenant)/tenant/context/ToastContext';
@@ -54,6 +55,8 @@ export interface Plan {
     min_weight?: number | null;
     /** Plan prioritario: sus órdenes se marcan y van primero en el Panel de Trabajo / Dashboard */
     is_priority?: boolean;
+    /** Lo que el formulario deja de pedir con este plan (null = formulario completo) */
+    form_rules?: PlanFormRules | null;
     services?: Service[];
     service_ids?: number[];          // el orden de la lista es el orden en el catálogo
     optional_service_ids?: number[]; // subconjunto de service_ids marcados como opcionales
