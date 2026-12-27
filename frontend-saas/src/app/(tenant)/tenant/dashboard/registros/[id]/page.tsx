@@ -784,7 +784,7 @@ export default function SubmissionDetailPage() {
                     </div>
 
                     {/* Logistics & Locations (Retiro, Entrega, Comentarios) */}
-                    {(submission.owner_data?.veterinary || submission.owner_data?.address || submission.owner_data?.comments) && (
+                    {(submission.owner_data?.atLocal || submission.owner_data?.veterinary || submission.owner_data?.address || submission.owner_data?.comments) && (
                         <div className="bg-card border border-card-border rounded-3xl p-6 space-y-4 shadow-sm">
                             <h3 className="text-sm font-black uppercase tracking-widest text-indigo-500 dark:text-indigo-400/70 flex items-center gap-2">
                                 <MapPin size={16} /> Logística y Direcciones
@@ -797,7 +797,9 @@ export default function SubmissionDetailPage() {
                                         {submission.owner_data?.formLabels?.pickup || 'Dirección / Lugar de Retiro'}
                                     </p>
                                     <p className="text-sm font-semibold text-foreground mt-1">
-                                        {submission.owner_data?.veterinary
+                                        {submission.owner_data?.atLocal?.pickup
+                                            ? 'En el local: la familia trae a su mascota'
+                                            : submission.owner_data?.veterinary
                                             ? `${submission.owner_data.veterinary}${submission.owner_data?.pickupCommune ? `, ${submission.owner_data.pickupCommune}` : ''}${submission.owner_data?.pickupRegion ? `, ${submission.owner_data.pickupRegion}` : ''}`
                                             : (submission.owner_data?.pickupCommune || submission.owner_data?.pickupRegion 
                                                 ? `${submission.owner_data?.pickupCommune || ''}${submission.owner_data?.pickupCommune && submission.owner_data?.pickupRegion ? ', ' : ''}${submission.owner_data?.pickupRegion || ''}`
@@ -812,7 +814,9 @@ export default function SubmissionDetailPage() {
                                         {submission.owner_data?.formLabels?.address || 'Dirección de Entrega (Cenizas)'}
                                     </p>
                                     <p className="text-sm font-semibold text-foreground mt-1">
-                                        {submission.owner_data?.address
+                                        {submission.owner_data?.atLocal?.delivery
+                                            ? `En el local: la familia retira las cenizas${submission.owner_data?.commune ? ` (viene de ${submission.owner_data.commune})` : ''}`
+                                            : submission.owner_data?.address
                                             ? `${submission.owner_data.address}${submission.owner_data?.commune ? `, ${submission.owner_data.commune}` : ''}${submission.owner_data?.region ? `, ${submission.owner_data.region}` : ''}`
                                             : (submission.owner_data?.commune || submission.owner_data?.region ? `${submission.owner_data?.commune || ''}, ${submission.owner_data?.region || ''}` : 'Misma del retiro / A coordinar')}
                                     </p>

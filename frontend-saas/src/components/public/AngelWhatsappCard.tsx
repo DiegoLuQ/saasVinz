@@ -12,6 +12,7 @@
  * el QR pasa por el enlace contado (`qr_url`) y «No, gracias» queda registrado (`.../decline`);
  * Operaciones → «WhatsApp familias» y los KPIs del SuperAdmin lo muestran.
  */
+import TrackingExplainer from '@/components/public/TrackingExplainer';
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import { Check, ChevronDown, Copy, ExternalLink } from 'lucide-react';
@@ -31,6 +32,8 @@ interface Props {
     total: number;
     /** Enlace de seguimiento (respaldo sin WhatsApp); null = no se muestra */
     trackUrl?: string | null;
+    /** Etapas del Flujo Operativo, para explicar qué muestra el enlace */
+    trackingSteps?: string[];
     onOpen?: () => void;
 }
 
@@ -48,7 +51,7 @@ function moonPost(slug: string | undefined, code: string, action: 'click' | 'dec
     } catch { /* sin fetch */ }
 }
 
-export default function AngelWhatsappCard({ angel, slug, petName, items, total, trackUrl, onOpen }: Props) {
+export default function AngelWhatsappCard({ angel, slug, petName, items, total, trackUrl, trackingSteps, onOpen }: Props) {
     const pet = petName || 'tu compañero';
     const [copied, setCopied] = useState(false);
     const [declined, setDeclined] = useState(false);
@@ -160,6 +163,7 @@ export default function AngelWhatsappCard({ angel, slug, petName, items, total, 
                             <ExternalLink size={13} />
                         </a>
                     </div>
+                    <TrackingExplainer petName={petName} steps={trackingSteps} className="mt-3" />
                 </div>
             )}
         </motion.div>

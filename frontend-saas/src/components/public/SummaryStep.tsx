@@ -8,6 +8,8 @@ import FarewellPreview from '@/app/(tenant)/tenant/dashboard/documentos/disenos/
 import { formatAge } from '@/lib/petAge';
 import { formatPartialDate } from '@/lib/petDates';
 import { ownerCommunes, quoteTransport, transportPlaces, type PublicTransport } from '@/lib/transport';
+import LocalServiceNotice from '@/components/public/LocalServiceNotice';
+import type { PlanFormRules } from '@/lib/planFormRules';
 import { DEFAULT_FORM_CONFIG, PHASE_KEYS, cleanPhaseOrder, fieldLabel, formatCLP, tierDisplay, tierForWeight, type PhaseKey, type PhaseLabels, type PublicFormConfig, type WeightTier } from '@/lib/publicFormConfig';
 
 interface OwnerData {
@@ -77,6 +79,12 @@ interface Props {
     /** Orden y nombre de las fases del formulario (personalizado); sin dato = clásico */
     phaseOrder?: PhaseKey[] | null;
     phaseLabels?: PhaseLabels | null;
+    /** Lo que el plan elegido no incluye (lib/planFormRules.ts) */
+    planRules?: PlanFormRules;
+    /** La dirección se pidió junto al plan: se revisa y edita ahí */
+    addressInCamino?: boolean;
+    askCity?: boolean;
+    localAddress?: string | null;
 }
 
 const WEIGHT_LABELS: Record<string, string> = {
@@ -247,7 +255,7 @@ function PlanAccordionItem({ item, showPrice }: { item: ServiceItem; showPrice: 
     );
 }
 
-export default function SummaryStep({ ownerData, petData, selectedServices, services, images, onEditStep, farewellTemplate, formConfig = DEFAULT_FORM_CONFIG, weightTiers = [], transport, phaseOrder, phaseLabels }: Props) {
+export default function SummaryStep({ ownerData, petData, selectedServices, services, images, onEditStep, farewellTemplate, formConfig = DEFAULT_FORM_CONFIG, weightTiers = [], transport, phaseOrder, phaseLabels, planRules = {}, addressInCamino = false, askCity = false, localAddress }: Props) {
     const f = formConfig.fields;
     const tier = weightTiers.find(t => String(t.id) === petData.weightTierId);
     const tierText = tier
@@ -420,6 +428,27 @@ export default function SummaryStep({ ownerData, petData, selectedServices, serv
 
         </>
     );
+    const localNotice = <LocalServiceNotice rules={planRules} petName={petData.name} address={localAddress} />;
+    const addressRows = (
+        <>
+            {/* Retiro y entrega con la misma estructura: dirección, comuna, región */}
+            {f.pickup.visible && ownerData.veterinary && !sameAddress && (
+                <DataRow
+                    label={fieldLabel(f.pickup, 'Lugar de Retiro')}
+                    value={[ownerData.veterinary, ownerData.pickupCommune, ownerData.pickupRegion].filter(Boolean).join(', ')}
+                />
+            )}
+            {f.address.visible && (
+                <DataRow
+                    label={sameAddress ? 'Retiro y Entrega' : fieldLabel(f.address, 'Dirección Entrega')}
+                    value={[ownerData.address, ownerData.commune, ownerData.region].filter(Boolean).join(', ')}
+                />
+            )}
+            {askCity && ownerData.commune && (
+                <DataRow label="Comuna" value={[ownerData.commune, ownerData.region].filter(Boolean).join(', ')} />
+            )}
+        </>
+    );
     const sections: Record<PhaseKey, React.ReactNode> = {
         familia: (
         <>
@@ -431,19 +460,7 @@ export default function SummaryStep({ ownerData, petData, selectedServices, serv
                         {f.email.visible && ownerData.email && <DataRow label={fieldLabel(f.email, 'Email')} value={ownerData.email} />}
                         <DataRow label="Teléfono" value={ownerData.phone} />
                         {f.rut.visible && ownerData.rut && <DataRow label={fieldLabel(f.rut, 'RUT')} value={ownerData.rut} />}
-                        {/* Retiro y entrega con la misma estructura: dirección, comuna, región */}
-                        {f.pickup.visible && ownerData.veterinary && !sameAddress && (
-                            <DataRow
-                                label={fieldLabel(f.pickup, 'Lugar de Retiro')}
-                                value={[ownerData.veterinary, ownerData.pickupCommune, ownerData.pickupRegion].filter(Boolean).join(', ')}
-                            />
-                        )}
-                        {f.address.visible && (
-                            <DataRow
-                                label={sameAddress ? 'Retiro y Entrega' : fieldLabel(f.address, 'Dirección Entrega')}
-                                value={[ownerData.address, ownerData.commune, ownerData.region].filter(Boolean).join(', ')}
-                            />
-                        )}
+                        {!addressInCamino && addressRows}
                         {f.contactPreference.visible && ownerData.contactPreference && (
                             <DataRow label={fieldLabel(f.contactPreference, 'Contacto')} value={CONTACT_LABELS[ownerData.contactPreference] || ownerData.contactPreference} />
                         )}
@@ -516,6 +533,7 @@ export default function SummaryStep({ ownerData, petData, selectedServices, serv
                             No seleccionaste servicios — el crematorio te asesorará.
                         </p>
                     )}
+                    {addressInCamino && <div className="mt-3 divide-y divide-slate-100 dark:divide-slate-800/60">{addressRows}</div>}
                 </SectionCard>
             )}
 
@@ -621,6 +639,8 @@ export default function SummaryStep({ ownerData, petData, selectedServices, serv
                 </React.Fragment>
             ))}
             {!classic && totalsBlock}
+
+            {localNotice}
 
             {/* Aviso de Entrega si está configurado */}
             {formConfig?.delivery_notice && (

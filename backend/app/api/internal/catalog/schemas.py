@@ -171,6 +171,10 @@ class ProductInDB(ProductBase):
     created_at: datetime
     model_config = {"from_attributes": True}
 
+def clean_form_rules(v):
+    from app.services.plan_form_rules import clean
+    return clean(v)
+
 # Planes
 class PlanBase(BaseModel):
     name: str
@@ -188,8 +192,10 @@ class PlanBase(BaseModel):
     max_weight: Optional[float] = Field(None, gt=0, le=500)  # kg; None = sin límite
     min_weight: Optional[float] = Field(None, gt=0, le=500)  # kg; None = sin mínimo
     is_priority: bool = False  # sus órdenes van primero en el Panel de Trabajo
+    form_rules: Optional[dict] = None  # qué pide el formulario (services/plan_form_rules.py)
 
     _clean_group = field_validator("group_name", mode="before")(clean_group_name)
+    _clean_rules = field_validator("form_rules", mode="before")(clean_form_rules)
 
 class PlanCreate(PlanBase):
     service_ids: List[int] = [] # IDs de servicios a vincular (el orden de la lista es el orden en el catálogo)
@@ -211,11 +217,13 @@ class PlanUpdate(BaseModel):
     max_weight: Optional[float] = Field(None, gt=0, le=500)  # null = sin límite
     min_weight: Optional[float] = Field(None, gt=0, le=500)  # null = sin mínimo
     is_priority: Optional[bool] = None
+    form_rules: Optional[dict] = None  # null = formulario completo
     service_ids: Optional[List[int]] = None
     product_ids: Optional[List[int]] = None
     optional_service_ids: Optional[List[int]] = None
 
     _clean_group = field_validator("group_name", mode="before")(clean_group_name)
+    _clean_rules = field_validator("form_rules", mode="before")(clean_form_rules)
 
 class PlanInDB(PlanBase):
     id: int

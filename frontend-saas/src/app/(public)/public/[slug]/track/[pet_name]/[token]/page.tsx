@@ -31,6 +31,7 @@ import {
     Check,
     Gift,
 } from 'lucide-react';
+import { TRACKING_NOTE } from '@/components/public/TrackingExplainer';
 import EvidenceModal from '@/components/public/EvidenceModal';
 import FeedbackSurvey from '@/components/public/FeedbackSurvey';
 import ProcessGuideModal from '@/components/public/ProcessGuideModal';
@@ -544,6 +545,8 @@ export default function TrackingPage() {
     const fmtTime = (v: string | Date) => new Date(v).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: trackingTz });
 
     const isDelivered = data?.service_status === 'delivered' || data?.service_status === 'entregado';
+    /** Algo que mostrar en «Homenaje»: tarjeta, collage de 3 fotos o imagen creada con IA */
+    const hasTribute = Boolean(farewellConfig || data?.ai_design || data?.pet_collage);
     const isUltraDelivered = Boolean(data?.is_ultra_plan && isDelivered);
     // Enlace de reseñas de Google del crematorio (solo https de Google; lo valida el backend al guardarlo)
     const reviewUrl: string | undefined = (data?.tenant_social_media as { google_review?: string } | undefined)?.google_review || undefined;
@@ -1211,6 +1214,11 @@ export default function TrackingPage() {
                         }`}>
                             {mobileTab === 'tracking' ? (
                                 <>
+                                    {!isDelivered && (
+                                        <p className={`mb-4 text-center text-xs leading-relaxed ${isDarkMode ? 'text-slate-300' : 'text-slate-600'}`}>
+                                            {TRACKING_NOTE}
+                                        </p>
+                                    )}
                                     {/* Timeline with vertical gold line and pill steps */}
                                     <div className="relative pl-6 space-y-3">
                                         {/* Golden vertical line */}
@@ -1427,10 +1435,12 @@ export default function TrackingPage() {
                             ) : (
                                 /* Tribute / Recuerdo tab (Visible en Móvil y Desktop al seleccionar RECUERDO) */
                                 <div className="space-y-5">
-                                    {(farewellConfig || data.ai_design) ? (
+                                    {hasTribute ? (
                                         <PublicTributeCarousel
                                             farewellConfig={farewellConfig}
                                             aiDesign={data.ai_design}
+                                            aiIllustration={data.ai_illustration}
+                                            collage={data.pet_collage}
                                             petName={data.pet_name}
                                             isDarkMode={isDarkMode}
                                             variant="central"
@@ -1498,10 +1508,12 @@ export default function TrackingPage() {
                         className="max-w-2xl mx-auto space-y-7"
                     >
                         {/* 1. Carrusel de Homenaje Conmemorativo + Recuerdo Especial */}
-                        {(farewellConfig || data.ai_design) && (
+                        {hasTribute && (
                             <PublicTributeCarousel
                                 farewellConfig={farewellConfig}
                                 aiDesign={data.ai_design}
+                                aiIllustration={data.ai_illustration}
+                                collage={data.pet_collage}
                                 petName={data.pet_name}
                                 isDarkMode={isDarkMode}
                                 variant="central"
@@ -1708,7 +1720,7 @@ export default function TrackingPage() {
                 ) : (
                     <>
                         {/* Selector de Pestañas en Móvil */}
-                        {(farewellConfig || data.ai_design) && (
+                        {hasTribute && (
                             <div className="lg:hidden flex p-1 rounded-2xl bg-black/5 dark:bg-[#0f1a35]/80 border border-sky-500/20 backdrop-blur-md mb-6 shadow-sm sticky top-4 z-20">
                                 <button
                                     type="button"
@@ -1867,10 +1879,12 @@ export default function TrackingPage() {
                                 </div>
 
                                 {/* Tarjeta 4: Carrusel de Homenaje Conmemorativo + Recuerdo Especial */}
-                                {(farewellConfig || data.ai_design) && (
+                                {hasTribute && (
                                     <PublicTributeCarousel
                                         farewellConfig={farewellConfig}
                                         aiDesign={data.ai_design}
+                                        aiIllustration={data.ai_illustration}
+                                        collage={data.pet_collage}
                                         petName={data.pet_name}
                                         isDarkMode={isDarkMode}
                                         variant="compact"
@@ -1898,6 +1912,11 @@ export default function TrackingPage() {
                             <div className={`lg:col-span-8 ${
                                 mobileTab === 'tracking' ? 'block' : 'hidden lg:block'
                             }`}>
+                                {!isDelivered && (
+                                    <p className={`mb-5 text-xs leading-relaxed ${isDarkMode ? 'text-slate-300' : 'text-slate-600'}`}>
+                                        {TRACKING_NOTE}
+                                    </p>
+                                )}
                                 <div className={`relative space-y-0 pl-8 sm:pl-10 border-l-4 ml-2 sm:ml-3 pb-12 transition-colors duration-500 ${theme.timelineLine}`}>
                                     {data.timeline.map((event: any, idx: number) => {
                                         const isCompleted = event.status === 'completed';
@@ -2099,7 +2118,7 @@ export default function TrackingPage() {
                     }`}>
                         <div className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse shadow-[0_0_8px_rgba(16,185,129,0.8)]" />
                         <span className="font-outfit text-[11px] font-black uppercase tracking-[0.2em]">
-                            {isUltraDelivered ? 'Homenaje y Custodia' : 'Seguimiento en Vivo'}
+                            {isUltraDelivered ? 'Homenaje y Custodia' : 'Seguimiento por etapas'}
                         </span>
                     </div>
                     <div className="flex flex-col items-center gap-2">

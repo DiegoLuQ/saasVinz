@@ -1,3 +1,6 @@
+import json
+import logging
+
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy import or_
 from sqlalchemy.orm import Session, joinedload
@@ -9,6 +12,8 @@ from datetime import datetime
 from pydantic import BaseModel, Field
 from typing import List, Optional
 from app.api.public.tenants.router import resolve_farewell_template
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
@@ -338,6 +343,7 @@ def get_tracking_info(
         tenant_plan_name = (getattr(tenant, "plan", "") or "").upper()
         is_ultra = "ULTRA" in tenant_plan_name
 
+    ai_design = _resolve_pet_ai_design(db, tenant, pet)
     return schemas.PublicTrackingResponse(
         timezone=tenant.timezone or "America/Santiago",
         verification_code=cremation.verification_code,
@@ -357,7 +363,9 @@ def get_tracking_info(
         # Carta de despedida de la orden (oc_details.dedication; la mascota no tiene ese campo)
         pet_dedication=((cremation.details.dedication if cremation.details else None) or None),
         farewell_template_config=farewell_tpl.config if farewell_tpl else None,
-        ai_design=_resolve_pet_ai_design(db, tenant, pet),
+        ai_design=ai_design,
+        ai_illustration=_extra_illustration(db, tenant, pet, ai_design),
+        pet_collage=_pet_collage(db, tenant, pet),
         is_ultra_plan=is_ultra,
         tenant_plan=tenant_plan_name,
         show_vinzer_brand=_show_brand(tenant),
@@ -420,6 +428,35 @@ def _resolve_pet_ai_design(db: Session, tenant: models.Tenant, pet: models.Pet) 
         db.rollback()
         return None
     return None
+
+
+def _extra_illustration(db: Session, tenant, pet, design) -> Optional[schemas.PublicAiDesign]:
+    """Última ilustración IA guardada, solo si el diseño mostrado no la incluye en su receta."""
+    if design is None or design.kind != "design" or not design.meta:
+        return None
+    try:
+        with db.begin_nested():
+            TE = models.TemplateExport
+            ill = (db.query(TE).filter(TE.tenant_id == tenant.id, TE.pet_id == pet.id, TE.kind == "illustration",
+                                       TE.media_url.isnot(None), TE.media_url != "")
+                   .order_by(TE.created_at.desc(), TE.id.desc()).first())
+        # Se compara por el nombre del archivo: la receta puede tenerla con otro dominio
+        if ill is None or ill.media_url.rsplit("/", 1)[-1] in json.dumps(design.meta):
+            return None
+        return schemas.PublicAiDesign(id=ill.id, kind="illustration", title=ill.title, url=ill.media_url)
+    except Exception as e:
+        logger.warning("Ilustración IA del seguimiento no disponible: %s", e)
+        return None
+
+
+def _pet_collage(db: Session, tenant, pet) -> Optional[dict]:
+    from app.services import pet_collage
+    try:
+        with db.begin_nested():
+            return pet_collage.public_data(db, tenant, pet)
+    except Exception as e:
+        logger.warning("Collage del seguimiento no disponible: %s", e)
+        return None
 
 
 def _process_guide(db, tenant):

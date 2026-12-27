@@ -403,6 +403,10 @@ class PublicTrackingResponse(BaseModel):
     pet_dedication: Optional[str] = None
     farewell_template_config: Optional[dict] = None
     ai_design: Optional[PublicAiDesign] = None
+    # Ilustración IA cuando el diseño mostrado no la usa (si la usa, ya se ve en ai_design)
+    ai_illustration: Optional[PublicAiDesign] = None
+    # Collage con las 3 fotos de la mascota (services/pet_collage.public_data)
+    pet_collage: Optional[dict] = None
     is_ultra_plan: Optional[bool] = False
     tenant_plan: Optional[str] = None
     # Encuesta de satisfacción: se muestra al entregar si el crematorio la tiene activa.

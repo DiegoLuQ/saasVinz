@@ -564,6 +564,7 @@ def apply_form_config_to_submission(
     pet: dict, 
     form_preset_id: str | None = None,
     photo_count: int = 0,
+    plan_rules: dict | None = None,
 ) -> None:
     """Valida obligatorios según la configuración del tenant y completa
     pet["size"] / pet["weightTier"] a partir del tramo elegido (snapshot del
@@ -571,7 +572,10 @@ def apply_form_config_to_submission(
 
     pet["size"] es lo que muestran la ficha de la solicitud y la mascota creada
     al aprobarla.
+
+    `plan_rules`: lo que el plan elegido no pide (services/plan_form_rules.py).
     """
+    plan_rules = plan_rules or {}
     norm = normalize_form_config(tenant.form_config)
     phases = norm["phases"]
     cfg = norm["fields"]
@@ -613,6 +617,13 @@ def apply_form_config_to_submission(
                 if cf.get("include_health_status"):
                     cfg["healthStatus"] = {**cfg.get("healthStatus", {}), "visible": True, "required": True}
                 break
+
+    # El plan elegido no usa estas direcciones / fase: dejan de ser obligatorias
+    for rule, key in (("pickup_at_local", "pickup"), ("delivery_at_local", "address")):
+        if plan_rules.get(rule):
+            cfg = {**cfg, key: {**cfg[key], "required": False}}
+    if plan_rules.get("hide_memories"):
+        phases = {**phases, "recuerdos": False}
 
     # Fotos (fase Recuerdos): "Al menos una foto obligatoria" se exige también aquí,
     # no solo en el navegador. El máximo (3) lo controla enforce_max_files.

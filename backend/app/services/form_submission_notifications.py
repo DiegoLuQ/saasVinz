@@ -3,6 +3,7 @@ from urllib.parse import quote, urlparse
 from app.core.config import settings
 from app.services.email import send_action_email
 from app.services.family_notices import tenant_brand, _tracking_base
+from app.services import plan_form_rules
 from app.services.public_form_config import tier_range_text
 from app import models
 
@@ -138,6 +139,7 @@ async def send_submission_notifications(
                     family_rows.append(("Tramo de peso", f"{tier_name} — {format_clp(tier_price)}" if tier_price > 0 else tier_name))
                 if extra_items:
                     family_rows.append(("Servicios adicionales", ", ".join(_extra_label(s, False) for s in extra_items)))
+                family_rows += plan_form_rules.family_rows(owner_dict, pet_name)
                 if transport:
                     family_rows.append(("Traslado", _transport_text(transport_show)))
                 family_total = total_price + (transport_total if transport_show else 0)
@@ -186,9 +188,10 @@ async def send_submission_notifications(
                             f"Hola {customer_name.split(' ')[0]}:",
                             f"Hemos recibido tu solicitud para acompañar a {pet_name}. En {tenant.name} cuidaremos cada detalle con el máximo cariño y respeto.",
                             "Nuestro equipo revisará la información y se pondrá en contacto contigo a la brevedad para coordinar todos los detalles.",
+                            f"En el enlace de seguimiento verás en qué etapa va {pet_name}. Nuestro equipo actualiza cada etapa al completarla; no es una transmisión de video.",
                             *([f"El valor de {', '.join(on_request)} no está incluido en el total: {tenant.name} te lo informará antes de realizarlo."] if on_request else []),
                         ],
-                        button_label="Ver seguimiento en vivo",
+                        button_label=f"Ver en qué etapa va {pet_name}",
                         button_url=tracking_link,
                         footer=f"Si tienes dudas o necesitas asistencia, comunícate directamente con {tenant.name} a través de sus canales de atención.",
                         kicker=tenant.name,
@@ -235,6 +238,7 @@ async def send_submission_notifications(
                     tenant_rows.append(("Por cotizar", "Informa a la familia el valor de: " + ", ".join(on_request)))
                 for name, note in notes:
                     tenant_rows.append((f"Nota mostrada · {name}", note))
+                tenant_rows += plan_form_rules.tenant_rows(owner_dict)
                 if owner_dict.get("veterinary"):
                     tenant_rows.append(("Lugar de retiro", str(owner_dict.get("veterinary"))))
                 if owner_dict.get("address"):

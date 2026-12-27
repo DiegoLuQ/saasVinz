@@ -43,7 +43,7 @@ export function getWidgetEndpoints(key: string, base = getWidgetBaseUrl()): Widg
             label: 'Seguimiento por código',
             method: 'GET',
             url: `${base}/api/public/widget/tracking/{codigo}?api_key=${k}`,
-            description: 'Estado del servicio, etapa actual, progreso y enlace al portal en vivo.',
+            description: 'Estado del servicio, etapa actual, progreso y enlace al seguimiento.',
         },
     ];
 }
@@ -236,8 +236,8 @@ export function buildStandaloneTemplate(key: string, base = getWidgetBaseUrl()):
     var root=document.getElementById("vinzer-widget-root");if(!root)return;
     root.className="vinzer-w";
     root.innerHTML='<div class="vinzer-products"><p class="vinzer-loading">Cargando servicios...</p></div>'+
-      '<div class="vinzer-track-wrap"><div class="vinzer-track"><span class="vinzer-eyebrow">'+I_PAW+' Seguimiento en tiempo real</span>'+
-      '<h4>Sigue el proceso de tu mascota</h4><p>Ingresa el código que te entregó el crematorio para consultar la etapa actual y abrir el portal ceremonial en vivo.</p>'+
+      '<div class="vinzer-track-wrap"><div class="vinzer-track"><span class="vinzer-eyebrow">'+I_PAW+' Seguimiento por etapas</span>'+
+      '<h4>Sigue el proceso de tu mascota</h4><p>Ingresa el código que te entregó el crematorio para consultar la etapa actual y abrir su seguimiento.</p>'+
       '<div class="vinzer-row"><div class="vinzer-field">'+I_SEARCH+'<input class="vinzer-code" type="text" placeholder="Ej: HNIHLZULB3" autocomplete="off"></div><button class="vinzer-btn" type="button">'+I_SEARCH+' Buscar</button></div>'+
       '<div class="vinzer-result"></div></div></div>'+
       '<div class="vinzer-brand">'+I_PAW+' CON TECNOLOGÍA DE <a href="https://vinzer.cl/?utm_source=widget" target="_blank" rel="noopener noreferrer">Vinzer.</a></div>';
@@ -255,7 +255,7 @@ export function buildStandaloneTemplate(key: string, base = getWidgetBaseUrl()):
           var pt=d.mascota?esc(d.mascota)+" · ":"";
           var pr=typeof d.progreso==="number"?Math.max(5,Math.min(100,d.progreso)):0;
           var pb=pr>0?'<div class="vinzer-prog"><div class="vinzer-prog-bar" style="width:'+pr+'%"></div></div>':"";
-          var lk=d.tracking_url?'<a class="vinzer-track-link" href="'+esc(d.tracking_url)+'" target="_blank" rel="noopener noreferrer">Ver seguimiento en vivo →</a>':"";
+          var lk=d.tracking_url?'<a class="vinzer-track-link" href="'+esc(d.tracking_url)+'" target="_blank" rel="noopener noreferrer">Ver el seguimiento por etapas →</a>':"";
           res.innerHTML='<div class="vinzer-status"><div class="vinzer-status-main"><span class="vinzer-ic">'+av+'</span><div><div class="vinzer-st-label">'+pt+'Estado del servicio</div><div class="vinzer-st-val">'+esc(d.status||"En proceso")+'</div>'+(d.etapa?'<div class="vinzer-st-stage">Etapa actual: '+esc(d.etapa)+'</div>':'')+pb+'</div></div>'+lk+'</div>';
         })
         .catch(function(){res.innerHTML='<div class="vinzer-msg err">No encontramos un seguimiento con ese código.</div>';})

@@ -11,7 +11,7 @@ import type { TemplateDefinition } from '@/lib/admin/imageTemplates/types';
 import type { DesignRecipe } from '@/lib/tenant/imageTemplates';
 import { API_BASE_URL } from '@/lib/api';
 
-const resolveImageUrl = (path: string | null): string => {
+export const resolveImageUrl = (path: string | null): string => {
     if (!path) return '';
     if (path.startsWith('http') || path.startsWith('blob:') || path.startsWith('data:')) return path;
     const cleanPath = path.startsWith('/') ? path : `/${path}`;
