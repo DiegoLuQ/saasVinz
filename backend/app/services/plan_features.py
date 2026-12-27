@@ -52,6 +52,8 @@ NAME_FALLBACK: dict[str, set[str]] = {
     # Videos de homenaje (services/tribute_videos.py): se pagan con créditos, solo PRO y ULTRA.
     "certificados:video_homenaje": {"PRO", "ULTRA"},
     "certificados:collage_mascota": {"PRO", "ULTRA"},
+    # Simulador de precios de los planes del crematorio (services/price_simulator.py)
+    "dashboard:simulador": {"PRO", "ULTRA"},
 }
 
 

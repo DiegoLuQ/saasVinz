@@ -41,6 +41,12 @@ export const FEATURES_REGISTRY: Record<string, ModuleDef> = {
                 label: 'General',
                 features: [
                     { key: 'dashboard:metricas', label: 'Métricas y Analíticas', description: 'Indicadores (mascotas, clientes, cremaciones) y gráfico mensual del inicio' },
+                    {
+                        key: 'dashboard:simulador',
+                        label: 'Simulador de precios',
+                        description: 'Indicadores → Simulador de precios: prueba precios y planes nuevos sobre las ventas reales y compara ventas, ganancia y participación',
+                        defaultFor: (code) => ['PRO', 'ULTRA'].includes(code.trim().toUpperCase()),
+                    },
                 ],
             },
         ],

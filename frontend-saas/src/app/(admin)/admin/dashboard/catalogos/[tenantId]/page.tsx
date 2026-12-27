@@ -13,6 +13,7 @@ import { getPublicMemorialPath } from '@/lib/memorialUrls';
 import { getMemorialBaseUrl } from '@/lib/publicUrls';
 import OfficialFormFunnel from '@/components/admin/catalog/OfficialFormFunnel';
 import WhatsappMoonTenant from '@/components/admin/catalog/WhatsappMoonTenant';
+import PlanSalesReport from '@/components/admin/catalog/PlanSalesReport';
 import TenantMonthlySpecies from '@/components/admin/catalog/TenantMonthlySpecies';
 import { downloadTenantCatalogPdf } from '@/components/admin/catalog/buildCatalogReportPdf';
 
@@ -356,6 +357,8 @@ export default function TenantTrackingDetailPage() {
                     </div>
 
                     <TenantMonthlySpecies tenantId={tenantId} />
+
+                    <PlanSalesReport tenantId={tenantId} />
 
                     {data.reviews && data.reviews.sent > 0 && <ReviewInvites reviews={data.reviews} />}
 

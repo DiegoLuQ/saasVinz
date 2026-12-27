@@ -57,6 +57,9 @@ from app.api.internal.memorials.models import (
     Memorial, Dedication, MemorialStatus, DedicationStatus, MemorialPlan
 )
 
+# 7a. Simulador de precios
+from app.api.internal.common.price_simulator.models import PriceSimulation
+
 # 7b. Convenios con empresas
 from app.api.internal.agreements.models import Agreement
 
