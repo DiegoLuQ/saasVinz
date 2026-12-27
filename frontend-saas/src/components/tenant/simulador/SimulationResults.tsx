@@ -84,6 +84,34 @@ function ShareChart({ rows }: { rows: (Pair & { key: string; name: string; is_ne
     );
 }
 
+function PairTable({ title, head, rows, note }: { title: string; head: string; rows: (Pair & { label: string })[]; note?: string }) {
+    const td = 'py-2.5 px-3 text-right tabular-nums whitespace-nowrap';
+    return (
+        <div className={`${card} overflow-x-auto`}>
+            <p className={`px-4 pt-4 font-black ${strong}`}>{title}</p>
+            <table className="mt-2 w-full min-w-[560px] text-sm">
+                <thead>
+                    <tr className="border-b border-slate-200 dark:border-white/10">
+                        <th className={`${th} text-left`}>{head}</th><th className={`${th} text-right`}>Planes hoy → sim.</th>
+                        <th className={`${th} text-right`}>Ventas hoy</th><th className={`${th} text-right`}>Ventas sim.</th><th className={`${th} text-right`}>Diferencia</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {rows.map(s => (
+                        <tr key={s.label} className="border-b border-slate-100 last:border-0 dark:border-white/5">
+                            <td className={`py-2.5 px-3 font-semibold ${strong}`}>{s.label}</td>
+                            <td className={td}>{dec(s.base.units)} → {dec(s.sim.units)}</td>
+                            <td className={td}>{clp(s.base.sales)}</td><td className={`${td} font-bold ${strong}`}>{clp(s.sim.sales)}</td>
+                            <td className={td}><Delta from={s.base.sales} to={s.sim.sales} /></td>
+                        </tr>
+                    ))}
+                </tbody>
+            </table>
+            {note && <p className={`px-4 py-3 text-xs ${muted}`}>{note}</p>}
+        </div>
+    );
+}
+
 export default function SimulationResults({ result }: { result: SimResult }) {
     const { base, sim } = result.totals;
     const be = result.breakeven;
@@ -154,28 +182,9 @@ export default function SimulationResults({ result }: { result: SimResult }) {
                 </table>
             </div>
 
-            <div className={`${card} overflow-x-auto`}>
-                <p className={`px-4 pt-4 font-black ${strong}`}>Por tipo de mascota</p>
-                <table className="mt-2 w-full min-w-[560px] text-sm">
-                    <thead>
-                        <tr className="border-b border-slate-200 dark:border-white/10">
-                            <th className={`${th} text-left`}>Mascota</th><th className={`${th} text-right`}>Planes hoy → sim.</th>
-                            <th className={`${th} text-right`}>Ventas hoy</th><th className={`${th} text-right`}>Ventas sim.</th><th className={`${th} text-right`}>Diferencia</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {result.species.map(s => (
-                            <tr key={s.label} className="border-b border-slate-100 last:border-0 dark:border-white/5">
-                                <td className={`py-2.5 px-3 font-semibold ${strong}`}>{s.label}</td>
-                                <td className={td}>{dec(s.base.units)} → {dec(s.sim.units)}</td>
-                                <td className={td}>{clp(s.base.sales)}</td><td className={`${td} font-bold ${strong}`}>{clp(s.sim.sales)}</td>
-                                <td className={td}><Delta from={s.base.sales} to={s.sim.sales} /></td>
-                            </tr>
-                        ))}
-                    </tbody>
-                </table>
-                <p className={`px-4 py-3 text-xs ${muted}`}>Cada plan mantiene su reparto actual de mascotas; un plan nuevo toma el del plan del que sale, o el general.</p>
-            </div>
+            {!!result.sizes?.length && <PairTable title="Por rango de peso" head="Rango" rows={result.sizes} />}
+            <PairTable title="Por tipo de mascota" head="Mascota" rows={result.species}
+                note="Cada plan mantiene su reparto actual de mascotas; un plan nuevo toma el del plan del que sale, o el general." />
         </div>
     );
 }

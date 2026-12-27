@@ -68,6 +68,12 @@ def get_baseline(months: int = Query(3), db: Session = Depends(get_db), tenant=D
     return sim.baseline(db, tenant, months)
 
 
+@router.post("/baseline")
+def build_baseline(payload: sim.SourceIn, db: Session = Depends(get_db), tenant=Depends(_tenant)):
+    """Mes base con opciones: comparar con lo cobrado y pasar las ventas a otra tabla de precios."""
+    return sim.baseline(db, tenant, src=payload)
+
+
 @router.post("/simulate")
 def run_simulation(payload: sim.SimulationIn, _=Depends(_tenant)):
     return sim.simulate(payload)

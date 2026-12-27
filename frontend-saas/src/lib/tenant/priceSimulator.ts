@@ -9,14 +9,29 @@ export interface BaseLine {
     key: string; plan_key: string; name: string; size: string | null;
     base_qty: number; base_price: number; base_cost: number; species: Record<string, number>;
     active?: boolean; charged_avg?: number | null;
+    /** Precio y costo con que parte la simulación (los de la tabla elegida). */
+    price?: number; cost?: number;
+    note?: 'no_size' | 'base_price' | 'not_offered' | null;
+}
+export type Compare = 'today' | 'charged';
+/** Contra qué se compara y con qué tabla se simula (null = precios de hoy). */
+export interface Source {
+    months: number; compare: Compare; target: string | null;
+    plan_map: Record<string, number>; splits: Record<string, Record<string, number>>;
 }
 export interface Baseline {
     months: number; months_used: number; period: string; by_size: boolean;
     orders: number; without_plan: number; units: number; lines: BaseLine[];
+    targets: { value: string; name: string; status: string }[];
+    plans: { id: number; name: string; group: string | null }[];
+    /** Solo al simular con otra tabla */
+    sold?: { id: number; name: string; units: number; to: number | null; active: boolean }[];
+    splits?: { key: string; from: string; units: number; to: { tier_id: number; label: string; pct: number }[] }[];
+    precision?: { exact: number; split: number; unknown: number };
 }
 export interface SimLine extends BaseLine { qty: number; price: number; cost: number }
 export interface NewPlan { name: string; price: number; cost: number; qty: number; source: string | null }
-export interface SimConfig { months: number; period: string | null; lines: SimLine[]; new_plans: NewPlan[]; demand_pct: number }
+export interface SimConfig extends Partial<Omit<Source, 'months'>> { months: number; target_name?: string | null; period: string | null; lines: SimLine[]; new_plans: NewPlan[]; demand_pct: number }
 
 export interface Side {
     units: number; sales: number; avg_price: number; pct_units: number; pct_sales: number;
@@ -27,6 +42,7 @@ export interface SimResult {
     totals: Pair;
     plans: (Pair & { key: string; name: string; is_new: boolean })[];
     species: (Pair & { label: string })[];
+    sizes?: (Pair & { label: string })[];
     missing_cost: string[];
     breakeven: { metric: 'margin' | 'sales'; units: number; simulated_units: number; loss_pct: number } | null;
     demand_pct: number;
@@ -37,7 +53,7 @@ export interface Scenario extends ScenarioRow { config: SimConfig; result: SimRe
 const send = (url: string, method: string, body?: unknown) =>
     apiRequest(`${BASE}${url}`, { method, ...(body ? { body: JSON.stringify(body) } : {}) });
 
-export const getBaseline = (months: number): Promise<Baseline> => apiRequest(`${BASE}/baseline?months=${months}`);
+export const getBaseline = (s: Source): Promise<Baseline> => send('/baseline', 'POST', s);
 export const runSimulation = (c: SimConfig): Promise<SimResult> => send('/simulate', 'POST', c);
 export const listScenarios = (): Promise<{ items: ScenarioRow[]; max: number }> => apiRequest(`${BASE}/scenarios`);
 export const getScenario = (id: number): Promise<Scenario> => apiRequest(`${BASE}/scenarios/${id}`);

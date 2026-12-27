@@ -11,13 +11,17 @@ Reglas:
 - Precio de hoy = el vigente del catálogo; si no se puede saber (plan inactivo, tabla de precios
   vencida, sin tamaño en modo tabla) = el promedio cobrado en el periodo.
 - Plan nuevo con «sale de» un plan: sus unidades se restan de ese plan (no son demanda nueva).
+- `compare`: contra qué se compara: `today` (precio vigente) o `charged` (promedio cobrado).
+- `target`: tabla de precios con que se simula (`general` o el id de una promoción). Las ventas se
+  pasan a SUS rangos: con kg exactos, directo; con un rango que abarca varios nuevos, en partes
+  iguales o según `splits`. `plan_map` = qué plan pasa a cuál. Ver `_retarget`.
 - Ganancia solo cuando TODOS los planes con cantidad tienen costo; si falta alguno se informa cuál.
 """
 from __future__ import annotations
 
 import math
 from datetime import datetime
-from typing import Optional
+from typing import Literal, Optional
 
 import pytz
 from fastapi import HTTPException
@@ -27,7 +31,9 @@ from sqlalchemy.orm import Session
 
 from app import models
 from app.services import plan_sales, price_lists
-from app.services.public_form_config import plan_price_for_tier, uses_price_table
+from app.services.public_form_config import (
+    get_weight_tiers, plan_fits_weight, plan_price_for_tier, tier_for_weight, uses_price_table,
+)
 from app.utils.time import get_tenant_timezone_str
 
 FEATURE = "dashboard:simulador"
@@ -63,8 +69,17 @@ class NewPlanIn(_In):
     source: Optional[str] = Field(default=None, max_length=40)  # plan_key del que salen; None = demanda nueva
 
 
-class SimulationIn(_In):
+class SourceIn(_In):
+    """De dónde salen el mes base y los precios a probar."""
     months: int = 3
+    compare: Literal["today", "charged"] = "today"
+    target: Optional[str] = Field(default=None, pattern=r"^(general|\d{1,9})$")  # None = precios de hoy
+    plan_map: dict[str, int] = Field(default_factory=dict, max_length=300)       # {plan vendido: plan con que se simula}
+    splits: dict[str, dict[str, float]] = Field(default_factory=dict, max_length=60)  # {rango vendido: {tramo: %}}
+
+
+class SimulationIn(SourceIn):
+    target_name: Optional[str] = Field(default=None, max_length=120)
     period: Optional[str] = Field(default=None, max_length=80)
     lines: list[LineIn] = Field(max_length=600)
     new_plans: list[NewPlanIn] = Field(default_factory=list, max_length=10)
@@ -73,7 +88,9 @@ class SimulationIn(_In):
 
 # --- Mes base ---------------------------------------------------------------
 
-def baseline(db: Session, tenant: models.Tenant, months: int = 3) -> dict:
+def baseline(db: Session, tenant: models.Tenant, months: int = 3, src: Optional[SourceIn] = None) -> dict:
+    src = src or SourceIn(months=months)
+    months = src.months
     if months not in WINDOWS:
         raise HTTPException(status_code=400, detail="Periodo no válido")
     zone = pytz.timezone(get_tenant_timezone_str(db, tenant.id))
@@ -97,6 +114,19 @@ def baseline(db: Session, tenant: models.Tenant, months: int = 3) -> dict:
     plans = {p.id: p for p in db.query(models.Plan).filter(models.Plan.tenant_id == tenant.id).all()}
     lists = {pl.id: pl for pl in db.query(models.PriceList).filter(models.PriceList.tenant_id == tenant.id).all()}
     table = uses_price_table(tenant)
+
+    active = sorted((p for p in plans.values() if p.is_active), key=lambda p: (p.group_name or "", p.sort_order or 0, p.name))
+    head = {
+        "months": months, "months_used": used, "period": plan_sales_month_names(first, last), "by_size": table,
+        "orders": data["orders"], "without_plan": data["without_plan"],
+        "units": sum(ln["qty"] for ln in data["lines"]),
+        "targets": [{"value": "general", "name": "General", "status": "activa"}]
+        + [{"value": str(pl.id), "name": pl.name, "status": price_lists.status_of(pl)}
+           for pl in sorted(lists.values(), key=lambda x: x.name.lower())],
+        "plans": [{"id": p.id, "name": p.name, "group": p.group_name} for p in active],
+    }
+    if src.target:
+        return {**head, **_retarget(db, tenant, src, data["lines"], plans, lists, used)}
 
     groups: dict[tuple, dict] = {}
     for ln in data["lines"]:
@@ -127,21 +157,160 @@ def baseline(db: Session, tenant: models.Tenant, months: int = 3) -> dict:
             "size": f"{size}{f' · {promo}' if promo else ''}"[:160] if size else None,
             "active": bool(plan and plan.is_active),
             "base_qty": round(g["units"] / used, 4),
-            "base_price": round(current),
+            "base_price": round(charged, 2) if src.compare == "charged" and charged is not None else round(current),
+            "price": round(current), "cost": round(float(plan.cost or 0)) if plan else 0,
             "charged_avg": round(charged) if charged is not None else None,
             "base_cost": round(float(plan.cost or 0)) if plan else 0,
             "species": g["species"],
         })
+    return {**head, "lines": _sorted(out)}
+
+
+def _sorted(out: list[dict]) -> list[dict]:
     totals: dict[str, float] = {}
     for r in out:
         totals[r["plan_key"]] = totals.get(r["plan_key"], 0) + r["base_qty"]
-    out.sort(key=lambda r: (-totals[r["plan_key"]], r["name"], r["plan_key"], -r["base_qty"]))
+    return sorted(out, key=lambda r: (-totals[r["plan_key"]], r["name"], r["plan_key"], -r["base_qty"]))
 
-    names = plan_sales_month_names(first, last)
+
+GAP = 0.11  # «0 – 4» y «4,1 – 7» son contiguos: un solape menor que esto no cuenta
+
+
+def tiers_for_range(tiers: list, rng: Optional[tuple]) -> list:
+    """Tramos nuevos que cubre un rango vendido (min, max) en kg; peso exacto = uno solo."""
+    if rng is None or not tiers:
+        return []
+    lo, hi = rng[0], math.inf if rng[1] is None else rng[1]
+    if lo == hi:
+        t = tier_for_weight(tiers, lo)
+        return [t] if t else []
+    found, start = [], tiers[0].min_weight or 0
+    for t in tiers:
+        end = math.inf if t.max_weight is None else t.max_weight
+        low, high = max(lo, start), min(hi, end)
+        found.append((math.inf if high == math.inf else high - low, t))
+        start = end
+    over = [t for size, t in found if size > GAP]
+    if over:
+        return over
+    size, best = max(found, key=lambda x: x[0])
+    return [best] if size > 0 else []
+
+
+def _retarget(db: Session, tenant, src: SourceIn, sales: list[dict], plans: dict, lists: dict, used: int) -> dict:
+    """Las mismas ventas con los rangos y precios de otra tabla. Una línea por plan de destino y
+    tramo nuevo: hoy = lo que esas ventas valían (con su recargo por peso), simulado = la tabla."""
+    price_list = None
+    if src.target != "general":
+        price_list = lists.get(int(src.target))
+        if price_list is None:
+            raise HTTPException(status_code=404, detail="Esa tabla de precios ya no existe")
+    table = uses_price_table(tenant)
+    tiers = get_weight_tiers(db, tenant.id, price_list.id if price_list else None)
+    norm = lambda s: " ".join((s or "").lower().split())  # noqa: E731
+
+    def destination(pid):
+        chosen = plans.get(src.plan_map.get(str(pid)))
+        if chosen is not None:
+            return chosen
+        plan = plans.get(pid)
+        if plan is not None and not plan.is_active:  # retirado: su reemplazo con el mismo nombre
+            same = [p for p in plans.values() if p.is_active and norm(p.name) == norm(plan.name)]
+            if len(same) == 1:
+                return same[0]
+        return plan
+
+    def fits(plan, t) -> bool:
+        return plan_fits_weight(plan.max_weight, t.min_weight or 0, None, plan.min_weight, t.max_weight)
+
+    groups: dict[tuple, dict] = {}
+    sold: dict[int, dict] = {}
+    splits: dict[str, dict] = {}
+    precision = {"exact": 0.0, "split": 0.0, "unknown": 0.0}
+    for ln in sales:
+        qty, origin = ln["qty"], plans.get(ln["plan_id"])
+        dest = destination(ln["plan_id"])
+        s = sold.setdefault(ln["plan_id"] or 0, {"id": ln["plan_id"] or 0, "name": ln["plan"], "units": 0,
+                                                 "to": dest.id if dest else None, "active": bool(origin and origin.is_active)})
+        s["units"] += qty
+        value = ln["price"]
+        if src.compare == "today":
+            current = _current_price(origin, lists.get(ln["price_list_id"]), ln["price_list_id"], ln["tier_id"], table)
+            value = current if current else value
+        value += ln["surcharge"] / (qty or 1)
+
+        options = tiers_for_range(tiers, ln["range"])
+        if len(options) > 1:
+            lo, hi = ln["range"]
+            code = f"{lo:g}-{'' if hi is None else f'{hi:g}'}"
+            typed = src.splits.get(code) or {}
+            pct = {t.id: max(0.0, typed.get(str(t.id), 0.0)) for t in options}
+            if sum(pct.values()) <= 0:
+                pct = {t.id: 100 / len(options) for t in options}
+            scale = 100 / sum(pct.values())
+            row = splits.setdefault(code, {"key": code, "from": ln["size"], "units": 0.0, "to": [
+                {"tier_id": t.id, "label": plan_sales.tier_text(t), "pct": round(pct[t.id] * scale, 1)} for t in options]})
+            row["units"] += qty / used
+            allowed = [t for t in options if dest is None or fits(dest, t)] or options
+            total = sum(pct[t.id] for t in allowed)
+            parts = [(t, pct[t.id] / total if total else 1 / len(allowed)) for t in allowed]
+        else:
+            parts = [(options[0] if options else None, 1.0)]
+        precision["split" if len(options) > 1 else "exact" if options else "unknown"] += qty
+
+        for t, share in parts:
+            if share <= 0:
+                continue
+            key = (dest.id if dest else 0, t.id if t else 0)
+            g = groups.setdefault(key, {"plan": dest, "tier": t, "name": ln["plan"], "units": 0.0, "sales": 0.0,
+                                        "cost": 0.0, "no_cost": False, "species": {}})
+            n = qty * share
+            cost = float(origin.cost or 0) if origin else 0.0
+            g["units"] += n
+            g["sales"] += n * value
+            g["cost"] += n * cost
+            g["no_cost"] = g["no_cost"] or cost <= 0
+            g["species"][ln["species"]] = g["species"].get(ln["species"], 0) + n
+
+    used_plans = {k[0] for k in groups} | {i for i, s in sold.items() if s["to"] != i}
+    for p in plans.values():  # activos sin ventas: también se pueden simular
+        if p.is_active and p.id not in used_plans:
+            groups[(p.id, 0)] = {"plan": p, "tier": None, "name": p.name, "units": 0.0, "sales": 0.0, "cost": 0.0,
+                                 "no_cost": False, "species": {}}
+
+    out = []
+    for (pid, tid), g in groups.items():
+        plan, t, units = g["plan"], g["tier"], g["units"]
+        average = g["sales"] / units if units else None
+        note = None
+        if plan is None or (t is None and average is not None):
+            price = average or 0.0  # sin tamaño o plan eliminado: no se puede saber, queda igual
+            note = "no_size" if plan is not None else None
+        elif price_list is not None or table:
+            price = price_lists.plan_price(price_list, plan, t.id if t else None, True)
+            if t is not None and str(t.id) not in price_lists.plan_weight_prices(price_list, plan):
+                note = "base_price"
+        else:
+            price = float(plan.price or 0) + (float(t.price or 0) if t else 0.0)
+        if plan is not None and t is not None and not fits(plan, t):
+            note = "not_offered"
+        plan_cost = round(float(plan.cost or 0)) if plan else 0
+        out.append({
+            "key": f"{src.target}:{pid}:{tid}", "plan_key": f"p{pid}",
+            "name": (plan_sales.plan_label(plan.name, plan.group_name) if plan else g["name"])[:160],
+            "size": (plan_sales.tier_text(t) if t else plan_sales.NO_SIZE if units else None),
+            "active": bool(plan and plan.is_active), "note": note,
+            "base_qty": round(units / used, 6),
+            "base_price": round(average, 2) if average is not None else round(price),
+            "charged_avg": None,
+            "base_cost": 0 if g["no_cost"] else round(g["cost"] / units, 2) if units else plan_cost,
+            "price": round(price), "cost": plan_cost, "species": g["species"],
+        })
     return {
-        "months": months, "months_used": used, "period": names, "by_size": table,
-        "orders": data["orders"], "without_plan": data["without_plan"],
-        "units": sum(ln["qty"] for ln in data["lines"]), "lines": out,
+        "lines": _sorted(out),
+        "sold": sorted(sold.values(), key=lambda s: -s["units"]),
+        "splits": [{**s, "units": round(s["units"], 2)} for s in sorted(splits.values(), key=lambda s: -s["units"])],
+        "precision": {k: round(v, 2) for k, v in precision.items()},
     }
 
 
@@ -190,16 +359,16 @@ def simulate(data: SimulationIn) -> dict:
             raise HTTPException(status_code=400, detail=(
                 f"Los planes nuevos toman {qty:g} de «{names[k]}», pero solo hay {round(available[k], 1):g} al mes"))
 
-    # Líneas ya descontadas: (plan_key, nombre, unidades/precio/costo hoy y simulado, especies)
+    # Líneas ya descontadas: (plan_key, nombre, unidades/precio/costo hoy y simulado, especies, tamaño)
     lines = []
     for ln in data.lines:
         left = max(0.0, 1 - moved.get(ln.plan_key, 0) / available[ln.plan_key]) if available[ln.plan_key] > 0 else 1.0
         lines.append((ln.plan_key, ln.name, False, ln.base_qty, ln.base_price, ln.base_cost,
-                      ln.qty * left, ln.price, ln.cost, _mix([ln])))
+                      ln.qty * left, ln.price, ln.cost, _mix([ln]), ln.size))
     overall = _mix(data.lines)
     for i, n in enumerate(data.new_plans):
         mix = _mix([ln for ln in data.lines if ln.plan_key == n.source]) if n.source else {}
-        lines.append((f"n{i}", n.name.strip() or "Plan nuevo", True, 0.0, 0.0, 0.0, n.qty, n.price, n.cost, mix or overall))
+        lines.append((f"n{i}", n.name.strip() or "Plan nuevo", True, 0.0, 0.0, 0.0, n.qty, n.price, n.cost, mix or overall, "Planes nuevos"))
 
     before = sum(ln[6] for ln in lines)  # unidades simuladas antes del ajuste de demanda
     factor = 1 + data.demand_pct / 100
@@ -207,11 +376,13 @@ def simulate(data: SimulationIn) -> dict:
     total = {"base": empty(), "sim": empty()}
     plans: dict[str, dict] = {}
     species: dict[str, dict] = {}
+    sizes: dict[str, dict] = {}
     missing = {"base": set(), "sim": set()}
-    for key, name, is_new, bq, bp, bc, sq, sp, sc, mix in lines:
+    for key, name, is_new, bq, bp, bc, sq, sp, sc, mix, size in lines:
         row = plans.setdefault(key, {"key": key, "name": name, "is_new": is_new, "base": empty(), "sim": empty()})
         for side, qty, price, cost in (("base", bq, bp, bc), ("sim", sq * factor, sp, sc)):
-            for bucket in (row[side], total[side]):
+            by_size = sizes.setdefault(size or "Sin rango", {"label": size or "Sin rango", "base": empty(), "sim": empty()})
+            for bucket in (row[side], total[side], by_size[side]):
                 bucket["units"] += qty
                 bucket["sales"] += qty * price
                 bucket["cost"] += qty * cost
@@ -229,14 +400,19 @@ def simulate(data: SimulationIn) -> dict:
                           "sim": _side(p["sim"], total["sim"], has_margin)} for p in plans.values()
                          if p["base"]["units"] > EPS or p["sim"]["units"] > EPS),
                         key=lambda p: (-p["sim"]["sales"], -p["base"]["sales"], p["name"])),
-        "species": sorted(({"label": s["label"], "base": _side(s["base"], total["base"], False),
-                            "sim": _side(s["sim"], total["sim"], False)} for s in species.values()
-                           if s["base"]["units"] > EPS or s["sim"]["units"] > EPS),
-                          key=lambda s: (-s["sim"]["sales"], s["label"])),
+        "species": _table(species, total),
+        "sizes": _table(sizes, total) if any(ln.size for ln in data.lines) else [],
         "missing_cost": sorted(missing["base"] | missing["sim"]),
         "breakeven": _breakeven(total, before, has_margin),
         "demand_pct": data.demand_pct,
     }
+
+
+def _table(rows: dict[str, dict], total: dict) -> list[dict]:
+    return sorted(({"label": s["label"], "base": _side(s["base"], total["base"], False),
+                    "sim": _side(s["sim"], total["sim"], False)} for s in rows.values()
+                   if s["base"]["units"] > EPS or s["sim"]["units"] > EPS),
+                  key=lambda s: (-s["sim"]["sales"], s["label"]))
 
 
 def _mix(lines) -> dict[str, float]:
