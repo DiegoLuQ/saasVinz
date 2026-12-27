@@ -2,26 +2,14 @@
 
 /** Resultado del simulador: hoy vs. simulado (totales, participación por plan, especie). */
 import React, { useState } from 'react';
-import { ArrowDownRight, ArrowUpRight, Info, Minus } from 'lucide-react';
-import { clp, dec, pctChange, signedClp, type Pair, type SimResult } from '@/lib/tenant/priceSimulator';
-import { card, muted, strong, th } from './ui';
+import { Info } from 'lucide-react';
+import { clp, dec, type Pair, type SimResult } from '@/lib/tenant/priceSimulator';
+import Scenarios from './Scenarios';
+import { Delta, card, muted, strong, th } from './ui';
 
 // «Hoy» = gris de contexto; «Simulado» = azul (mismo tono que Indicadores).
 const BASE_BAR = 'bg-slate-400 dark:bg-slate-500';
 const SIM_BAR = 'bg-[#2a78d6] dark:bg-[#3987e5]';
-
-function Delta({ from, to, money = true }: { from: number; to: number; money?: boolean }) {
-    const d = to - from;
-    const flat = Math.abs(d) < (money ? 0.5 : 0.05);
-    const Icon = flat ? Minus : d > 0 ? ArrowUpRight : ArrowDownRight;
-    const change = pctChange(from, to);
-    return (
-        <span className={`inline-flex items-center gap-1 whitespace-nowrap text-xs font-bold tabular-nums ${flat ? muted : d > 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-700 dark:text-rose-400'}`}>
-            <Icon size={13} aria-hidden />
-            {flat ? 'Sin cambio' : <>{money ? signedClp(d) : `${d > 0 ? '+' : ''}${dec(d)}`}{change !== null && ` (${change > 0 ? '+' : ''}${dec(change)} %)`}</>}
-        </span>
-    );
-}
 
 function Tile({ label, from, to, money = true }: { label: string; from: number; to: number; money?: boolean }) {
     const f = money ? clp : dec;
@@ -35,18 +23,18 @@ function Tile({ label, from, to, money = true }: { label: string; from: number; 
     );
 }
 
-type Metric = 'pct_sales' | 'pct_units';
+type Metric = 'sales' | 'pct_sales' | 'pct_units';
 
 function ShareChart({ rows }: { rows: (Pair & { key: string; name: string; is_new?: boolean })[] }) {
-    const [metric, setMetric] = useState<Metric>('pct_sales');
+    const [metric, setMetric] = useState<Metric>('sales');
     const [hover, setHover] = useState<string | null>(null);
     const max = Math.max(1, ...rows.flatMap(r => [r.base[metric], r.sim[metric]]));
     return (
         <div className={`${card} p-4 sm:p-5`}>
             <div className="flex flex-wrap items-center justify-between gap-3">
-                <p className={`font-black ${strong}`}>Participación de cada plan en el mes</p>
+                <p className={`font-black ${strong}`}>{metric === 'sales' ? 'Ventas de cada plan al mes' : 'Participación de cada plan en el mes'}</p>
                 <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 dark:border-white/10 dark:bg-white/5">
-                    {([['pct_sales', '% de ventas'], ['pct_units', '% de planes']] as const).map(([k, l]) => (
+                    {([['sales', 'Ventas en $'], ['pct_sales', '% de ventas'], ['pct_units', '% de planes']] as const).map(([k, l]) => (
                         <button key={k} onClick={() => setMetric(k)} aria-pressed={metric === k}
                             className={`rounded-md px-2.5 py-1 text-xs font-bold ${metric === k ? `bg-white shadow-sm dark:bg-slate-800 ${strong}` : muted}`}>{l}</button>
                     ))}
@@ -56,23 +44,25 @@ function ShareChart({ rows }: { rows: (Pair & { key: string; name: string; is_ne
                 <span className="flex items-center gap-1.5"><i className={`h-2.5 w-2.5 rounded-sm ${BASE_BAR}`} /> Hoy</span>
                 <span className="flex items-center gap-1.5"><i className={`h-2.5 w-2.5 rounded-sm ${SIM_BAR}`} /> Simulado</span>
             </div>
+            {metric !== 'sales' && <p className={`mt-2 text-xs ${muted}`}>Es la parte del total que aporta cada plan: puede bajar aunque venda más, si otro sube más.</p>}
             <ul className="mt-4 space-y-4">
                 {rows.map(r => (
                     <li key={r.key} className="relative" tabIndex={0} onMouseEnter={() => setHover(r.key)} onMouseLeave={() => setHover(null)}
                         onFocus={() => setHover(r.key)} onBlur={() => setHover(null)}>
-                        <p className={`text-sm font-semibold ${strong}`}>{r.name}{r.is_new && <span className={`ml-1.5 text-xs font-bold ${muted}`}>(nuevo)</span>}</p>
+                        <p className={`text-sm font-semibold ${strong}`}>{r.name}{r.is_new && <span className={`ml-1.5 text-xs font-bold ${muted}`}>(nuevo)</span>}
+                            {metric === 'sales' && <span className="ml-2"><Delta from={r.base.sales} to={r.sim.sales} /></span>}</p>
                         <div className="mt-1 space-y-[2px]">
                             {([['base', BASE_BAR], ['sim', SIM_BAR]] as const).map(([side, color]) => (
                                 <div key={side} className="flex items-center gap-2">
                                     <div className="h-3 flex-1">
                                         <div className={`h-3 rounded-r-[4px] ${color}`} style={{ width: `${(r[side][metric] / max) * 100}%` }} />
                                     </div>
-                                    <span className={`w-14 text-right text-xs font-bold tabular-nums ${side === 'sim' ? strong : muted}`}>{dec(r[side][metric])} %</span>
+                                    <span className={`${metric === 'sales' ? 'w-24' : 'w-14'} text-right text-xs font-bold tabular-nums ${side === 'sim' ? strong : muted}`}>{metric === 'sales' ? clp(r[side].sales) : `${dec(r[side][metric])} %`}</span>
                                 </div>
                             ))}
                         </div>
                         {hover === r.key && (
-                            <div className="pointer-events-none absolute right-16 top-0 z-10 rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white shadow-lg dark:bg-white dark:text-slate-900">
+                            <div className="pointer-events-none absolute right-28 top-0 z-10 rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white shadow-lg dark:bg-white dark:text-slate-900">
                                 <p>Hoy: {dec(r.base.units)} planes · {clp(r.base.sales)}</p>
                                 <p>Simulado: {dec(r.sim.units)} planes · {clp(r.sim.sales)}</p>
                             </div>
@@ -112,7 +102,7 @@ function PairTable({ title, head, rows, note }: { title: string; head: string; r
     );
 }
 
-export default function SimulationResults({ result }: { result: SimResult }) {
+export default function SimulationResults({ result, volumes, onVolumes }: { result: SimResult; volumes: number[]; onVolumes: (v: number[]) => void }) {
     const { base, sim } = result.totals;
     const be = result.breakeven;
     const td = 'py-2.5 px-3 text-right tabular-nums whitespace-nowrap';
@@ -147,6 +137,8 @@ export default function SimulationResults({ result }: { result: SimResult }) {
                 </div>
             )}
 
+            <Scenarios result={result} volumes={volumes} onVolumes={onVolumes} />
+
             <ShareChart rows={result.plans} />
 
             <div className={`${card} overflow-x-auto`}>
@@ -164,7 +156,7 @@ export default function SimulationResults({ result }: { result: SimResult }) {
                             <tr key={p.key} className="border-b border-slate-100 dark:border-white/5">
                                 <td className={`py-2.5 px-3 font-semibold ${strong}`}>{p.name}{p.is_new && <span className={`ml-1.5 text-xs ${muted}`}>(nuevo)</span>}</td>
                                 <td className={td}>{dec(p.base.units)} → {dec(p.sim.units)}</td>
-                                <td className={td}>{p.is_new ? '—' : clp(p.base.avg_price)} → {clp(p.sim.avg_price)}</td>
+                                <td className={td}>{p.base.units ? clp(p.base.avg_price) : '—'} → {clp(p.sim.avg_price)}</td>
                                 <td className={td}>{clp(p.base.sales)}</td>
                                 <td className={`${td} font-bold ${strong}`}>{clp(p.sim.sales)}</td>
                                 <td className={td}>{dec(p.base.pct_sales)} % → {dec(p.sim.pct_sales)} %</td>
