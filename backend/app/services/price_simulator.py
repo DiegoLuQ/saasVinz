@@ -32,7 +32,7 @@ from sqlalchemy.orm import Session
 from app import models
 from app.services import plan_sales, price_lists
 from app.services.public_form_config import (
-    get_weight_tiers, plan_fits_weight, plan_price_for_tier, tier_for_weight, uses_price_table,
+    get_weight_tiers, plan_fits_weight, plan_price_for_tier, tier_for_weight, tier_range_text, uses_price_table,
 )
 from app.utils.time import get_tenant_timezone_str
 
@@ -78,7 +78,46 @@ class SourceIn(_In):
     splits: dict[str, dict[str, float]] = Field(default_factory=dict, max_length=60)  # {rango vendido: {tramo: %}}
 
 
+class TierSnap(_In):
+    id: int
+    label: Optional[str] = Field(default=None, max_length=120)
+    range: str = Field(max_length=80)
+    min: float
+    max: Optional[float] = None
+    surcharge: float = 0
+
+
+class CellSnap(_In):
+    price: float = Field(ge=0, le=1e9)
+    kind: Literal["cell", "base", "none"]
+
+
+class RowSnap(_In):
+    plan_id: Optional[int] = None  # None = plan nuevo de la simulación
+    name: str = Field(max_length=160)
+    group: Optional[str] = Field(default=None, max_length=120)
+    cells: list[CellSnap] = Field(max_length=60)
+
+
+class TableSnap(_In):
+    """Tabla de precios tal como estaba ese día."""
+    value: str = Field(max_length=12)
+    name: str = Field(max_length=200)
+    at: str = Field(max_length=40)
+    surcharge: bool = False
+    tiers: list[TierSnap] = Field(max_length=60)
+    rows: list[RowSnap] = Field(max_length=320)
+
+
+class TablesSnap(_In):
+    current: TableSnap
+    next: TableSnap
+    late: bool = False  # se agregaron después de guardar la simulación
+
+
 class SimulationIn(SourceIn):
+    tables: Optional[TablesSnap] = None  # se guardan con la simulación (pantalla y PDF)
+    notes: list[str] = Field(default_factory=list, max_length=80)
     target_name: Optional[str] = Field(default=None, max_length=120)
     period: Optional[str] = Field(default=None, max_length=80)
     lines: list[LineIn] = Field(max_length=600)
@@ -312,6 +351,39 @@ def _retarget(db: Session, tenant, src: SourceIn, sales: list[dict], plans: dict
         "splits": [{**s, "units": round(s["units"], 2)} for s in sorted(splits.values(), key=lambda s: -s["units"])],
         "precision": {k: round(v, 2) for k, v in precision.items()},
     }
+
+
+def price_table(db: Session, tenant, value: Optional[str] = None) -> dict:
+    """Tabla de precios completa: planes activos × rangos. Sin `value` = la del catálogo de planes
+    oficial; sin catálogo oficial, la del formulario; si no, la General.
+    Celda: `cell` precio propio, `base` precio base del plan, `none` no se ofrece en ese peso."""
+    from app.services import official_links
+    if value is None:
+        token = official_links._valid_token(db, tenant.id, official_links._config(tenant)["plans_token_id"], "plans")
+        pl = (price_lists.effective_for_token(db, token) if token
+              else price_lists.effective_for_form(db, tenant, official_links.official_form_preset(tenant)))
+    elif value == "general":
+        pl = None
+    else:
+        pl = db.query(models.PriceList).filter(models.PriceList.id == int(value), models.PriceList.tenant_id == tenant.id).first()
+        if pl is None:
+            raise HTTPException(status_code=404, detail="Esa tabla de precios ya no existe")
+    by_plan = pl is not None or uses_price_table(tenant)
+    tiers = get_weight_tiers(db, tenant.id, pl.id if pl else None)
+    # Sin rangos: una sola columna con el precio del plan
+    cols = [{"id": t.id, "label": t.label, "range": tier_range_text(t.min_weight, t.max_weight), "min": t.min_weight or 0,
+             "max": t.max_weight, "surcharge": 0 if by_plan else float(t.price or 0)} for t in tiers] \
+        or [{"id": 0, "label": None, "range": "Todos los pesos", "min": 0, "max": None, "surcharge": 0}]
+    plans = (db.query(models.Plan).filter(models.Plan.tenant_id == tenant.id, models.Plan.is_active.is_(True)).limit(300).all())
+    rows = []
+    for p in sorted(plans, key=lambda p: (p.group_name or "", p.sort_order or 0, p.name)):
+        own = price_lists.plan_weight_prices(pl, p) if by_plan else {}
+        rows.append({"plan_id": p.id, "name": p.name[:160], "group": p.group_name, "cells": [
+            {"price": round(float(own.get(str(c["id"]), p.price or 0)) + c["surcharge"]),
+             "kind": "none" if not plan_fits_weight(p.max_weight, c["min"], None, p.min_weight, c["max"])
+             else "base" if by_plan and str(c["id"]) not in own else "cell"} for c in cols]})
+    return {"value": str(pl.id) if pl else "general", "name": pl.name if pl else "General",
+            "at": datetime.now(pytz.utc).isoformat(), "surcharge": not by_plan, "tiers": cols, "rows": rows}
 
 
 def _current_price(plan, price_list, list_id, tier_id, table: bool) -> Optional[float]:

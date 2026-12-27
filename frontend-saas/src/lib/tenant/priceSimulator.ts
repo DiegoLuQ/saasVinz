@@ -31,7 +31,15 @@ export interface Baseline {
 }
 export interface SimLine extends BaseLine { qty: number; price: number; cost: number }
 export interface NewPlan { name: string; price: number; cost: number; qty: number; source: string | null }
-export interface SimConfig extends Partial<Omit<Source, 'months'>> { months: number; target_name?: string | null; period: string | null; lines: SimLine[]; new_plans: NewPlan[]; demand_pct: number }
+/** Tabla de precios completa (planes × rangos) tal como estaba ese día. */
+export interface PriceTable {
+    value: string; name: string; at: string; /** Plan + recargo por peso (sin precio por rango) */ surcharge: boolean;
+    tiers: { id: number; label: string | null; range: string; min: number; max: number | null; surcharge: number }[];
+    /** `base` = usa el precio base del plan; `none` = no se ofrece en ese peso. plan_id null = plan nuevo */
+    rows: { plan_id: number | null; name: string; group: string | null; cells: { price: number; kind: 'cell' | 'base' | 'none' }[] }[];
+}
+export interface SimTables { current: PriceTable; next: PriceTable; /** No venían en la simulación guardada: son las de hoy */ late: boolean }
+export interface SimConfig extends Partial<Omit<Source, 'months'>> { months: number; target_name?: string | null; tables?: SimTables | null; notes?: string[]; period: string | null; lines: SimLine[]; new_plans: NewPlan[]; demand_pct: number }
 
 export interface Side {
     units: number; sales: number; avg_price: number; pct_units: number; pct_sales: number;
@@ -54,6 +62,9 @@ const send = (url: string, method: string, body?: unknown) =>
     apiRequest(`${BASE}${url}`, { method, ...(body ? { body: JSON.stringify(body) } : {}) });
 
 export const getBaseline = (s: Source): Promise<Baseline> => send('/baseline', 'POST', s);
+/** null = la del catálogo de planes oficial. */
+export const getPriceTable = (value: string | null): Promise<PriceTable> =>
+    apiRequest(`${BASE}/price-table${value ? `?value=${value}` : ''}`);
 export const runSimulation = (c: SimConfig): Promise<SimResult> => send('/simulate', 'POST', c);
 export const listScenarios = (): Promise<{ items: ScenarioRow[]; max: number }> => apiRequest(`${BASE}/scenarios`);
 export const getScenario = (id: number): Promise<Scenario> => apiRequest(`${BASE}/scenarios/${id}`);

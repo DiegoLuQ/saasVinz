@@ -216,6 +216,55 @@ def test_tabla_ajena_o_inexistente(client, auth, nueva):
     assert client.post(f"{BASE}/baseline", headers=nueva["h"], json={**body, "target": "x"}).status_code == 422
 
 
+def test_tabla_de_precios(client, db, nueva):
+    h, pid = nueva["h"], nueva["plan_id"]
+    url = f"{BASE}/price-table"
+    plan = db.get(models.Plan, pid)
+    base = round(plan.price)
+
+    def row(value=None):
+        r = client.get(url, headers=h, params={"value": value} if value else {})
+        assert r.status_code == 200, r.text
+        return r.json(), next(x for x in r.json()["rows"] if x["plan_id"] == pid)["cells"]
+    t, cells = row(str(nueva["list"]["id"]))
+    assert [c["range"] for c in t["tiers"]] == ["0 – 2 kg", "2,1 – 10 kg", "Desde 10,1 kg"]
+    assert cells == [{"price": 50000, "kind": "cell"}, {"price": 90000, "kind": "cell"}, {"price": base, "kind": "base"}]
+    # General con recargo por peso: precio del plan + recargo
+    t, cells = row("general")
+    assert t["surcharge"] and [c["price"] for c in cells] == [round(base + x["surcharge"]) for x in t["tiers"]]
+    plan.max_weight = 2
+    db.commit()
+    try:
+        assert [c["kind"] for c in row(str(nueva["list"]["id"]))[1]] == ["cell", "none", "none"]
+    finally:
+        plan.max_weight = None
+        db.commit()
+
+    # Sin elegir: la del catálogo de planes oficial
+    tenant = db.get(models.Tenant, nueva["tid"])
+    before = tenant.official_links
+    link = client.post("/api/internal/catalog/links", headers=h, json={"catalog_type": "plans", "name": "sim-oficial", "price_list_id": nueva["list"]["id"]})
+    assert link.status_code == 201, link.text
+    try:
+        tenant.official_links = {"plans_token_id": link.json()["id"]}
+        db.commit()
+        current, _ = row()
+        assert current["value"] == str(nueva["list"]["id"])
+    finally:
+        tenant.official_links = before
+        db.commit()
+        client.delete(f"/api/internal/catalog/links/{link.json()['id']}", headers=h)
+    assert client.get(url, headers=h, params={"value": "999999"}).status_code == 404
+
+    # Se guardan con la simulación
+    cfg = {"lines": [_line()], "tables": {"current": current, "next": current}, "notes": ["Nota"]}
+    s = client.post(f"{BASE}/scenarios", headers=h, json={"name": "Con tablas", "config": cfg})
+    assert s.status_code == 200, s.text
+    saved = client.get(f"{BASE}/scenarios/{s.json()['id']}", headers=h).json()["config"]
+    assert saved["tables"]["current"]["rows"] == current["rows"] and saved["notes"] == ["Nota"]
+    client.delete(f"{BASE}/scenarios/{s.json()['id']}", headers=h)
+
+
 def test_resultado_por_rango(client, auth):
     r = _run(client, auth("a"), lines=[_line(size="0 – 5 kg", price=120_000), _line("b", size="0 – 5 kg"), _line("c", size="5 – 9 kg")])
     assert [(s["label"], s["base"]["units"], s["sim"]["sales"]) for s in r["sizes"]] == [("0 – 5 kg", 20, 2_200_000), ("5 – 9 kg", 10, 1_000_000)]

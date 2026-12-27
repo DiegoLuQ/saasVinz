@@ -74,6 +74,11 @@ def build_baseline(payload: sim.SourceIn, db: Session = Depends(get_db), tenant=
     return sim.baseline(db, tenant, src=payload)
 
 
+@router.get("/price-table")
+def get_price_table(value: str | None = Query(None, pattern=r"^(general|\d{1,9})$"), db: Session = Depends(get_db), tenant=Depends(_tenant)):
+    return sim.price_table(db, tenant, value)
+
+
 @router.post("/simulate")
 def run_simulation(payload: sim.SimulationIn, _=Depends(_tenant)):
     return sim.simulate(payload)
