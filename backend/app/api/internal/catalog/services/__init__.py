@@ -335,6 +335,7 @@ class PlanService:
         if self._duplicate(tenant_id, plan_in.name, plan_in.group_name):
             raise HTTPException(status_code=400, detail=self._duplicate_message(plan_in.name, plan_in.group_name))
 
+        self._check_weight_range(plan_in.min_weight, plan_in.max_weight)
         if plan_in.is_featured:
             self._clear_featured(tenant_id, group_name=plan_in.group_name)
 
@@ -351,6 +352,7 @@ class PlanService:
             sort_order=plan_in.sort_order,
             group_name=plan_in.group_name,
             max_weight=plan_in.max_weight,
+            min_weight=plan_in.min_weight,
             is_priority=plan_in.is_priority,
             tenant_id=tenant_id
         )
@@ -373,6 +375,11 @@ class PlanService:
         self.db.refresh(db_plan)
         return db_plan
 
+    @staticmethod
+    def _check_weight_range(lo: Optional[float], hi: Optional[float]) -> None:
+        if lo and hi and lo >= hi:
+            raise HTTPException(status_code=400, detail="El peso mínimo del plan debe ser menor que el máximo")
+
     def copy(self, tenant_id: int, plan_id: int) -> models.Plan:
         """Copia un plan (servicios, opcionales, productos, precios por peso y por tabla
         de precios) como «<nombre> (copia)», INACTIVO y sin «Más solicitado», para
@@ -391,7 +398,7 @@ class PlanService:
             price_label=src.price_label, important_note=src.important_note,
             sort_order=src.sort_order,
             weight_prices=dict(src.weight_prices) if isinstance(src.weight_prices, dict) else src.weight_prices,
-            group_name=src.group_name, max_weight=src.max_weight, is_priority=src.is_priority,
+            group_name=src.group_name, max_weight=src.max_weight, min_weight=src.min_weight, is_priority=src.is_priority,
         )
         self.db.add(new)
         self.db.flush()
@@ -422,6 +429,8 @@ class PlanService:
         
         update_data = plan_update.model_dump(exclude_unset=True)
 
+        self._check_weight_range(update_data.get("min_weight", db_plan.min_weight),
+                                 update_data.get("max_weight", db_plan.max_weight))
         new_group = update_data["group_name"] if "group_name" in update_data else db_plan.group_name
         if "name" in update_data or "group_name" in update_data:
             new_name = update_data.get("name", db_plan.name)

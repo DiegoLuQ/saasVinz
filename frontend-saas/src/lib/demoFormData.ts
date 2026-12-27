@@ -135,7 +135,7 @@ export function buildDemoForm({ family, tenant, formConfig, services, weightTier
     };
 
     const isPlan = (s: Service) => (s.category || '').toLowerCase() === 'plan';
-    const fits = (s: Service) => !s.max_weight || planFitsWeight(s.max_weight, tier?.min_weight, null);
+    const fits = (s: Service) => planFitsWeight(s, tier);
     const selected = keepServiceIds.filter((id) => services.some((s) => s.id === id && fits(s)));
     if (selected.length === 0 && formConfig.phases.camino !== false) {
         const plans = services.filter((s) => isPlan(s) && fits(s));

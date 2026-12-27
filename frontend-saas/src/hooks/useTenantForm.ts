@@ -491,12 +491,12 @@ export function useTenantForm(
         const tier = kg > 0 ? tierForWeight(weightTiers, kg) : null;
         return tier ? String(tier.id) : '';
     }, [petData.weightTierId, petData.weightKg, weightTiers]);
-    // Planes con peso máximo (ej. «Minigarritas» hasta 1 kg): se ocultan si la mascota lo supera.
+    // Planes con peso mínimo / máximo (ej. «Minigarritas» hasta 1 kg): se ocultan si la mascota no entra.
     const hiddenPlanIds = useMemo(() => {
         const kg = parseFloat((petData.weightKg || '').replace(',', '.'));
         const tier = weightTiers.find(t => String(t.id) === activeTierId);
         return new Set(services
-            .filter(s => s.max_weight && !planFitsWeight(s.max_weight, tier?.min_weight, kg > 0 ? kg : null))
+            .filter(s => !planFitsWeight(s, tier, kg > 0 ? kg : null))
             .map(s => String(s.id)));
     }, [services, petData.weightKg, weightTiers, activeTierId]);
     const visibleSelected = useMemo(

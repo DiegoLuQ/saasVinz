@@ -49,6 +49,7 @@ export interface PublicPlan {
     weight_prices?: Record<string, number> | null;
     /** Peso máximo de la mascota en kg: se oculta en tamaños mayores */
     max_weight?: number | null;
+    min_weight?: number | null;
     services: PublicPlanItem[];
     products: PublicPlanItem[];
 }
@@ -283,11 +284,11 @@ export default function PublicPlansCatalog({ tenant, plans, getImageUrl, onShare
         optional: plan.services.filter(s => s.is_optional),
     })), [plans]);
 
-    // Tamaño elegido: los planes con peso máximo menor (ej. «Minigarritas» hasta 1 kg) se ocultan.
+    // Tamaño elegido: se ocultan los planes que no son para ese peso (mínimo / máximo del plan).
     const selectedTier = useMemo(() => weightTiers.find(t => String(t.id) === sizeKey), [weightTiers, sizeKey]);
     const filtered = useMemo(() => {
         const q = searchTerm.trim().toLowerCase();
-        const fitting = views.filter(({ plan }) => planFitsWeight(plan.max_weight, selectedTier?.min_weight));
+        const fitting = views.filter(({ plan }) => planFitsWeight(plan, selectedTier));
         if (!q) return fitting;
         return fitting.filter(({ plan }) =>
             plan.name.toLowerCase().includes(q) ||
@@ -703,10 +704,10 @@ export default function PublicPlansCatalog({ tenant, plans, getImageUrl, onShare
                     <div className="py-16 text-center">
                         <Feather className="mx-auto text-[var(--cat-gold)]/60" size={36} />
                         <h2 className="mt-4 [font-family:var(--cat-serif)] text-2xl font-semibold">
-                            {plans.length === 0 ? 'Pronto publicaremos nuestros planes' : 'No encontramos planes con esa búsqueda'}
+                            {plans.length === 0 ? 'Pronto publicaremos nuestros planes' : searchTerm.trim() ? 'No encontramos planes con esa búsqueda' : 'No hay planes para este tamaño'}
                         </h2>
                         <p className="mt-2 text-sm text-[var(--cat-muted)]">
-                            {plans.length === 0 ? 'Escríbenos y te contamos nuestras opciones.' : 'Prueba con otra palabra.'}
+                            {plans.length === 0 ? 'Escríbenos y te contamos nuestras opciones.' : searchTerm.trim() ? 'Prueba con otra palabra.' : 'Elige otro tamaño o escríbenos y te ayudamos.'}
                         </p>
                     </div>
                 ) : (

@@ -19,6 +19,40 @@ def test_regla_plan_fits_weight():
     assert plan_fits_weight(1)                       # sin peso: no se puede saber
 
 
+def test_regla_peso_minimo():
+    """«Colectivo» desde 1 kg: no para «0 – 0,9» ni «0 – 1»; sí para «1 – 4» y el tramo abierto."""
+    def fits(**kw):
+        return plan_fits_weight(kw.pop("plan_max", None), plan_min=1, **kw)
+    assert not fits(tier_min=0, tier_max=0.9) and not fits(tier_min=0, tier_max=1)
+    assert fits(tier_min=1, tier_max=4) and fits(tier_min=0, tier_max=4) and fits(tier_min=30, tier_max=None)
+    assert not fits(kg=0.5) and fits(kg=1) and fits()
+    assert not fits(plan_max=10, kg=11) and not fits(plan_max=10, tier_min=10.1, tier_max=20)
+
+
+def test_peso_minimo_en_catalogo_y_formulario(client, tabla, db, world, form_token):
+    url, h = f"/api/internal/plans/{tabla['plan_id']}", tabla["h"]
+    try:
+        assert client.patch(url, headers=h, json={"min_weight": 4}).status_code == 200
+        assert client.patch(url, headers=h, json={"max_weight": 3}).status_code == 400  # mínimo < máximo
+        svc = client.get("/api/public/tenant/crematorio-a/services").json()
+        assert next(s for s in svc if s["id"] == f"plan_{tabla['plan_id']}")["min_weight"] == 4
+        t1, t2, _ = tabla["tiers"]
+        _enviar(client, db, world, form_token, tabla["plan_id"], weightTierId=str(t2))  # 4,1 – 9 kg: ok
+        owner = {"fullName": "Familia", "phone": "+56912345678", "veterinary": "Domicilio", "address": "Calle 1"}
+        for extra in ({"weightTierId": str(t1)}, {"weightKg": "0,5"}):  # 0 – 4 kg / 500 g: no
+            r = client.post("/api/public/submit-form", data={
+                "tenant_id": world["tenant_a"], "owner_data": json.dumps(owner),
+                "pet_data": json.dumps({"name": "Toby", "type": "Canino", "species": "Canino", "age": "8", **extra}),
+                "token": form_token, "recaptcha_token": "x", "selected_services": json.dumps([f"plan_{tabla['plan_id']}"]),
+            })
+            assert r.status_code == 400 and "desde 4 kg" in r.json()["detail"], r.text
+    finally:
+        db.rollback()
+        db.query(models.Plan).filter(models.Plan.id == tabla["plan_id"]).update(
+            {models.Plan.min_weight: None, models.Plan.max_weight: None})
+        db.commit()
+
+
 @pytest.fixture
 def mini(client, tabla, db):
     r = client.patch(f"/api/internal/plans/{tabla['plan_id']}", headers=tabla["h"], json={"max_weight": 4})

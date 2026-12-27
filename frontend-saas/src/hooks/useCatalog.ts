@@ -50,6 +50,8 @@ export interface Plan {
     group_name?: string | null;
     /** Peso máximo de la mascota en kg (null = sin límite) */
     max_weight?: number | null;
+    /** Peso mínimo de la mascota en kg (null = sin mínimo) */
+    min_weight?: number | null;
     /** Plan prioritario: sus órdenes se marcan y van primero en el Panel de Trabajo / Dashboard */
     is_priority?: boolean;
     services?: Service[];

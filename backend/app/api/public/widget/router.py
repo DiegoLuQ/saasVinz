@@ -353,6 +353,7 @@ def _serialize_catalog(db: Session, tenant_id: int, request: Optional[Request] =
             "destacado": bool(pl.is_featured),
             "nota": pl.important_note,
             "peso_maximo": pl.max_weight,
+            "peso_minimo": pl.min_weight,
             "imagen": img(pl.image_url),
             "servicios": [s.name for s in (pl.services or []) if s.is_active and s.id not in optional],
             "productos": [pr.name for pr in (pl.products or []) if pr.is_active],

@@ -206,7 +206,8 @@
         if (p.precio_texto) price = '<span class="vinzer-price"><small>Valor</small>' + esc(p.precio_texto) + '</span>';
         else price = priceBlock(p.desde ? "Desde" : "Valor", clp(p.precio));
         var cta = link(tenant.form_url || whatsappUrl(tenant, p.nombre), "vinzer-cta", "Solicitar →", "Solicitar " + (p.nombre || "plan"));
-        var tags = p.peso_maximo ? '<div class="vinzer-tags"><span class="vinzer-pill kg">Hasta ' + esc(p.peso_maximo) + ' kg</span></div>' : "";
+        var pesos = [p.peso_minimo ? "Desde " + p.peso_minimo + " kg" : "", p.peso_maximo ? (p.peso_minimo ? "hasta " : "Hasta ") + p.peso_maximo + " kg" : ""].join(" ").trim();
+        var tags = pesos ? '<div class="vinzer-tags"><span class="vinzer-pill kg">' + esc(pesos) + '</span></div>' : "";
         return (
             '<article class="vinzer-card vinzer-plan' + (p.destacado ? ' vinzer-featured' : '') + '">' +
             (p.imagen ? '<div class="vinzer-thumb">' + img(p.imagen, p.nombre) + '</div>' : '') +

@@ -124,6 +124,7 @@ class ServicePublicInfo(BaseModel):
     # Precio del plan por tramo {"<id tramo>": precio} (modo «precio por plan y peso»)
     weight_prices: dict | None = None
     max_weight: float | None = None  # kg (planes): el formulario lo oculta en pesos mayores
+    min_weight: float | None = None  # kg (planes): … y en pesos menores
 
     class Config:
         from_attributes = True
@@ -198,6 +199,7 @@ def get_tenant_services(slug: str, token: str | None = None, form: str | None = 
             "sub_items": plan_items,
             "weight_prices": clean_weight_prices(plan_weight_prices(price_list, p), tier_ids) if price_table else None,
             "max_weight": p.max_weight,
+            "min_weight": p.min_weight,
         })
         
     # Fetch Products

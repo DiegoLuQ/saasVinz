@@ -111,6 +111,8 @@ class Plan(Base):
     # Peso máximo de la mascota (kg, NULL = sin límite): se oculta en catálogo/formulario
     # para tamaños mayores (plan_fits_weight en public_form_config). Migración f6c8e0a2b419.
     max_weight = Column(Float, nullable=True)
+    # Peso mínimo (kg, NULL = sin mínimo): se oculta para tamaños menores. Migración e6a8c0d2f451.
+    min_weight = Column(Float, nullable=True)
     # Plan prioritario: sus órdenes se marcan y van primero en Panel de Trabajo / Dashboard
     is_priority = Column(Boolean, nullable=False, default=False, server_default="false")
     created_at = Column(DateTime(timezone=True), default=tz.get_now)
