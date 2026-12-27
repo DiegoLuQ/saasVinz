@@ -8,10 +8,13 @@ simulador de precios del crematorio (services/price_simulator.py).
 - Precio = el de la línea del plan en la orden (lo cobrado por el plan), sin adicionales,
   recargo por peso, traslado ni descuentos.
 - Tamaño: el tramo de los kg de la orden; si no hay kg, el rango corregido en la orden
-  (crm_pets.size); si no, el que eligió la familia en el formulario.
+  (crm_pets.size); si no, el que eligió la familia en el formulario. Se reconoce por sus kilos,
+  no por el id: los ids se reutilizan al editar los rangos. `range` = esos kilos (min, max).
+- `surcharge` = recargo por peso de la orden (va en su primera línea; no está en `price`).
 """
 from __future__ import annotations
 
+import re
 from datetime import datetime
 
 import pytz
@@ -30,6 +33,23 @@ MAX_MONTHS = 12
 def tier_text(t) -> str:
     rng = tier_range_text(t.min_weight, t.max_weight)
     return f"{t.label} ({rng})" if t.label else rng
+
+
+_NUM = r"(\d+(?:[.,]\d+)?)"
+
+
+def parse_range(text: str) -> tuple[float, float | None] | None:
+    """Rango en kg de un texto guardado: «Pequeño (5 – 15 kg)», «Desde 45 kg», «45+ kg» o «6,5 kg»
+    (peso exacto = (6.5, 6.5)). None si no dice kilos."""
+    f = lambda s: float(s.replace(",", "."))  # noqa: E731
+    t = (text or "").lower()
+    if m := re.search(rf"{_NUM}\s*[–-]\s*{_NUM}\s*kg", t):
+        return f(m[1]), f(m[2])
+    if m := re.search(rf"desde\s+{_NUM}\s*kg", t) or re.search(rf"{_NUM}\s*\+\s*kg", t):
+        return f(m[1]), None
+    if m := re.search(rf"{_NUM}\s*kg", t):
+        return f(m[1]), f(m[1])
+    return None
 
 
 def shift_month(year: int, month: int, delta: int) -> tuple[int, int]:
@@ -51,6 +71,7 @@ def sale_lines(db: Session, start: datetime, end: datetime, tenant_id: int | Non
     C, P, L, F = models.CremationOC, models.Pet, models.PlanOC, models.CremationFinancial
     q = (db.query(C.id, C.tenant_id, C.created_at, C.weight, C.pet_id, P.species, P.size, F.price_list_id,
                   L.id.label("line_id"), L.plan_id, L.plan_name, L.plan_group, L.cantidad, L.precio_venta,
+                  F.weight_price,
                   models.Plan.name.label("live_name"), models.Plan.group_name.label("live_group"))
          .outerjoin(P, P.id == C.pet_id)
          .outerjoin(F, F.cremation_id == C.id)
@@ -76,40 +97,47 @@ def sale_lines(db: Session, start: datetime, end: datetime, tenant_id: int | Non
             snap = data.get("weightTier") if isinstance(data.get("weightTier"), dict) else {}
             text_ = str(data.get("size") or snap.get("label") or "").strip()
             if text_ or snap.get("id"):
-                family[pid] = (snap.get("id"), text_)
+                rng = (float(snap["min_weight"] or 0), snap.get("max_weight")) if "min_weight" in snap else None
+                family[pid] = (snap.get("id"), text_, rng)
 
     tiers_cache: dict = {}
 
-    def size_of(r) -> tuple[int | None, str]:
+    def size_of(r) -> tuple:  # (id del tramo, texto, kilos)
         key = (r.tenant_id, r.price_list_id)
         if key not in tiers_cache:
             tiers_cache[key] = get_weight_tiers(db, r.tenant_id, r.price_list_id)
         tiers = tiers_cache[key]
         if r.weight:
             t = tier_for_weight(tiers, r.weight)
-            return (t.id, tier_text(t)) if t else (None, NO_SIZE)
+            return (t.id if t else None, tier_text(t) if t else NO_SIZE, (float(r.weight), float(r.weight)))
         saved = (r.size or "").strip()
-        fam_id, fam_text = family.get(r.pet_id, (None, ""))
-        for t in tiers:
-            if saved and saved == tier_text(t):
-                return t.id, tier_text(t)
-        for t in tiers:
-            if fam_id is not None and str(t.id) == str(fam_id):
-                return t.id, tier_text(t)
-        return None, (fam_text or saved or NO_SIZE)[:80]
+        fam_id, fam_text, fam_range = family.get(r.pet_id, (None, "", None))
+        saved_range = parse_range(saved)
+        rng = saved_range or fam_range or parse_range(fam_text)
+        if rng is None:
+            t = next((t for t in tiers if fam_id is not None and str(t.id) == str(fam_id)), None)
+        elif rng[0] == rng[1]:
+            t = tier_for_weight(tiers, rng[0])
+        else:
+            t = next((t for t in tiers if ((t.min_weight or 0), t.max_weight) == rng), None)
+        if t:
+            return t.id, tier_text(t), rng or (float(t.min_weight or 0), t.max_weight)
+        return None, ((saved if saved_range else fam_text or saved) or NO_SIZE)[:80], rng
 
     lines, orders, without = [], set(), set()
     for r in rows:
+        first = r.id not in orders
         orders.add(r.id)
         if r.line_id is None:
             without.add(r.id)
             continue
-        tier_id, size = size_of(r)
+        tier_id, size, kg_range = size_of(r)
         lines.append({
             "order_id": r.id, "tenant_id": r.tenant_id, "created_at": r.created_at, "plan_id": r.plan_id,
             "plan": plan_label(r.live_name or r.plan_name, r.live_group if r.live_name else r.plan_group),
             "species": _species_label(r.species), "tier_id": tier_id, "size": size,
             "price_list_id": r.price_list_id, "qty": int(r.cantidad or 1), "price": float(r.precio_venta or 0),
+            "range": kg_range, "surcharge": float(r.weight_price or 0) if first else 0.0,
         })
     return {"lines": lines, "orders": len(orders), "without_plan": len(without)}
 

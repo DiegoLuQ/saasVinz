@@ -338,7 +338,7 @@ export const FAQS: Faq[] = [
     {
         category: 'Catálogo y plan',
         q: '¿Cómo pruebo precios nuevos antes de cambiarlos?',
-        a: 'En Indicadores → Simulador de precios escribe los precios nuevos o agrega planes, revisa cuántos planes de cada tipo simular al mes (vienen de tus ventas reales) y compara ventas, ganancia y participación. Puedes guardar cada simulación; tus planes y tu catálogo no cambian.',
+        a: 'En Indicadores → Simulador de precios escribe los precios nuevos o agrega planes, revisa cuántos planes de cada tipo simular al mes (vienen de tus ventas reales) y compara ventas, ganancia y participación. Con «Simular con» puedes elegir otra tabla de precios: tus ventas pasan solas a sus rangos y precios. Puedes guardar cada simulación; tus planes y tu catálogo no cambian.',
         href: '/dashboard/indicadores/simulador', linkText: 'Simulador de precios',
     },
     {

@@ -7,6 +7,7 @@ import pytz
 
 from app import models
 from app.services import plan_sales
+from app.services.price_simulator import tiers_for_range
 from tests.test_plan_weight_prices import _modo, tabla  # noqa: F401  (fixture)
 
 BASE = "/api/internal/price-simulator"
@@ -123,6 +124,102 @@ def test_mes_base_por_tamano_en_modo_tabla(client, db, ventas):
     assert sized["base_price"] == 70000 and sized["base_qty"] == 1 and "kg" in sized["size"]
     # Sin tamaño conocido: el promedio cobrado
     assert next(x for x in lines if x is not sized)["base_price"] == 85000
+
+
+def test_rango_vendido_a_rangos_nuevos():
+    T = lambda i, lo, hi: models.WeightPricing(id=i, min_weight=lo, max_weight=hi)  # noqa: E731
+    new = [T(1, 0, 0.9), T(2, 1, 5), T(3, 5.1, 10), T(4, 10.1, 15), T(5, 15.1, None)]
+    ids = lambda lo, hi: [t.id for t in tiers_for_range(new, (lo, hi))]  # noqa: E731
+    assert ids(5, 15) == [3, 4] and ids(1, 5) == [2] and ids(0, 1) == [1] and ids(45, None) == [5]
+    assert ids(10, None) == [4, 5] and ids(0.5, 0.5) == [1] and ids(5, 5) == [2] and ids(0.95, 0.95) == [2]
+    assert tiers_for_range(new, None) == [] and tiers_for_range(new[:2], (20, 30)) == []
+    assert plan_sales.parse_range("Pequeño (4,1 – 7 kg)") == (4.1, 7) and plan_sales.parse_range("Desde 45 kg") == (45, None)
+    assert plan_sales.parse_range("Gigante (45+ kg)") == (45, None) and plan_sales.parse_range("6,5 kg") == (6.5, 6.5)
+    assert plan_sales.parse_range("Grande") is None
+
+
+@pytest.fixture
+def nueva(client, db, ventas):
+    """Tabla nueva: 0–2, 2,1–10 y desde 10,1 kg, con precio en los dos primeros rangos."""
+    h, pid = ventas["h"], ventas["plan_id"]
+    r = client.post("/api/internal/price-lists", headers=h, json={
+        "name": f"Nueva {uuid.uuid4().hex[:5]}",
+        "tiers": [{"label": "A", "min_weight": 0, "max_weight": 2}, {"label": "B", "min_weight": 2.1, "max_weight": 10},
+                  {"label": "C", "min_weight": 10.1, "max_weight": None}],
+        "plan_prices": {str(pid): [50000, 90000, None]}})
+    assert r.status_code == 200, r.text
+    yield {**ventas, "list": r.json(), "nt": [t["id"] for t in r.json()["tiers"]]}
+    db.rollback()
+    assert client.delete(f"/api/internal/price-lists/{r.json()['id']}", headers=h).status_code == 204
+
+
+def _target(client, x, **kw):
+    r = client.post(f"{BASE}/baseline", headers=x["h"], json={"months": 1, "compare": "charged", "target": str(x["list"]["id"]), **kw})
+    assert r.status_code == 200, r.text
+    data = r.json()
+    return data, {ln["size"]: ln for ln in data["lines"] if ln["plan_key"] == f"p{x['plan_id']}"}
+
+
+def test_simular_con_otra_tabla(client, db, nueva):
+    h, pid = nueva["h"], nueva["plan_id"]
+    # Con kg (exacto), con rango de la General 0 – 4 kg (se reparte) y las 3 sin tamaño de `ventas`
+    nueva["ids"].append(_order(client, db, h, pid, 66000, "Perro", nueva["when"], weight=3))
+    oid = _order(client, db, h, pid, 70000, "Gato", nueva["when"])
+    nueva["ids"].append(oid)
+    db.get(models.CremationOC, oid).pet.size = "Chico (0 – 4 kg)"
+    db.get(models.CremationOC, oid).financial.weight_price = 6000  # recargo: parte de lo cobrado
+    db.commit()
+
+    data, rows = _target(client, nueva)
+    a, b, none = rows["A (0 – 2 kg)"], rows["B (2,1 – 10 kg)"], rows[plan_sales.NO_SIZE]
+    assert (a["base_qty"], a["price"], a["base_price"]) == (0.5, 50000, 76000)
+    assert (b["base_qty"], b["price"]) == (1.5, 90000) and b["base_price"] == round((66000 + 38000) / 1.5, 2)
+    assert none["base_qty"] == 3 and none["price"] == none["base_price"] == 85000 and none["note"] == "no_size"
+    sp = next(s for s in data["splits"] if s["key"] == "0-4")
+    assert [(t["tier_id"], t["pct"]) for t in sp["to"]] == [(nueva["nt"][0], 50), (nueva["nt"][1], 50)]
+    assert sum(ln["base_qty"] for ln in data["lines"]) == data["units"]  # no se pierde ninguna venta
+
+    # Reparto corregido a mano
+    _, rows = _target(client, nueva, splits={"0-4": {str(nueva["nt"][0]): 0, str(nueva["nt"][1]): 100}})
+    assert "A (0 – 2 kg)" not in rows and rows["B (2,1 – 10 kg)"]["base_qty"] == 2
+
+    # Plan que no se ofrece bajo 2 kg: ese rango no recibe ventas repartidas
+    db.get(models.Plan, pid).min_weight = 2
+    db.commit()
+    try:
+        _, rows = _target(client, nueva)
+        assert "A (0 – 2 kg)" not in rows and rows["B (2,1 – 10 kg)"]["base_qty"] == 2
+    finally:
+        db.get(models.Plan, pid).min_weight = None
+        db.commit()
+
+
+def test_pasar_ventas_a_otro_plan(client, db, nueva):
+    h, pid = nueva["h"], nueva["plan_id"]
+    r = client.post(f"/api/internal/plans/{pid}/copy", headers=h)
+    assert r.status_code in (200, 201), r.text
+    new = r.json()["id"]
+    try:
+        data, rows = _target(client, nueva, plan_map={str(pid): new})
+        assert not rows  # el plan antiguo no queda ni como fila en cero
+        moved = [ln for ln in data["lines"] if ln["plan_key"] == f"p{new}"]
+        assert sum(ln["base_qty"] for ln in moved) == 3
+        assert next(s for s in data["sold"] if s["id"] == pid)["to"] == new
+    finally:
+        client.delete(f"/api/internal/plans/{new}", headers=h)
+
+
+def test_tabla_ajena_o_inexistente(client, auth, nueva):
+    body = {"months": 1, "target": str(nueva["list"]["id"])}
+    assert client.post(f"{BASE}/baseline", headers=auth("b"), json=body).status_code in (403, 404)
+    assert client.post(f"{BASE}/baseline", headers=nueva["h"], json={**body, "target": "999999"}).status_code == 404
+    assert client.post(f"{BASE}/baseline", headers=nueva["h"], json={**body, "target": "x"}).status_code == 422
+
+
+def test_resultado_por_rango(client, auth):
+    r = _run(client, auth("a"), lines=[_line(size="0 – 5 kg", price=120_000), _line("b", size="0 – 5 kg"), _line("c", size="5 – 9 kg")])
+    assert [(s["label"], s["base"]["units"], s["sim"]["sales"]) for s in r["sizes"]] == [("0 – 5 kg", 20, 2_200_000), ("5 – 9 kg", 10, 1_000_000)]
+    assert _run(client, auth("a"))["sizes"] == []
 
 
 def test_informe_mensual_superadmin(client, auth, ventas):

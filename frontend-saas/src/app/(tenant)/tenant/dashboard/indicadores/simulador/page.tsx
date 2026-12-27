@@ -7,20 +7,27 @@
  */
 import React, { useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Calculator, Loader2, Plus, RotateCcw, Save, Trash2 } from 'lucide-react';
 import { useCurrentUser } from '@/hooks/useSessionBootstrap';
 import { useToast } from '@/app/(tenant)/tenant/context/ToastContext';
 import QuantitiesModal, { type QtyRow } from '@/components/tenant/simulador/QuantitiesModal';
+import TargetPanel from '@/components/tenant/simulador/TargetPanel';
 import SimulationResults from '@/components/tenant/simulador/SimulationResults';
 import { MoneyInput, card, ghostBtn, inputCls, muted, primaryBtn, strong, th } from '@/components/tenant/simulador/ui';
 import {
     WINDOWS, clp, dec, deleteScenario, getBaseline, getScenario, listScenarios, runSimulation, saveScenario, signedClp, toQty,
-    type BaseLine, type SimConfig, type SimResult,
+    type BaseLine, type SimConfig, type SimResult, type Source,
 } from '@/lib/tenant/priceSimulator';
 
 const OWNER = ['admin', 'contabilidad', 'creator'];
 const FEW_ORDERS = 10;
+const START: Source = { months: 3, compare: 'today', target: null, plan_map: {}, splits: {} };
+const NOTES = {
+    base_price: 'Sin precio en este rango: usa el precio base',
+    not_offered: 'Este plan no se ofrece en este rango',
+    no_size: 'Sin peso que calce: conserva su valor',
+};
 const MAX_NEW = 10;
 
 interface Draft { id: number; name: string; price: number; cost: number; qty: string; source: string }
@@ -40,9 +47,10 @@ export default function PriceSimulatorPage() {
     const resultsRef = useRef<HTMLDivElement>(null);
     const nextId = useRef(1);
 
-    const [months, setMonths] = useState(3);
+    const [source, setSource] = useState<Source>(START);
+    const { months, compare, target } = source;
     /** Simulación guardada abierta: su mes base queda congelado hasta que se cambia el periodo. */
-    const [loaded, setLoaded] = useState<{ lines: BaseLine[]; period: string | null } | null>(null);
+    const [loaded, setLoaded] = useState<{ lines: BaseLine[]; period: string | null; targetName?: string | null } | null>(null);
     const [scenario, setScenario] = useState<{ id: number; name: string } | null>(null);
     const [prices, setPrices] = useState<Record<string, number>>({});
     const [costs, setCosts] = useState<Record<string, number>>({});
@@ -57,10 +65,11 @@ export default function PriceSimulatorPage() {
     const [done, setDone] = useState<{ result: SimResult; config: SimConfig } | null>(null);
 
     const { data, isFetching, error } = useQuery({
-        queryKey: ['price-simulator', 'baseline', months],
-        queryFn: () => getBaseline(months),
+        queryKey: ['price-simulator', 'baseline', source],
+        queryFn: () => getBaseline(source),
         enabled: isOwner && !loaded,
         staleTime: 60_000,
+        placeholderData: keepPreviousData,
     });
     const saved = useQuery({ queryKey: ['price-simulator', 'scenarios'], queryFn: listScenarios, enabled: isOwner });
 
@@ -71,18 +80,29 @@ export default function PriceSimulatorPage() {
 
     /** Cualquier cambio deja obsoleto el resultado mostrado. */
     const edit = (fn: () => void) => { fn(); setDone(null); };
-    const priceOf = (l: BaseLine) => prices[l.key] ?? l.base_price;
-    const costOf = (l: BaseLine) => costs[l.key] ?? l.base_cost;
+    const startPrice = (l: BaseLine) => l.price ?? l.base_price;
+    const startCost = (l: BaseLine) => l.cost ?? l.base_cost;
+    const priceOf = (l: BaseLine) => prices[l.key] ?? startPrice(l);
+    const costOf = (l: BaseLine) => costs[l.key] ?? startCost(l);
+    const targetName = loaded ? loaded.targetName ?? null : data?.targets.find(t => t.value === target)?.name ?? null;
 
-    const changeMonths = (m: number) => edit(() => { setMonths(m); setLoaded(null); setQtys({}); });
+    /** Otro mes, otra comparación u otra tabla: se recalcula el mes base (deja la simulación abierta). */
+    const changeSource = (p: Partial<Source>) => edit(() => {
+        setSource(s => ({ ...s, ...p })); setLoaded(null); setQtys({});
+        if ('target' in p || 'plan_map' in p) { setPrices({}); setCosts({}); setBulk(''); }
+    });
+    const changeMonths = (m: number) => changeSource({ months: m, splits: {} });
+    const changeTarget = (value: string) => changeSource({
+        target: value || null, splits: {}, ...(value ? { compare: 'charged' as const } : { compare: 'today' as const, plan_map: {} }),
+    });
     const reset = () => {
-        setLoaded(null); setScenario(null); setPrices({}); setCosts({}); setQtys({}); setDrafts([]);
+        setSource(START); setLoaded(null); setScenario(null); setPrices({}); setCosts({}); setQtys({}); setDrafts([]);
         setBulk(''); setDemand(''); setName(''); setDone(null);
     };
     const applyBulk = () => {
         const pct = Number(bulk.replace(',', '.'));
         if (!bulk || !Number.isFinite(pct) || pct < -90 || pct > 500) return showToast('Escribe un porcentaje entre −90 y 500', 'error');
-        edit(() => setPrices(Object.fromEntries(lines.map(l => [l.key, Math.round((l.base_price * (1 + pct / 100)) / 10) * 10]))));
+        edit(() => setPrices(Object.fromEntries(lines.map(l => [l.key, Math.round((startPrice(l) * (1 + pct / 100)) / 10) * 10]))));
     };
     const patchDraft = (id: number, p: Partial<Draft>) => edit(() => setDrafts(ds => ds.map(d => (d.id === id ? { ...d, ...p } : d))));
     const addDraft = () => edit(() => setDrafts(ds => [...ds, { id: nextId.current++, name: '', price: 0, cost: 0, qty: '1', source: '' }]));
@@ -92,7 +112,7 @@ export default function PriceSimulatorPage() {
         if (change < -90 || change > 100) throw new Error('El cambio en la cantidad de órdenes debe estar entre −90 y 100 %');
         const count = groupTotals(lines, () => 1);
         return {
-            months, period,
+            ...source, target_name: target ? targetName : null, period,
             demand_pct: change,
             lines: lines.map(l => {
                 // La cantidad se elige por plan y se reparte entre sus tamaños como se vende hoy.
@@ -102,7 +122,8 @@ export default function PriceSimulatorPage() {
                     : total > 0 ? (toQty(typed) * l.base_qty) / total : toQty(typed) / (count.get(l.plan_key) ?? 1);
                 return {
                     key: l.key, plan_key: l.plan_key, name: l.name, size: l.size, species: l.species,
-                    base_qty: l.base_qty, base_price: l.base_price, base_cost: l.base_cost, qty, price: priceOf(l), cost: costOf(l),
+                    base_qty: l.base_qty, base_price: l.base_price, qty, price: priceOf(l), cost: costOf(l),
+                    base_cost: l.base_cost || costOf(l), // sin costo registrado: el que se escriba vale también para hoy
                 };
             }),
             new_plans: drafts.map(d => ({ name: d.name.trim() || 'Plan nuevo', price: d.price, cost: d.cost, qty: toQty(d.qty), source: d.source || null })),
@@ -129,7 +150,8 @@ export default function PriceSimulatorPage() {
         mutationFn: getScenario,
         onSuccess: s => {
             const c = s.config;
-            setMonths(c.months); setLoaded({ lines: c.lines, period: c.period }); setScenario({ id: s.id, name: s.name }); setName(s.name);
+            setSource({ ...START, months: c.months, compare: c.compare ?? 'today', target: c.target ?? null, plan_map: c.plan_map ?? {}, splits: c.splits ?? {} });
+            setLoaded({ lines: c.lines, period: c.period, targetName: c.target_name }); setScenario({ id: s.id, name: s.name }); setName(s.name);
             setPrices(Object.fromEntries(c.lines.map(l => [l.key, l.price])));
             setCosts(Object.fromEntries(c.lines.map(l => [l.key, l.cost])));
             const q = new Map<string, number>();
@@ -219,15 +241,33 @@ export default function PriceSimulatorPage() {
                         </p>
                     </div>
                     <div className="flex flex-wrap items-end gap-2">
-                        <select aria-label="Ventas de referencia" value={months} onChange={e => changeMonths(Number(e.target.value))} className={`${inputCls} !w-auto`}>
-                            {WINDOWS.map(w => <option key={w.value} value={w.value}>{w.label}</option>)}
-                        </select>
                         <div className="flex items-center gap-1.5">
                             <input aria-label="Cambiar todos los precios en %" placeholder="Ej: 10" value={bulk} onChange={e => setBulk(e.target.value.replace(/[^\d.,-]/g, '').slice(0, 6))} className={`${inputCls} !w-20 text-right`} />
                             <button onClick={applyBulk} disabled={!lines.length} className={ghostBtn}>% a todos</button>
                         </div>
                     </div>
                 </div>
+
+                <div className="mt-4 grid gap-3 sm:grid-cols-3">
+                    <label><span className={`text-xs font-bold ${muted}`}>Ventas de</span>
+                        <select value={months} onChange={e => changeMonths(Number(e.target.value))} className={inputCls}>
+                            {WINDOWS.map(w => <option key={w.value} value={w.value}>{w.label}</option>)}
+                        </select></label>
+                    <label><span className={`text-xs font-bold ${muted}`}>Comparar contra</span>
+                        <select value={compare} onChange={e => changeSource({ compare: e.target.value as Source['compare'] })} className={inputCls}>
+                            <option value="charged">Lo que cobraste de verdad</option>
+                            <option value="today">Los precios vigentes de esas ventas</option>
+                        </select></label>
+                    <label><span className={`text-xs font-bold ${muted}`}>Simular con</span>
+                        <select value={target ?? ''} onChange={e => changeTarget(e.target.value)} className={inputCls}>
+                            <option value="">Mismos rangos (escribo los precios)</option>
+                            {data?.targets.map(t => <option key={t.value} value={t.value}>Tabla {t.name}{t.status !== 'activa' ? ` (${t.status})` : ''}</option>)}
+                            {target && !data?.targets.some(t => t.value === target) && <option value={target}>Tabla {targetName}</option>}
+                        </select></label>
+                </div>
+                {target && !loaded && data?.sold && <TargetPanel data={data} onMap={m => changeSource({ plan_map: m })}
+                    onSplit={(k, v) => changeSource({ splits: { ...source.splits, [k]: v } })} />}
+                {target && loaded && <p className={`mt-3 text-xs ${muted}`}>Simulación guardada con la tabla {targetName}, con las ventas y precios de ese momento. Cambia una opción de arriba para recalcular.</p>}
 
                 {!loaded && data && data.orders > 0 && data.orders < FEW_ORDERS && (
                     <p className="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900 dark:bg-amber-400/10 dark:text-amber-200">Hay pocas órdenes en este periodo: toma el resultado como referencia o elige más meses.</p>
@@ -241,7 +281,7 @@ export default function PriceSimulatorPage() {
                     <div className="mt-4 overflow-x-auto">
                         <table className="w-full min-w-[480px] text-sm sm:min-w-[720px]">
                             <thead><tr className="border-b border-slate-200 dark:border-white/10">
-                                <th className={`${th} text-left`}>Plan</th><th className={`${th} hidden text-right sm:table-cell`}>Al mes</th><th className={`${th} text-right`}>Precio hoy</th>
+                                <th className={`${th} text-left`}>Plan</th><th className={`${th} hidden text-right sm:table-cell`}>Al mes</th><th className={`${th} text-right`}>{compare === 'charged' ? 'Cobrado' : 'Precio hoy'}</th>
                                 <th className={`${th} w-36 text-right`}>Precio nuevo</th><th className={`${th} hidden text-right sm:table-cell`}>Cambio</th><th className={`${th} w-36 text-right`}>Costo</th>
                             </tr></thead>
                             <tbody>{lines.map(l => {
@@ -253,14 +293,15 @@ export default function PriceSimulatorPage() {
                                         <td className="px-3 py-2">
                                             <p className={`font-semibold ${strong}`}>{l.name}{l.active === false && <span className={`ml-1.5 text-xs font-normal ${muted}`}>(inactivo)</span>}</p>
                                             {l.size && <p className={`text-xs ${muted}`}>{l.size}</p>}
+                                            {l.note && <p className="text-xs font-semibold text-amber-700 dark:text-amber-300">{NOTES[l.note]}</p>}
                                         </td>
                                         <td className="hidden px-3 py-2 text-right tabular-nums sm:table-cell">{dec(l.base_qty)}</td>
                                         <td className="px-3 py-2 text-right tabular-nums">{clp(l.base_price)}
-                                            {l.charged_avg != null && Math.abs(l.charged_avg - l.base_price) >= 1 && <p className={`text-[11px] ${muted}`}>cobrado: {clp(l.charged_avg)}</p>}
+                                            {compare === 'today' && l.charged_avg != null && Math.abs(l.charged_avg - l.base_price) >= 1 && <p className={`text-[11px] ${muted}`}>cobrado: {clp(l.charged_avg)}</p>}
                                         </td>
-                                        <td className="px-3 py-2"><MoneyInput label={`Precio nuevo de ${label}`} value={p} changed={p !== l.base_price} onChange={v => edit(() => setPrices(s => ({ ...s, [l.key]: v })))} /></td>
+                                        <td className="px-3 py-2"><MoneyInput label={`Precio nuevo de ${label}`} value={p} changed={p !== startPrice(l)} onChange={v => edit(() => setPrices(s => ({ ...s, [l.key]: v })))} /></td>
                                         <td className={`hidden px-3 py-2 text-right text-xs sm:table-cell font-bold tabular-nums ${muted}`}>{Math.abs(change) < 0.05 ? '—' : `${change > 0 ? '+' : ''}${dec(change)} %`}</td>
-                                        <td className="px-3 py-2"><MoneyInput label={`Costo de ${label}`} value={costOf(l)} changed={costOf(l) !== l.base_cost} onChange={v => edit(() => setCosts(s => ({ ...s, [l.key]: v })))} /></td>
+                                        <td className="px-3 py-2"><MoneyInput label={`Costo de ${label}`} value={costOf(l)} changed={costOf(l) !== startCost(l)} onChange={v => edit(() => setCosts(s => ({ ...s, [l.key]: v })))} /></td>
                                     </tr>
                                 );
                             })}</tbody>
@@ -293,7 +334,7 @@ export default function PriceSimulatorPage() {
                 </div>
 
                 <div className="mt-5 flex justify-end">
-                    <button onClick={() => { run.reset(); setModal(true); }} disabled={!lines.length && !drafts.length} className={primaryBtn}><Calculator size={16} /> Simular</button>
+                    <button onClick={() => { run.reset(); setModal(true); }} disabled={(!lines.length && !drafts.length) || (isFetching && !loaded)} className={primaryBtn}><Calculator size={16} /> Simular</button>
                 </div>
             </section>
 
@@ -304,7 +345,8 @@ export default function PriceSimulatorPage() {
                             <h2 className={`text-lg font-black ${strong}`}>2. Resultado: hoy y simulado</h2>
                             <p className={`text-xs ${muted}`}>
                                 Por mes, base {done.config.period ?? 'escrita a mano'}{done.result.demand_pct !== 0 && ` · ${done.result.demand_pct > 0 ? '+' : ''}${dec(done.result.demand_pct)} % de órdenes`}.
-                                Solo el valor de los planes: sin adicionales, recargos, traslado ni descuentos.
+                                {' '}«Hoy» es {done.config.compare === 'charged' ? 'lo que cobraste' : 'el precio vigente'}{done.config.target_name && `; simulado con la tabla ${done.config.target_name}`}.
+                                {' '}Solo el valor de los planes{done.config.target ? ' con su recargo por peso: sin adicionales' : ': sin adicionales, recargos'}, traslado ni descuentos.
                             </p>
                         </div>
                         <form className="flex flex-wrap items-center gap-2" onSubmit={e => { e.preventDefault(); save.mutate(false); }}>
