@@ -20,18 +20,13 @@ import { downloadBlob } from '@/components/diagnostics/buildDiagnosticPdf';
 import { applyPrices, buildNotes, loadTables } from '@/lib/tenant/simulatorTables';
 import { MoneyInput, card, ghostBtn, inputCls, muted, primaryBtn, strong, th } from '@/components/tenant/simulador/ui';
 import {
-    WINDOWS, clp, dec, deleteScenario, getBaseline, getScenario, listScenarios, runSimulation, saveScenario, signedClp, toQty,
+    NOTES, WINDOWS, clp, dec, deleteScenario, getBaseline, getScenario, listScenarios, runSimulation, saveScenario, signedClp, toQty,
     type BaseLine, type SimConfig, type SimResult, type SimTables, type Source,
 } from '@/lib/tenant/priceSimulator';
 
 const OWNER = ['admin', 'contabilidad', 'creator'];
 const FEW_ORDERS = 10;
-const START: Source = { months: 3, compare: 'today', target: null, plan_map: {}, splits: {} };
-const NOTES = {
-    base_price: 'Sin precio en este rango: usa el precio base',
-    not_offered: 'Este plan no se ofrece en este rango',
-    no_size: 'Sin peso que calce: conserva su valor',
-};
+const START: Source = { months: 3, compare: 'today', target: null, group: null, plan_map: {}, splits: {} };
 const MAX_NEW = 10;
 
 interface Draft { id: number; name: string; price: number; cost: number; qty: string; source: string }
@@ -53,7 +48,7 @@ export default function PriceSimulatorPage() {
     const nextId = useRef(1);
 
     const [source, setSource] = useState<Source>(START);
-    const { months, compare, target } = source;
+    const { months, compare, target, group } = source;
     /** Simulación guardada abierta: su mes base queda congelado hasta que se cambia el periodo. */
     const [loaded, setLoaded] = useState<{ lines: BaseLine[]; period: string | null; targetName?: string | null; tables?: SimTables | null; notes?: string[] } | null>(null);
     const [scenario, setScenario] = useState<{ id: number; name: string } | null>(null);
@@ -65,7 +60,7 @@ export default function PriceSimulatorPage() {
     const [demand, setDemand] = useState('');
     const [modal, setModal] = useState(false);
     const [name, setName] = useState('');
-    /** Tabla que se muestra como «actual» (null = la del catálogo oficial). */
+    /** Tabla vigente contra la que se compara (null = lo que se vendió). */
     const [currentTable, setCurrentTable] = useState<string | null>(null);
     const [confirmDelete, setConfirmDelete] = useState<number | null>(null);
     /** Resultado + la configuración exacta que lo produjo (es la que se guarda). */
@@ -100,8 +95,10 @@ export default function PriceSimulatorPage() {
     });
     const changeMonths = (m: number) => changeSource({ months: m, splits: {} });
     const changeTarget = (value: string) => changeSource({
-        target: value || null, splits: {}, ...(value ? { compare: 'charged' as const } : { compare: 'today' as const, plan_map: {} }),
+        target: value || null, splits: {}, ...(value ? { compare: 'charged' as const } : { compare: 'today' as const, group: null, plan_map: {} }),
     });
+    // Cada plan vendido pasa solo al del mismo nombre en el grupo
+    const changeGroup = (v: string) => changeSource({ group: v === '*' ? null : v, plan_map: {} });
     const reset = () => {
         setSource(START); setLoaded(null); setScenario(null); setPrices({}); setCosts({}); setQtys({}); setDrafts([]);
         setBulk(''); setDemand(''); setName(''); setCurrentTable(null); setDone(null);
@@ -144,7 +141,7 @@ export default function PriceSimulatorPage() {
             const [result, tables] = await Promise.all([
                 runSimulation(config),
                 // Una simulación guardada conserva sus tablas; si no, las de hoy
-                loaded?.tables ? { ...loaded.tables, next: applyPrices(loaded.tables.next, config) } : loadTables(config, currentTable, !!loaded),
+                loaded?.tables ? { ...loaded.tables, next: applyPrices(loaded.tables.next, config) } : loadTables(config, currentTable, !!loaded, loaded ? undefined : data),
             ]);
             return { config: { ...config, tables }, result };
         },
@@ -171,9 +168,9 @@ export default function PriceSimulatorPage() {
         },
         onSuccess: s => {
             const c = s.config;
-            setSource({ ...START, months: c.months, compare: c.compare ?? 'today', target: c.target ?? null, plan_map: c.plan_map ?? {}, splits: c.splits ?? {} });
+            setSource({ ...START, months: c.months, compare: c.compare ?? 'today', target: c.target ?? null, group: c.group ?? null, plan_map: c.plan_map ?? {}, splits: c.splits ?? {} });
             setLoaded({ lines: c.lines, period: c.period, targetName: c.target_name, tables: c.tables, notes: c.notes });
-            setCurrentTable(c.tables?.current.value ?? null); setScenario({ id: s.id, name: s.name }); setName(s.name);
+            setCurrentTable(c.tables?.view === 'sold' ? null : c.tables?.current.value ?? null); setScenario({ id: s.id, name: s.name }); setName(s.name);
             setPrices(Object.fromEntries(c.lines.map(l => [l.key, l.price])));
             setCosts(Object.fromEntries(c.lines.map(l => [l.key, l.cost])));
             const q = new Map<string, number>();
@@ -190,12 +187,14 @@ export default function PriceSimulatorPage() {
     const changeTable = useMutation({
         mutationFn: async (value: string) => {
             const { config } = done!;
-            const fresh = await loadTables(config, value, !!loaded && !!config.tables?.late);
+            const now = config.tables!;
+            if (value === 'sold') return { ...now, view: 'sold' as const };
+            const fresh = await loadTables(config, value, !!loaded && now.late);
             // La tabla que se prueba no cambia al elegir otra «actual», salvo que parta de ella
-            return config.target && config.tables ? { ...fresh, next: config.tables.next } : fresh;
+            return { ...fresh, next: config.target ? now.next : fresh.next, sold: now.sold, pairs: now.pairs };
         },
         onSuccess: (tables, value) => {
-            setCurrentTable(value);
+            setCurrentTable(value === 'sold' ? null : value);
             setDone(d => d && { ...d, config: { ...d.config, tables } });
             setLoaded(l => l && { ...l, tables });
         },
@@ -234,6 +233,7 @@ export default function PriceSimulatorPage() {
     const taken = new Map<string, number>();
     drafts.forEach(d => d.source && taken.set(d.source, (taken.get(d.source) ?? 0) + toQty(d.qty)));
     const items = saved.data?.items ?? [];
+    const groups = [...new Set([...(data?.plans.map(p => p.group ?? '') ?? []), ...(group !== null ? [group] : [])])].sort();
 
     return (
         <div className="mx-auto max-w-7xl space-y-5 pb-10">
@@ -296,7 +296,7 @@ export default function PriceSimulatorPage() {
                     </div>
                 </div>
 
-                <div className="mt-4 grid gap-3 sm:grid-cols-3">
+                <div className={`mt-4 grid gap-3 sm:grid-cols-2 ${target ? 'lg:grid-cols-4' : 'lg:grid-cols-3'}`}>
                     <label><span className={`text-xs font-bold ${muted}`}>Ventas de</span>
                         <select value={months} onChange={e => changeMonths(Number(e.target.value))} className={inputCls}>
                             {WINDOWS.map(w => <option key={w.value} value={w.value}>{w.label}</option>)}
@@ -312,10 +312,21 @@ export default function PriceSimulatorPage() {
                             {data?.targets.map(t => <option key={t.value} value={t.value}>Tabla {t.name}{t.status !== 'activa' ? ` (${t.status})` : ''}</option>)}
                             {target && !data?.targets.some(t => t.value === target) && <option value={target}>Tabla {targetName}</option>}
                         </select></label>
+                    {target && (
+                        <label><span className={`text-xs font-bold ${muted}`}>Planes nuevos</span>
+                            <select value={group ?? '*'} onChange={e => changeGroup(e.target.value)} className={inputCls}>
+                                <option value="*">Todos los planes activos</option>
+                                {groups.map(g => <option key={g} value={g}>{g ? `Grupo ${g}` : 'Sin grupo'}</option>)}
+                            </select></label>
+                    )}
                 </div>
-                {target && !loaded && data?.sold && <TargetPanel data={data} onMap={m => changeSource({ plan_map: m })}
+                {target && !loaded && data?.sold && <TargetPanel data={data} group={group} onMap={m => changeSource({ plan_map: m })}
                     onSplit={(k, v) => changeSource({ splits: { ...source.splits, [k]: v } })} />}
                 {target && loaded && <p className={`mt-3 text-xs ${muted}`}>Simulación guardada con la tabla {targetName}, con las ventas y precios de ese momento. Cambia una opción de arriba para recalcular.</p>}
+                {loaded && !loaded.tables?.sold && (
+                    <p className={`mt-3 flex flex-wrap items-center gap-2 text-xs ${muted}`}>Se guardó sin el detalle de lo que vendiste.
+                        <button onClick={() => changeSource({})} className="font-bold text-[#2369bd] hover:underline dark:text-sky-400">Recalcular con mis ventas</button></p>
+                )}
 
                 {!loaded && data && data.orders > 0 && data.orders < FEW_ORDERS && (
                     <p className="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900 dark:bg-amber-400/10 dark:text-amber-200">Hay pocas órdenes en este periodo: toma el resultado como referencia o elige más meses.</p>
@@ -358,7 +369,7 @@ export default function PriceSimulatorPage() {
                 )}
 
                 <div className="mt-5 border-t border-slate-200 pt-4 dark:border-white/10">
-                    <p className={`font-black ${strong}`}>Planes nuevos</p>
+                    <p className={`font-black ${strong}`}>Planes que aún no existen</p>
                     <p className={`text-xs ${muted}`}>«Sale de» indica qué plan dejarían de elegir las familias. Sin origen, se cuenta como ventas adicionales.</p>
                     <div className="mt-3 space-y-3">
                         {drafts.map(d => (
@@ -407,7 +418,7 @@ export default function PriceSimulatorPage() {
                         </form>
                     </div>
                     <SimulationResults result={done.result} />
-                    {done.config.tables && <PriceTables tables={done.config.tables} options={data?.targets ?? []} busy={changeTable.isPending} onCurrent={v => changeTable.mutate(v)} />}
+                    {done.config.tables && <PriceTables tables={done.config.tables} config={done.config} options={data?.targets ?? []} busy={changeTable.isPending} onCurrent={v => changeTable.mutate(v)} />}
                 </section>
             )}
 

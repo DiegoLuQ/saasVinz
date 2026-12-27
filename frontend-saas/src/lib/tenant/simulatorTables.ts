@@ -2,7 +2,7 @@
  * Tablas de precios del simulador: la actual y la que se prueba (con lo escrito a mano). Se
  * guardan con la simulación, así el PDF de mañana muestra los precios de hoy.
  */
-import { WINDOWS, clp, dec, getPriceTable, type Baseline, type PriceTable, type SimConfig, type SimTables, type Source } from './priceSimulator';
+import { NOTES, WINDOWS, clp, dec, getPriceTable, type Baseline, type PriceTable, type SimConfig, type SimTables, type Source } from './priceSimulator';
 
 /** Tabla que se prueba = la elegida (o la actual) con los precios de la simulación encima. */
 export function applyPrices(base: PriceTable, config: SimConfig): PriceTable {
@@ -14,7 +14,8 @@ export function applyPrices(base: PriceTable, config: SimConfig): PriceTable {
         const start = `${planId}:${list}:${tierId}:`;
         return config.lines.find(l => l.key.startsWith(start))?.price;
     };
-    const rows = base.rows.filter(r => r.plan_id !== null).map(r => {
+    const inGroup = (g: string | null) => !config.target || config.group == null || (g ?? '') === config.group;
+    const rows = base.rows.filter(r => r.plan_id !== null && inGroup(r.group)).map(r => {
         // Sin precio por peso hay una sola línea por plan: su precio vale en todos los rangos.
         const flat = config.target ? undefined : typed(r.plan_id!, 0);
         return {
@@ -32,9 +33,36 @@ export function applyPrices(base: PriceTable, config: SimConfig): PriceTable {
     return { ...base, name: config.target ? base.name : `${base.name.replace(/ con tus cambios$/, '')} con tus cambios`, rows: [...rows, ...drafts] };
 }
 
-export async function loadTables(config: SimConfig, current: string | null, late = false): Promise<SimTables> {
+/** `data` = ventas del periodo; sin elegir tabla actual (null), se compara contra lo vendido. */
+export async function loadTables(config: SimConfig, current: string | null, late = false, data?: Baseline): Promise<SimTables> {
     const [now, next] = await Promise.all([getPriceTable(current), config.target ? getPriceTable(config.target) : null]);
-    return { current: now, next: applyPrices(next ?? now, config), late };
+    const sold = data?.sold_table ?? null;
+    return {
+        current: now, next: applyPrices(next ?? now, config), late, sold, pairs: data?.pairs ?? null,
+        view: current === null && sold?.rows.length ? 'sold' : 'table',
+    };
+}
+
+export interface CompareRow {
+    from: string; fromSize: string; units: number; before: number;
+    to: string; toSize: string; /** null = conserva lo cobrado */ after: number | null; note: string | null;
+}
+/** «Antes y ahora»: cada plan y peso vendido con el plan, rango y precio que le toca hoy. */
+export function compareSold(tables: SimTables, config: SimConfig): { rows: CompareRow[]; units: number; before: number; after: number } | null {
+    if (!tables.pairs?.length) return null;
+    const lines = new Map(config.lines.map(l => [l.key, l]));
+    const rows = tables.pairs.flatMap((p): CompareRow[] => {
+        const l = lines.get(p.line);
+        if (!l) return [];
+        // Sin un peso que calce no hay precio nuevo: conserva lo cobrado, salvo que se haya escrito uno
+        const keeps = (p.note === 'no_size' || p.line.endsWith(':0:0')) && l.price === Math.round(l.base_price);
+        return [{
+            from: p.name, fromSize: p.size, units: p.units, before: p.price,
+            to: l.name, toSize: l.size ?? '', after: keeps ? null : l.price, note: p.note ? NOTES[p.note] : null,
+        }];
+    });
+    const sum = (f: (r: CompareRow) => number) => rows.reduce((a, r) => a + r.units * f(r), 0);
+    return { rows, units: sum(() => 1), before: sum(r => r.before), after: sum(r => r.after ?? r.before) };
 }
 
 /** Mismos cortes de peso = se puede comparar celda con celda. */
@@ -43,7 +71,7 @@ export const sameTiers = (a: PriceTable, b: PriceTable) => a.tiers.length === b.
 
 /** % de cambio de una celda contra la tabla actual (null = no comparable). */
 export function cellChange(tables: SimTables, planId: number | null, i: number): number | null {
-    if (planId === null || !sameTiers(tables.current, tables.next)) return null;
+    if (planId === null || tables.view === 'sold' || !sameTiers(tables.current, tables.next)) return null;
     const from = tables.current.rows.find(r => r.plan_id === planId)?.cells[i];
     const to = tables.next.rows.find(r => r.plan_id === planId)?.cells[i];
     if (!from || !to || from.kind === 'none' || to.kind === 'none' || !from.price) return null;
@@ -57,6 +85,7 @@ export function buildNotes(source: Source, config: SimConfig, data: Baseline | u
     out.push(source.compare === 'charged' ? '«Hoy» es lo que se cobró de verdad en ese periodo.' : '«Hoy» es el precio vigente de esas ventas.');
     if (config.demand_pct) out.push(`Se simuló un cambio de ${config.demand_pct > 0 ? '+' : ''}${dec(config.demand_pct)} % en la cantidad de órdenes.`);
     if (!source.target || !data) return out;
+    if (source.group !== null) out.push(`Planes nuevos: ${source.group ? `grupo ${source.group}` : 'los que no tienen grupo'}.`);
     if (data.precision) {
         const { exact, split, unknown } = data.precision;
         out.push(`Paso a los rangos nuevos: ${dec(exact)} planes directo, ${dec(split)} repartidos entre varios rangos y ${dec(unknown)} sin un peso que calce (conservan su valor).`);

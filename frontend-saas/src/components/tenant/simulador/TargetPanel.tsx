@@ -9,9 +9,6 @@ import { ChevronDown } from 'lucide-react';
 import { dec, toQty, type Baseline } from '@/lib/tenant/priceSimulator';
 import { inputCls, muted, strong } from './ui';
 
-const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
-const NO_GROUP = 'Sin grupo';
-
 /** Porcentaje que se aplica al salir del campo (cada cambio recalcula el mes en el servidor). */
 function PctInput({ value, label, onCommit }: { value: number; label: string; onCommit: (v: number) => void }) {
     const [text, setText] = useState<string | null>(null);
@@ -27,8 +24,10 @@ function PctInput({ value, label, onCommit }: { value: number; label: string; on
     );
 }
 
-export default function TargetPanel({ data, onMap, onSplit }: {
+export default function TargetPanel({ data, group, onMap, onSplit }: {
     data: Baseline;
+    /** Grupo de planes nuevos elegido (null = todos) */
+    group: string | null;
     onMap: (map: Record<string, number>) => void;
     onSplit: (key: string, pct: Record<string, number>) => void;
 }) {
@@ -36,19 +35,12 @@ export default function TargetPanel({ data, onMap, onSplit }: {
     const splits = data.splits ?? [];
     const precision = data.precision;
     const current = Object.fromEntries(sold.filter(s => s.id && s.to).map(s => [String(s.id), s.to as number]));
-    const groups = [...new Set(data.plans.map(p => p.group || NO_GROUP))];
+    const options = data.plans.filter(p => group === null || (p.group ?? '') === group);
+    /** Ni él ni uno con su nombre está entre los planes nuevos: hay que elegirlo a mano. */
+    const unmatched = (s: (typeof sold)[number]) => s.id !== 0 && !options.some(p => p.id === s.to);
+    const pending = sold.filter(unmatched).length;
     const label = (p: Baseline['plans'][number]) => `${p.name}${p.group ? ` · ${p.group}` : ''}`;
 
-    /** Pasa cada plan vendido al del mismo nombre en ese grupo; los que no tienen par quedan igual. */
-    const toGroup = (group: string) => {
-        const next = { ...current };
-        sold.forEach(s => {
-            const base = norm(s.name.split(' · ')[0]);
-            const match = data.plans.find(p => (p.group || NO_GROUP) === group && norm(p.name) === base);
-            if (s.id && match) next[String(s.id)] = match.id;
-        });
-        onMap(next);
-    };
     const boxCls = 'rounded-xl border border-slate-200 dark:border-white/10';
     const summary = `flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-bold ${strong}`;
 
@@ -90,29 +82,22 @@ export default function TargetPanel({ data, onMap, onSplit }: {
             )}
 
             {sold.length > 0 && (
-                <details className={`group ${boxCls}`}>
+                <details key={pending ? 'pending' : 'ok'} open={pending > 0} className={`group ${boxCls}`}>
                     <summary className={summary}>
-                        <span>Qué plan reemplaza a cada uno <span className={`ml-1 text-xs font-normal ${muted}`}>{sold.filter(s => s.to && s.to !== s.id).length} cambian de plan</span></span>
+                        <span>Qué plan reemplaza a cada uno <span className={`ml-1 text-xs font-normal ${muted}`}>{sold.filter(s => s.to && s.to !== s.id).length} cambian de plan</span>
+                            {pending > 0 && <span className="ml-2 text-xs font-semibold text-amber-700 dark:text-amber-300">{pending} sin reemplazo: elígelo</span>}</span>
                         <ChevronDown size={16} className="transition-transform group-open:rotate-180" />
                     </summary>
                     <div className="space-y-2 border-t border-slate-200 px-4 py-3 dark:border-white/10">
-                        {groups.length > 1 && (
-                            <label className={`flex flex-wrap items-center gap-2 text-xs font-bold ${muted}`}>
-                                Pasar todos, por nombre, al grupo
-                                <select value="" onChange={e => e.target.value && toGroup(e.target.value)} className={`${inputCls} !w-auto`}>
-                                    <option value="">Elegir grupo…</option>
-                                    {groups.map(g => <option key={g} value={g}>{g}</option>)}
-                                </select>
-                            </label>
-                        )}
+                        <p className={`text-xs ${muted}`}>Los planes con el mismo nombre pasan solos. Los demás conservan su plan hasta que elijas otro.</p>
                         {sold.map(s => (
                             <div key={s.id} className="grid items-center gap-1.5 sm:grid-cols-2 sm:gap-3">
                                 <p className={`text-sm font-semibold ${strong}`}>{s.name} <span className={`text-xs font-normal ${muted}`}>({s.units} {s.units === 1 ? 'vendido' : 'vendidos'}{!s.active && ', inactivo'})</span></p>
                                 {s.id === 0 ? <p className={`text-xs ${muted}`}>Plan eliminado: conserva su valor.</p> : (
-                                    <select aria-label={`Plan que reemplaza a ${s.name}`} value={s.to ?? s.id} className={inputCls}
+                                    <select aria-label={`Plan que reemplaza a ${s.name}`} value={s.to ?? s.id} className={`${inputCls} ${unmatched(s) ? '!border-amber-500' : ''}`}
                                         onChange={e => onMap({ ...current, [String(s.id)]: Number(e.target.value) })}>
-                                        {!data.plans.some(p => p.id === s.id) && <option value={s.id}>{s.name} (igual)</option>}
-                                        {data.plans.map(p => <option key={p.id} value={p.id}>{label(p)}{p.id === s.id ? ' (igual)' : ''}</option>)}
+                                        {!options.some(p => p.id === s.id) && <option value={s.id}>{s.name} (igual)</option>}
+                                        {options.map(p => <option key={p.id} value={p.id}>{label(p)}{p.id === s.id ? ' (igual)' : ''}</option>)}
                                     </select>
                                 )}
                             </div>

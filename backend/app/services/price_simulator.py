@@ -14,7 +14,10 @@ Reglas:
 - `compare`: contra qué se compara: `today` (precio vigente) o `charged` (promedio cobrado).
 - `target`: tabla de precios con que se simula (`general` o el id de una promoción). Las ventas se
   pasan a SUS rangos: con kg exactos, directo; con un rango que abarca varios nuevos, en partes
-  iguales o según `splits`. `plan_map` = qué plan pasa a cuál. Ver `_retarget`.
+  iguales o según `splits`. `plan_map` = qué plan pasa a cuál. `group` = grupo de planes con que
+  se simula: cada plan vendido pasa al del mismo nombre en ese grupo. Ver `_retarget`.
+- `sold_table` = lo vendido (planes y rangos de entonces, cantidad y cobrado con recargo) y
+  `pairs` = cada plan y peso vendido con el plan y rango que le toca en la tabla nueva.
 - Ganancia solo cuando TODOS los planes con cantidad tienen costo; si falta alguno se informa cuál.
 """
 from __future__ import annotations
@@ -75,6 +78,7 @@ class SourceIn(_In):
     compare: Literal["today", "charged"] = "today"
     target: Optional[str] = Field(default=None, pattern=r"^(general|\d{1,9})$")  # None = precios de hoy
     plan_map: dict[str, int] = Field(default_factory=dict, max_length=300)       # {plan vendido: plan con que se simula}
+    group: Optional[str] = Field(default=None, max_length=120)                   # None = todos; "" = sin grupo
     splits: dict[str, dict[str, float]] = Field(default_factory=dict, max_length=60)  # {rango vendido: {tramo: %}}
 
 
@@ -109,9 +113,39 @@ class TableSnap(_In):
     rows: list[RowSnap] = Field(max_length=320)
 
 
+class SoldCell(_In):
+    units: float = Field(ge=0, le=1e6)
+    price: float = Field(ge=0, le=1e9)
+
+
+class SoldRow(_In):
+    name: str = Field(max_length=300)
+    active: bool = True
+    cells: list[Optional[SoldCell]] = Field(max_length=200)
+
+
+class SoldSnap(_In):
+    """Lo vendido en el periodo: planes × rangos de entonces (celda None = sin ventas)."""
+    ranges: list[str] = Field(max_length=200)
+    rows: list[SoldRow] = Field(max_length=320)
+
+
+class PairSnap(_In):
+    """Un plan y peso vendido, y la línea simulada (`line`) que lo reemplaza."""
+    name: str = Field(max_length=300)
+    size: str = Field(max_length=160)
+    units: float = Field(ge=0, le=1e6)
+    price: float = Field(ge=0, le=1e9)  # cobrado, con recargo por peso
+    line: str = Field(max_length=120)
+    note: Optional[Literal["no_size", "base_price", "not_offered"]] = None
+
+
 class TablesSnap(_In):
     current: TableSnap
     next: TableSnap
+    sold: Optional[SoldSnap] = None
+    pairs: Optional[list[PairSnap]] = Field(default=None, max_length=3000)
+    view: Literal["sold", "table"] = "table"  # contra qué se compara en pantalla y PDF
     late: bool = False  # se agregaron después de guardar la simulación
 
 
@@ -163,6 +197,7 @@ def baseline(db: Session, tenant: models.Tenant, months: int = 3, src: Optional[
         + [{"value": str(pl.id), "name": pl.name, "status": price_lists.status_of(pl)}
            for pl in sorted(lists.values(), key=lambda x: x.name.lower())],
         "plans": [{"id": p.id, "name": p.name, "group": p.group_name} for p in active],
+        "sold_table": _sold_table(data["lines"], plans, used),
     }
     if src.target:
         return {**head, **_retarget(db, tenant, src, data["lines"], plans, lists, used)}
@@ -203,6 +238,38 @@ def baseline(db: Session, tenant: models.Tenant, months: int = 3, src: Optional[
             "species": g["species"],
         })
     return {**head, "lines": _sorted(out)}
+
+
+def _charged(ln: dict) -> float:
+    """Lo cobrado por cada plan de la línea, con su recargo por peso."""
+    return ln["price"] + ln["surcharge"] / (ln["qty"] or 1)
+
+
+def _range_key(size: str) -> tuple:
+    """Rango vendido por sus kilos (el mismo rango con otro nombre es el mismo); ordena de menor a mayor."""
+    rng = plan_sales.parse_range(size)
+    if rng is None:
+        return (1 if size != plan_sales.NO_SIZE else 2, 0.0, 0.0, size)
+    return (0, rng[0], math.inf if rng[1] is None else rng[1], "")
+
+
+def _sold_table(sales: list[dict], plans: dict, used: int) -> dict:
+    labels: dict[tuple, str] = {}
+    rows: dict = {}
+    for ln in sales:
+        k = _range_key(ln["size"])
+        labels.setdefault(k, ln["size"])
+        plan = plans.get(ln["plan_id"])
+        row = rows.setdefault(ln["plan_id"] or 0, {"name": ln["plan"], "active": bool(plan and plan.is_active), "cells": {}})
+        c = row["cells"].setdefault(k, [0, 0.0])
+        c[0] += ln["qty"]
+        c[1] += ln["qty"] * _charged(ln)
+    cols = sorted(labels)
+    ordered = sorted(rows.values(), key=lambda r: (-sum(c[0] for c in r["cells"].values()), r["name"]))
+    return {"ranges": [labels[k] for k in cols], "rows": [
+        {"name": r["name"], "active": r["active"], "cells": [
+            {"units": round(r["cells"][k][0] / used, 4), "price": round(r["cells"][k][1] / r["cells"][k][0])}
+            if k in r["cells"] else None for k in cols]} for r in ordered]}
 
 
 def _sorted(out: list[dict]) -> list[dict]:
@@ -248,13 +315,16 @@ def _retarget(db: Session, tenant, src: SourceIn, sales: list[dict], plans: dict
     tiers = get_weight_tiers(db, tenant.id, price_list.id if price_list else None)
     norm = lambda s: " ".join((s or "").lower().split())  # noqa: E731
 
+    def in_group(p) -> bool:
+        return src.group is None or (p.group_name or "") == src.group
+
     def destination(pid):
         chosen = plans.get(src.plan_map.get(str(pid)))
         if chosen is not None:
             return chosen
         plan = plans.get(pid)
-        if plan is not None and not plan.is_active:  # retirado: su reemplazo con el mismo nombre
-            same = [p for p in plans.values() if p.is_active and norm(p.name) == norm(plan.name)]
+        if plan is not None and not (plan.is_active and in_group(plan)):  # retirado o de otro grupo: el del mismo nombre
+            same = [p for p in plans.values() if p.is_active and in_group(p) and norm(p.name) == norm(plan.name)]
             if len(same) == 1:
                 return same[0]
         return plan
@@ -265,6 +335,7 @@ def _retarget(db: Session, tenant, src: SourceIn, sales: list[dict], plans: dict
     groups: dict[tuple, dict] = {}
     sold: dict[int, dict] = {}
     splits: dict[str, dict] = {}
+    pairs: dict[tuple, dict] = {}
     precision = {"exact": 0.0, "split": 0.0, "unknown": 0.0}
     for ln in sales:
         qty, origin = ln["qty"], plans.get(ln["plan_id"])
@@ -304,6 +375,11 @@ def _retarget(db: Session, tenant, src: SourceIn, sales: list[dict], plans: dict
             g = groups.setdefault(key, {"plan": dest, "tier": t, "name": ln["plan"], "units": 0.0, "sales": 0.0,
                                         "cost": 0.0, "no_cost": False, "species": {}})
             n = qty * share
+            rk = _range_key(ln["size"])
+            pair = pairs.setdefault((ln["plan_id"] or 0, rk, key), {
+                "name": ln["plan"], "size": ln["size"], "units": 0.0, "sales": 0.0, "line": f"{src.target}:{key[0]}:{key[1]}"})
+            pair["units"] += n
+            pair["sales"] += n * _charged(ln)
             cost = float(origin.cost or 0) if origin else 0.0
             g["units"] += n
             g["sales"] += n * value
@@ -313,7 +389,7 @@ def _retarget(db: Session, tenant, src: SourceIn, sales: list[dict], plans: dict
 
     used_plans = {k[0] for k in groups} | {i for i, s in sold.items() if s["to"] != i}
     for p in plans.values():  # activos sin ventas: también se pueden simular
-        if p.is_active and p.id not in used_plans:
+        if p.is_active and in_group(p) and p.id not in used_plans:
             groups[(p.id, 0)] = {"plan": p, "tier": None, "name": p.name, "units": 0.0, "sales": 0.0, "cost": 0.0,
                                  "no_cost": False, "species": {}}
 
@@ -345,8 +421,12 @@ def _retarget(db: Session, tenant, src: SourceIn, sales: list[dict], plans: dict
             "base_cost": 0 if g["no_cost"] else round(g["cost"] / units, 2) if units else plan_cost,
             "price": round(price), "cost": plan_cost, "species": g["species"],
         })
+    notes = {r["key"]: r["note"] for r in out}
+    ordered = sorted(pairs.items(), key=lambda x: (-sold[x[0][0]]["units"], x[1]["name"], x[0][1], x[0][2]))
     return {
         "lines": _sorted(out),
+        "pairs": [{"name": p["name"], "size": p["size"], "units": round(p["units"] / used, 4),
+                   "price": round(p["sales"] / p["units"]), "line": p["line"], "note": notes[p["line"]]} for _, p in ordered],
         "sold": sorted(sold.values(), key=lambda s: -s["units"]),
         "splits": [{**s, "units": round(s["units"], 2)} for s in sorted(splits.values(), key=lambda s: -s["units"])],
         "precision": {k: round(v, 2) for k, v in precision.items()},
