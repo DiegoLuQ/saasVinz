@@ -8,16 +8,20 @@
 import React, { useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Calculator, Loader2, Plus, RotateCcw, Save, Trash2 } from 'lucide-react';
-import { useCurrentUser } from '@/hooks/useSessionBootstrap';
+import { ArrowLeft, Calculator, Download, Loader2, Plus, RotateCcw, Save, Trash2 } from 'lucide-react';
+import { useCurrentTenant, useCurrentUser } from '@/hooks/useSessionBootstrap';
 import { useToast } from '@/app/(tenant)/tenant/context/ToastContext';
 import QuantitiesModal, { type QtyRow } from '@/components/tenant/simulador/QuantitiesModal';
+import PriceTables from '@/components/tenant/simulador/PriceTables';
+import { buildSimulationPdf } from '@/components/tenant/simulador/buildSimulationPdf';
 import TargetPanel from '@/components/tenant/simulador/TargetPanel';
 import SimulationResults from '@/components/tenant/simulador/SimulationResults';
+import { downloadBlob } from '@/components/diagnostics/buildDiagnosticPdf';
+import { applyPrices, buildNotes, loadTables } from '@/lib/tenant/simulatorTables';
 import { MoneyInput, card, ghostBtn, inputCls, muted, primaryBtn, strong, th } from '@/components/tenant/simulador/ui';
 import {
     WINDOWS, clp, dec, deleteScenario, getBaseline, getScenario, listScenarios, runSimulation, saveScenario, signedClp, toQty,
-    type BaseLine, type SimConfig, type SimResult, type Source,
+    type BaseLine, type SimConfig, type SimResult, type SimTables, type Source,
 } from '@/lib/tenant/priceSimulator';
 
 const OWNER = ['admin', 'contabilidad', 'creator'];
@@ -41,6 +45,7 @@ const message = (e: unknown, fallback: string) => (e as { message?: string })?.m
 
 export default function PriceSimulatorPage() {
     const role = useCurrentUser()?.role ?? '';
+    const tenant = useCurrentTenant();
     const isOwner = OWNER.includes(role);
     const qc = useQueryClient();
     const { showToast } = useToast();
@@ -50,7 +55,7 @@ export default function PriceSimulatorPage() {
     const [source, setSource] = useState<Source>(START);
     const { months, compare, target } = source;
     /** Simulación guardada abierta: su mes base queda congelado hasta que se cambia el periodo. */
-    const [loaded, setLoaded] = useState<{ lines: BaseLine[]; period: string | null; targetName?: string | null } | null>(null);
+    const [loaded, setLoaded] = useState<{ lines: BaseLine[]; period: string | null; targetName?: string | null; tables?: SimTables | null; notes?: string[] } | null>(null);
     const [scenario, setScenario] = useState<{ id: number; name: string } | null>(null);
     const [prices, setPrices] = useState<Record<string, number>>({});
     const [costs, setCosts] = useState<Record<string, number>>({});
@@ -60,6 +65,8 @@ export default function PriceSimulatorPage() {
     const [demand, setDemand] = useState('');
     const [modal, setModal] = useState(false);
     const [name, setName] = useState('');
+    /** Tabla que se muestra como «actual» (null = la del catálogo oficial). */
+    const [currentTable, setCurrentTable] = useState<string | null>(null);
     const [confirmDelete, setConfirmDelete] = useState<number | null>(null);
     /** Resultado + la configuración exacta que lo produjo (es la que se guarda). */
     const [done, setDone] = useState<{ result: SimResult; config: SimConfig } | null>(null);
@@ -97,7 +104,7 @@ export default function PriceSimulatorPage() {
     });
     const reset = () => {
         setSource(START); setLoaded(null); setScenario(null); setPrices({}); setCosts({}); setQtys({}); setDrafts([]);
-        setBulk(''); setDemand(''); setName(''); setDone(null);
+        setBulk(''); setDemand(''); setName(''); setCurrentTable(null); setDone(null);
     };
     const applyBulk = () => {
         const pct = Number(bulk.replace(',', '.'));
@@ -131,7 +138,16 @@ export default function PriceSimulatorPage() {
     };
 
     const run = useMutation({
-        mutationFn: async () => { const config = buildConfig(); return { config, result: await runSimulation(config) }; },
+        mutationFn: async () => {
+            const config = buildConfig();
+            config.notes = loaded ? loaded.notes ?? [] : buildNotes(source, config, data);
+            const [result, tables] = await Promise.all([
+                runSimulation(config),
+                // Una simulación guardada conserva sus tablas; si no, las de hoy
+                loaded?.tables ? { ...loaded.tables, next: applyPrices(loaded.tables.next, config) } : loadTables(config, currentTable, !!loaded),
+            ]);
+            return { config: { ...config, tables }, result };
+        },
         onSuccess: r => {
             setDone(r); setModal(false);
             setTimeout(() => resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
@@ -147,11 +163,17 @@ export default function PriceSimulatorPage() {
         onError: e => showToast(message(e, 'No se pudo guardar la simulación'), 'error'),
     });
     const open = useMutation({
-        mutationFn: getScenario,
+        mutationFn: async (id: number) => {
+            const s = await getScenario(id);
+            // Guardada antes de que existieran las tablas: se muestran las de hoy, con aviso
+            if (!s.config.tables) s.config.tables = await loadTables(s.config, null, true).catch(() => null);
+            return s;
+        },
         onSuccess: s => {
             const c = s.config;
             setSource({ ...START, months: c.months, compare: c.compare ?? 'today', target: c.target ?? null, plan_map: c.plan_map ?? {}, splits: c.splits ?? {} });
-            setLoaded({ lines: c.lines, period: c.period, targetName: c.target_name }); setScenario({ id: s.id, name: s.name }); setName(s.name);
+            setLoaded({ lines: c.lines, period: c.period, targetName: c.target_name, tables: c.tables, notes: c.notes });
+            setCurrentTable(c.tables?.current.value ?? null); setScenario({ id: s.id, name: s.name }); setName(s.name);
             setPrices(Object.fromEntries(c.lines.map(l => [l.key, l.price])));
             setCosts(Object.fromEntries(c.lines.map(l => [l.key, l.cost])));
             const q = new Map<string, number>();
@@ -164,6 +186,32 @@ export default function PriceSimulatorPage() {
             setDone({ result: s.result, config: c });
         },
         onError: e => showToast(message(e, 'No se pudo abrir la simulación'), 'error'),
+    });
+    const changeTable = useMutation({
+        mutationFn: async (value: string) => {
+            const { config } = done!;
+            const fresh = await loadTables(config, value, !!loaded && !!config.tables?.late);
+            // La tabla que se prueba no cambia al elegir otra «actual», salvo que parta de ella
+            return config.target && config.tables ? { ...fresh, next: config.tables.next } : fresh;
+        },
+        onSuccess: (tables, value) => {
+            setCurrentTable(value);
+            setDone(d => d && { ...d, config: { ...d.config, tables } });
+            setLoaded(l => l && { ...l, tables });
+        },
+        onError: e => showToast(message(e, 'No se pudo cargar la tabla'), 'error'),
+    });
+    const exportPdf = useMutation({
+        mutationFn: async () => {
+            const title = name.trim() || 'Simulación de precios';
+            const blob = await buildSimulationPdf({
+                tenantName: tenant?.name || 'Crematorio', logoUrl: tenant?.logo_url, title,
+                result: done!.result, config: done!.config, tables: done!.config.tables ?? null,
+            });
+            const slug = title.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase();
+            downloadBlob(blob, `simulacion-${slug || 'precios'}.pdf`);
+        },
+        onError: e => showToast(message(e, 'No se pudo generar el PDF'), 'error'),
     });
     const remove = useMutation({
         mutationFn: deleteScenario,
@@ -353,9 +401,13 @@ export default function PriceSimulatorPage() {
                             <input aria-label="Nombre de la simulación" placeholder="Nombre de la simulación" maxLength={80} value={name} onChange={e => setName(e.target.value)} className={`${inputCls} !w-60`} />
                             <button type="submit" disabled={!name.trim() || save.isPending} className={primaryBtn}><Save size={15} /> {scenario ? 'Guardar cambios' : 'Guardar'}</button>
                             {scenario && <button type="button" onClick={() => save.mutate(true)} disabled={!name.trim() || save.isPending} className={ghostBtn}>Guardar como nueva</button>}
+                            <button type="button" onClick={() => exportPdf.mutate()} disabled={exportPdf.isPending || changeTable.isPending} className={ghostBtn}>
+                                {exportPdf.isPending ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />} Descargar PDF
+                            </button>
                         </form>
                     </div>
                     <SimulationResults result={done.result} />
+                    {done.config.tables && <PriceTables tables={done.config.tables} options={data?.targets ?? []} busy={changeTable.isPending} onCurrent={v => changeTable.mutate(v)} />}
                 </section>
             )}
 
