@@ -4,7 +4,7 @@ import React from 'react';
 import { motion } from 'framer-motion';
 import { ArrowRight, Check, Crown, Heart, Infinity as InfinityIcon, MessageCircle, Sparkles, Clock, AlertTriangle, ShieldCheck, Lock } from 'lucide-react';
 import { whatsappLink } from '@/lib/memorialLanding';
-import { formatPrice, planPeriod, useMemorialPlansState, type MemorialPlanFeatures, type MemorialPlanInfo } from '@/lib/memorialPlans';
+import { formatPrice, paidCredit, planPeriod, useMemorialPlansState, type MemorialPlanFeatures, type MemorialPlanInfo } from '@/lib/memorialPlans';
 
 /**
  * Plan del memorial en la gestión familiar: estado (vigencia y uso) y mejoras reales
@@ -26,6 +26,8 @@ export interface MemorialContract {
     price?: number | null;
     currency?: string | null;
     billing?: string | null;
+    /** Estado del memorial: pendiente = todavía no se ha pagado */
+    status?: string | null;
 }
 
 interface MemorialPlanUpgradeProps {
@@ -66,7 +68,7 @@ export default function MemorialPlanUpgrade({
     const current: MemorialPlanInfo | null = currentIdx >= 0
         ? plans[currentIdx]
         : (currentFeatures
-            ? { key: 'partner', name: (currentPlanName || 'Partner').replace(/^plan\s+/i, ''), price: 0, currency: 'USD', billing: 'included', features: currentFeatures }
+            ? { key: 'partner', name: isFromCrematorium ? (currentPlanName || 'Partner').replace(/^plan\s+/i, '') : (en ? 'Free' : 'Gratis'), price: 0, currency: 'USD', billing: 'included', features: currentFeatures }
             : null);
     if (!loaded || !current || (courtesy && !isFromCrematorium && !currentFeatures)) {
         return null;
@@ -87,16 +89,20 @@ export default function MemorialPlanUpgrade({
         : null;
 
     // ── Qué ofrecer: renovar el actual (anual, a su precio) + planes superiores ──
-    type Offer = { plan: MemorialPlanInfo; renewal: boolean; price: number; currency: string };
+    // `price` = lo que se paga ahora; `credit` = lo ya pagado por el plan actual (se cobra solo la diferencia)
+    type Offer = { plan: MemorialPlanInfo; renewal: boolean; price: number; credit: number; currency: string };
     const offers: Offer[] = [];
     if (!isForever && !courtesy) {
         offers.push({
-            plan: current, renewal: true,
+            plan: current, renewal: true, credit: 0,
             price: contract?.price ?? current.price,
             currency: contract?.currency || current.currency,
         });
     }
-    plans.slice(currentIdx + 1).forEach((p) => offers.push({ plan: p, renewal: false, price: p.price, currency: p.currency }));
+    plans.slice(currentIdx + 1).forEach((p) => {
+        const credit = paidCredit(contract, p.currency);
+        offers.push({ plan: p, renewal: false, price: Math.max(0, p.price - credit), credit, currency: p.currency });
+    });
     const stacked = offers.length >= 3;
     const promoOffer = offers.find((o) => (o.plan.discount_percent || 0) > 0);
     const currentBasePrice = current.original_price ?? current.price;
@@ -118,7 +124,8 @@ export default function MemorialPlanUpgrade({
             out.push({ label: en ? 'Same price you signed up for' : 'El mismo precio que contrataste' });
             return out;
         }
-        if (o.plan.billing === 'one_time') out.push({ label: en ? 'No expiration date, ever' : 'Sin fecha de vencimiento, nunca' });
+        // Solo es una mejora si el memorial actual vence (contratos anuales anteriores)
+        if (o.plan.billing === 'one_time' && !isForever && !courtesy) out.push({ label: en ? 'No expiration date, ever' : 'Sin fecha de vencimiento, nunca' });
         if (f.max_images > photoLimit) out.push({ label: en ? 'Photos' : 'Fotos', from: String(photoLimit), to: String(f.max_images) });
         if (f.max_dedications > dedicationLimit) out.push({ label: en ? 'Messages' : 'Mensajes', from: String(dedicationLimit), to: String(f.max_dedications) });
         if (f.timeline && f.max_timeline > (c.timeline ? c.max_timeline : 0)) {
@@ -138,7 +145,12 @@ export default function MemorialPlanUpgrade({
             ? (en ? (isExpired ? 'renew' : 'extend by one year') : (isExpired ? 'renovar' : 'extender por un año'))
             : (en ? 'move to' : 'pasar al');
         const discNote = (o.plan.discount_percent || 0) > 0 ? (en ? `, -${o.plan.discount_percent}% OFF applied` : `, con -${o.plan.discount_percent}% dcto aplicado`) : '';
-        const price = `${formatPrice(o.price)} ${o.currency} ${planPeriod(o.plan.billing, en)}${discNote}`;
+        const price = `$${formatPrice(o.price, en)} ${o.currency} ${o.credit > 0 ? (en ? 'as the difference' : 'de diferencia') : planPeriod(o.plan.billing, en)}${discNote}`;
+        if (courtesy && !isFromCrematorium) {
+            return en
+                ? `Hi, I'm from ${petName}'s family. We have the free memorial and we'd like to upgrade it to the ${o.plan.name} plan (${price}). Memorial ID: ${uuid}`
+                : `Hola, soy de la familia de ${petName}. Tenemos el memorial gratis y queremos mejorarlo al Plan ${o.plan.name} (${price}). ID del memorial: ${uuid}`;
+        }
         if (courtesy) {
             return en
                 ? `Hi, I'm from ${petName}'s family. Our memorial was a gift from ${crematoriumName || 'the crematorium'} and we'd like to upgrade it to the ${o.plan.name} plan (${price}). Memorial ID: ${uuid}`
@@ -226,7 +238,9 @@ export default function MemorialPlanUpgrade({
                     {/* Vigencia */}
                     {courtesy ? (
                         <div className={`rounded-2xl px-4 py-3 mb-6 text-sm ${isDark ? 'bg-slate-700/40 text-slate-300' : 'bg-slate-50 text-slate-600'}`}>
-                            🎁 {en
+                            🎁 {!isFromCrematorium ? (en
+                                ? 'Free, with no expiration date. Upgrade it whenever you want: you keep everything.'
+                                : 'Gratis y sin fecha de vencimiento. Puedes mejorarlo cuando quieras: conservas todo.') : en
                                 ? `A gift from ${crematoriumName || 'your crematorium'}. Upgrade it whenever you want: you keep everything.`
                                 : `Un regalo de ${crematoriumName || 'tu crematorio'}. Puedes mejorarlo cuando quieras: conservas todo.`}
                         </div>
@@ -356,18 +370,19 @@ export default function MemorialPlanUpgrade({
 
                                     {(() => {
                                         const baseOrig = o.plan.original_price ?? o.plan.price;
+                                        const planPrice = o.price + o.credit; // sin restar lo ya pagado: no es un descuento
                                         const discPct =
                                             (o.plan.discount_percent || 0) > 0
                                                 ? Number(o.plan.discount_percent)
-                                                : baseOrig > 0 && o.price > 0 && o.price < baseOrig
-                                                    ? Math.round((1 - o.price / baseOrig) * 100)
+                                                : baseOrig > 0 && planPrice > 0 && planPrice < baseOrig
+                                                    ? Math.round((1 - planPrice / baseOrig) * 100)
                                                     : 0;
                                         return discPct > 0 ? (
                                             <div className="mb-1.5 space-y-1">
                                                 <div className="flex flex-wrap items-center gap-2">
-                                                    {baseOrig > o.price && (
+                                                    {baseOrig > planPrice && (
                                                         <span className={`text-xs font-medium line-through tabular-nums ${muted}`}>
-                                                            ${formatPrice(baseOrig)} {o.currency}
+                                                            ${formatPrice(baseOrig, en)} {o.currency}
                                                         </span>
                                                     )}
                                                     <span className="inline-flex items-center rounded-md bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-emerald-400">
@@ -384,11 +399,18 @@ export default function MemorialPlanUpgrade({
                                     })()}
                                     <div className="flex flex-wrap items-baseline gap-x-2 mb-1">
                                         <span className={`whitespace-nowrap text-3xl font-sans font-extrabold tracking-tight tabular-nums ${highlight ? (isDark ? 'text-amber-300' : 'text-amber-600') : strong}`}>
-                                            ${formatPrice(o.price)} <span className={`text-xs font-bold uppercase tracking-wider ${muted}`}>{o.currency}</span>
+                                            ${formatPrice(o.price, en)} <span className={`text-xs font-bold uppercase tracking-wider ${muted}`}>{o.currency}</span>
                                         </span>
 
                                         <span className={`text-xs font-medium ${muted}`}>{planPeriod(o.plan.billing, en)}</span>
                                     </div>
+                                    {o.credit > 0 && (
+                                        <p className={`text-xs ${muted}`}>
+                                            {en
+                                                ? `You only pay the difference: the plan costs $${formatPrice(o.price + o.credit, en)} and you already paid $${formatPrice(o.credit, en)}.`
+                                                : `Pagas solo la diferencia: el plan vale $${formatPrice(o.price + o.credit)} y ya pagaste $${formatPrice(o.credit)}.`}
+                                        </p>
+                                    )}
                                     {o.renewal && extendedLabel && !isExpired && (
                                         <p className={`text-xs mb-5 ${muted}`}>{en ? `New validity: until ${extendedLabel}` : `Nueva vigencia: hasta el ${extendedLabel}`}</p>
                                     )}
@@ -443,7 +465,9 @@ export default function MemorialPlanUpgrade({
                     {[
                         { Icon: MessageCircle, text: en ? 'A real person helps you by WhatsApp' : 'Te atiende una persona real por WhatsApp' },
                         { Icon: Lock, text: en ? 'No automatic charges or hidden fees' : 'Sin cobros automáticos ni costos ocultos' },
-                        { Icon: ShieldCheck, text: en ? 'Your price stays the same when you renew' : 'Tu precio se mantiene al renovar' },
+                        offers.some((o) => o.renewal)
+                            ? { Icon: ShieldCheck, text: en ? 'Your price stays the same when you renew' : 'Tu precio se mantiene al renovar' }
+                            : { Icon: ShieldCheck, text: en ? 'One single payment, no renewals' : 'Un solo pago, sin renovaciones' },
                     ].map(({ Icon, text }) => (
                         <div key={text} className={`flex items-center justify-center gap-2 rounded-2xl px-4 py-3 border ${isDark ? 'border-slate-700/50 bg-slate-800/30' : 'border-white bg-white/50'}`}>
                             <Icon size={15} className="shrink-0" />

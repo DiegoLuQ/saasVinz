@@ -1,13 +1,17 @@
 "use client";
 
-import React, { useState } from 'react';
+import React from 'react';
 import { Dog, Calendar, Trash2, ArrowUpRight, FileDown, Loader2, Layers } from 'lucide-react';
-import { API_URL, apiRequest } from '@/lib/tenant/api';
-import { downloadHtmlAsPdf, pdfFileName } from '@/lib/certPdf';
-import { useToast } from '@/app/(tenant)/tenant/context/ToastContext';
+import { API_URL } from '@/lib/tenant/api';
 import StatusPillMenu from './StatusPillMenu';
 import PriorityBadge from './PriorityBadge';
 import type { Cremation } from '@/hooks/useCremations';
+import { normalizeOrderStatus } from '@/lib/tenant/orders/types';
+import { serverDate } from '@/lib/dates';
+import { orderCode } from '@/lib/tenant/orderSearch';
+import { blockedStatuses, getUrgency, staleText, type Urgency } from '@/lib/tenant/orderFlow';
+import PaymentBadge from './PaymentBadge';
+import { useCertificateDownload } from '@/hooks/useCertificateDownload';
 
 interface OperationRowProps {
     item: Cremation;
@@ -15,29 +19,13 @@ interface OperationRowProps {
     onChangeStatus: (id: number, status: string) => void;
     onOpen: (id: number) => void;
     onDelete: (id: number) => void;
+    /** Retroceder un paso (solo dueño del crematorio) */
+    onRevert?: (id: number) => void;
     /** Permiso del rol + característica del plan para eliminar órdenes. */
     allowDelete?: boolean;
 }
 
 const CLP = new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP' });
-
-type Urgency = 'overdue' | 'today' | 'upcoming' | 'unscheduled';
-
-function getUrgency(scheduledAt?: string, status?: string): Urgency {
-    if (!scheduledAt) return 'unscheduled';
-    const s = status ? status.trim().toLowerCase() : '';
-    if (['completado', 'entregado', 'completed', 'delivered'].includes(s)) return 'upcoming';
-
-    const d = new Date(scheduledAt);
-    const now = new Date();
-    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const startOfTomorrow = new Date(startOfToday);
-    startOfTomorrow.setDate(startOfTomorrow.getDate() + 1);
-
-    if (d < startOfToday) return 'overdue';
-    if (d >= startOfToday && d < startOfTomorrow) return 'today';
-    return 'upcoming';
-}
 
 const URGENCY_STYLES: Record<Urgency, { dotColor: string; dateColor: string; ringColor: string; label?: string }> = {
     overdue: {
@@ -70,9 +58,11 @@ export default function OperationRow({
     onChangeStatus,
     onOpen,
     onDelete,
+    onRevert,
     allowDelete = true,
 }: OperationRowProps) {
     const urgency = getUrgency(item.scheduled_at, item.status);
+    const stale = staleText(item);
     const u = URGENCY_STYLES[urgency];
 
     const petName = item.pet?.name || `Mascota #${item.pet_id}`;
@@ -87,21 +77,8 @@ export default function OperationRow({
     const extraPlans = Math.max(planes.length - 1, 0);
 
     // Descargar el último certificado emitido (PDF, igual que en el detalle de la orden)
-    const { showToast } = useToast();
-    const [downloading, setDownloading] = useState(false);
+    const { download, downloading } = useCertificateDownload();
     const cert = item.certificate;
-    const downloadCertificate = async () => {
-        if (!cert || downloading) return;
-        setDownloading(true);
-        try {
-            const res = await apiRequest(`/api/internal/ops-records/certificates/${cert.id}/content`);
-            await downloadHtmlAsPdf(res.html_content, pdfFileName(`certificado_${petName}_${cert.number}`));
-        } catch (err: unknown) {
-            showToast(err instanceof Error ? err.message : 'No se pudo descargar el certificado', 'error');
-        } finally {
-            setDownloading(false);
-        }
-    };
 
     const normalizedStatus = item.status ? item.status.trim().toLowerCase() : '';
     const canDelete = allowDelete && ['processing', 'en_proceso', 'pendiente', 'pending', 'received', 'cancelado', 'canceled'].includes(normalizedStatus);
@@ -114,10 +91,10 @@ export default function OperationRow({
                 grid grid-cols-12 gap-4 items-center
             `}
         >
-            {/* SVC ID */}
+            {/* Número de orden */}
             <div className="col-span-3 sm:col-span-2 lg:col-span-1 min-w-0">
-                <p className="text-[9px] font-bold text-muted-foreground uppercase tracking-[0.18em] mb-1">SVC</p>
-                <p className="text-sm font-mono font-black text-white">#{item.id}</p>
+                <p className="text-[9px] font-bold text-muted-foreground uppercase tracking-[0.18em] mb-1">OC</p>
+                <p className="text-sm font-mono font-black text-white">#{item.oc_number || item.id}</p>
             </div>
 
             {/* Mascota / Cliente con avatar */}
@@ -169,11 +146,12 @@ export default function OperationRow({
                 </div>
                 <p className={`text-xs font-bold font-mono ${u.dateColor} flex items-center gap-1`}>
                     <Calendar size={11} aria-hidden="true" />
-                    {item.scheduled_at ? new Date(item.scheduled_at).toLocaleDateString('es-CL') : 'Sin fecha'}
+                    {item.scheduled_at ? serverDate(item.scheduled_at).toLocaleDateString('es-CL') : 'Sin fecha'}
                 </p>
                 <p className="text-[10px] text-muted-foreground font-mono">
-                    {item.scheduled_at ? new Date(item.scheduled_at).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' }) : ''}
+                    {item.scheduled_at ? serverDate(item.scheduled_at).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' }) : ''}
                 </p>
+                {stale && <p className="text-[10px] font-bold text-orange-400" title="Lleva varios días sin avanzar">{stale}</p>}
             </div>
 
             {/* Total */}
@@ -182,6 +160,7 @@ export default function OperationRow({
                 <p className="text-sm font-black text-white font-mono">
                     {CLP.format(item.total_price || 0)}
                 </p>
+                <PaymentBadge financial={item.financial} total={item.total_price} status={item.status} className="mt-1" />
             </div>
 
             {/* Estado y Acciones: Orden estricto [Estado] -> [Gestionar] -> [Eliminar] */}
@@ -191,6 +170,8 @@ export default function OperationRow({
                     value={item.status}
                     isLoading={isUpdatingStatus}
                     onChange={(next) => onChangeStatus(item.id, next)}
+                    blocked={blockedStatuses(item)}
+                    onRevert={onRevert && ['en_proceso', 'entregado'].includes(normalizeOrderStatus(item.status)) ? () => onRevert(item.id) : undefined}
                 />
                 
                 {/* Certificado: descarga el último emitido (slot fijo para no desalinear) */}
@@ -198,8 +179,8 @@ export default function OperationRow({
                     {cert ? (
                         <button
                             type="button"
-                            onClick={downloadCertificate}
-                            disabled={downloading}
+                            onClick={() => download(cert, petName)}
+                            disabled={!!downloading}
                             className="p-1.5 rounded-xl text-emerald-400/70 hover:text-emerald-300 hover:bg-emerald-500/10 transition-all active:scale-90 disabled:opacity-50"
                             aria-label={`Descargar certificado ${cert.number} de ${petName}`}
                             title={`Descargar certificado ${cert.number} (PDF)`}
@@ -218,7 +199,7 @@ export default function OperationRow({
                     type="button"
                     onClick={() => onOpen(item.id)}
                     className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-primary/15 border border-primary/25 hover:bg-primary/25 text-primary text-[11px] font-black uppercase tracking-wider transition-all active:scale-95 whitespace-nowrap shrink-0"
-                    aria-label={`Gestionar orden SVC #${item.id}`}
+                    aria-label={`Gestionar orden ${orderCode(item)}`}
                 >
                     <ArrowUpRight size={13} aria-hidden="true" />
                     Gestionar
@@ -231,7 +212,7 @@ export default function OperationRow({
                             type="button"
                             onClick={() => onDelete(item.id)}
                             className="p-1.5 rounded-xl text-red-400/40 hover:text-red-400 hover:bg-red-500/10 transition-all active:scale-90"
-                            aria-label={`Eliminar orden SVC #${item.id}`}
+                            aria-label={`Eliminar orden ${orderCode(item)}`}
                             title="Eliminar orden"
                         >
                             <Trash2 size={15} aria-hidden="true" />

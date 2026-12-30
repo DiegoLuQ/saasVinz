@@ -1,5 +1,6 @@
 "use client";
 
+import { waPhone } from '@/lib/tenant/orderSearch';
 import React, { useEffect, useState } from 'react';
 import {
     X,
@@ -75,7 +76,7 @@ export default function OpsOrderDetailModal({
     // Datos combinados (preferencia lo más específico)
     const petPhoto = order.pet_image_url || fullOrder?.pet_image_url || fullOrder?.pet?.image_url;
     const phone = order.customer_phone || fullOrder?.customer_phone || fullOrder?.pet?.customer?.phone || '';
-    const cleanPhone = phone.replace(/\D/g, '');
+    const cleanPhone = waPhone(phone);
     const waUrl = cleanPhone ? `https://wa.me/${cleanPhone}` : null;
 
     const email = order.customer_email || fullOrder?.customer_email || fullOrder?.pet?.customer?.email;

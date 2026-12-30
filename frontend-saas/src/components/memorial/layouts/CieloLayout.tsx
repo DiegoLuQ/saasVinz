@@ -256,11 +256,7 @@ export default function CieloLayout(props: any) {
                     )}
 
                     {/* Compartir / Descargar imagen y tarjeta */}
-                    <div className={`md:[&>div]:justify-start ${
-                        isDarkTheme
-                            ? '[&_button]:!bg-white/10 [&_button]:!text-white [&_button]:!border-white/20'
-                            : '[&_button]:!bg-white/95 [&_button]:!text-slate-900 [&_button]:!border-slate-300/80 hover:[&_button]:!bg-white shadow-md'
-                    }`}>
+                    <div className="md:[&>div]:justify-start">
                         <MemorialActionButtons
                             onSendKiss={onSendKiss}
                             onShare={onShare}

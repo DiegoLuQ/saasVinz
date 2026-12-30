@@ -134,7 +134,7 @@ export default function CrearMemorialClient() {
                                 isDark ? 'text-white' : 'text-slate-900'
                             }`}
                         >
-                            {done ? `El memorial de ${done.petName} está creado` : 'Crea el memorial de tu mascota'}
+                            {done ? `El memorial de ${done.petName} ${done.status === 'active' ? 'ya está en línea' : 'está creado'}` : 'Crea el memorial de tu mascota'}
                         </h1>
 
                         {!done && (
@@ -169,10 +169,19 @@ export default function CrearMemorialClient() {
                                 </button>
                                 {copied && <p className="mt-1.5 text-xs font-semibold text-emerald-600">PIN copiado</p>}
                                 <p className="mx-auto mt-5 max-w-md text-sm leading-relaxed text-slate-600">
-                                    Te lo enviamos también por correo. El memorial se publicará en cuanto confirmemos el pago del plan elegido;
-                                    te escribiremos por WhatsApp para coordinarlo.
+                                    {done.status === 'active'
+                                        ? 'Te lo enviamos también por correo. Con él apruebas los mensajes de cariño y cambias sus fotos y colores. Ya puedes compartir su enlace.'
+                                        : 'Te lo enviamos también por correo. El memorial se publicará en cuanto confirmemos el pago del plan elegido; te escribiremos por WhatsApp para coordinarlo.'}
                                 </p>
                                 <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:justify-center">
+                                    {done.status === 'active' && done.url ? (
+                                    <a
+                                        href={done.url}
+                                        className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-3 text-sm font-bold text-white transition-colors hover:bg-emerald-700"
+                                    >
+                                        <Heart size={16} /> Ver el memorial
+                                    </a>
+                                    ) : (
                                     <a
                                         href={whatsappLink(`Hola, creé el memorial de ${done.petName} (plan ${done.plan}) y quiero coordinar el pago.`)}
                                         target="_blank"
@@ -181,11 +190,12 @@ export default function CrearMemorialClient() {
                                     >
                                         <MessageCircle size={16} /> Coordinar el pago
                                     </a>
+                                    )}
                                     <a
                                         href={`/memorials/m/${done.id_recuerdo}/login`}
                                         className="inline-flex items-center justify-center rounded-xl border border-stone-200 px-5 py-3 text-sm font-bold text-slate-700 transition-colors hover:bg-stone-50"
                                     >
-                                        Entrar a mi memorial
+                                        Administrar con mi PIN
                                     </a>
                                 </div>
                             </div>

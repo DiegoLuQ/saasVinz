@@ -41,7 +41,9 @@ import { useToast } from '@/app/(tenant)/tenant/context/ToastContext';
 import SearchableSelect from '@/components/tenant/SearchableSelect';
 import { useTenant } from '@/app/(tenant)/tenant/context/TenantContext';
 import { useFeatures } from '@/hooks/useFeatures';
-import CancellationModal from '@/components/tenant/CancellationModal';
+import { useOrderStatusFlow } from '@/components/tenant/operations/useOrderStatusFlow';
+import { blockedStatuses } from '@/lib/tenant/orderFlow';
+import PaymentBadge from '@/components/tenant/operations/PaymentBadge';
 import DeleteOrderModal from '@/components/tenant/orders/DeleteOrderModal';
 import OrderSlideOver from '@/components/tenant/operations/OrderSlideOver';
 import { useFarewellTemplates, useDocumentTemplates } from '@/hooks/useSessionBootstrap';
@@ -319,8 +321,6 @@ export default function OrdersPage() {
     };
 
     // Cancellation State
-    const [cancelModalOpen, setCancelModalOpen] = useState(false);
-    const [idToCancel, setIdToCancel] = useState<number | null>(null);
 
     // Deletion State with standard DeleteOrderModal
     const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
@@ -372,41 +372,11 @@ export default function OrdersPage() {
         setSearchTerm('');
     };
 
-    const handleStatusChange = async (cremationId: number, newStatus: string) => {
-        if (newStatus === 'cancelado') {
-            setIdToCancel(cremationId);
-            setCancelModalOpen(true);
-            return;
-        }
-
-        try {
-            await apiRequest(`/api/internal/cremations/${cremationId}`, {
-                method: 'PATCH',
-                body: JSON.stringify({ status: newStatus }),
-            });
-            showToast('Estado actualizado', 'success');
-            fetchData();
-        } catch (err: any) {
-            showToast('Error al actualizar estado: ' + err.message, 'error');
-        }
-    };
-
-    const confirmCancellation = async () => {
-        if (!idToCancel) return;
-        try {
-            setLoading(true);
-            await apiRequest(`/api/internal/cremations/${idToCancel}`, {
-                method: 'PATCH',
-                body: JSON.stringify({ status: 'cancelado' }),
-            });
-            showToast('Orden cancelada correctamente', 'info');
-            fetchData();
-        } catch (err: any) {
-            showToast('Error al cancelar pedido: ' + err.message, 'error');
-        } finally {
-            setLoading(false);
-            setIdToCancel(null);
-        }
+    // Mismo camino que Recepción y Pedidos: avisos a la familia, última fase y motivo al cancelar
+    const flow = useOrderStatusFlow(cremations);
+    const handleStatusChange = async (cremationId: number, next: string) => {
+        if (next === 'retroceder') flow.revert?.(cremationId);
+        else await flow.changeStatus(cremationId, next);
     };
 
     const handleGenerateCertificate = async (cremationId: number, templateId?: number) => {
@@ -712,12 +682,15 @@ export default function OrdersPage() {
     // Render Status Select Dropdown
     const renderStatusSelect = (cremation: any) => (
         <SearchableSelect
+            // Solo los estados que corresponden ahora (ver blockedStatuses)
             options={[
                 { value: "pendiente", label: "Pendiente" },
                 { value: "en_proceso", label: "En proceso" },
                 { value: "entregado", label: "Entregado" },
                 { value: "cancelado", label: "Cancelado" }
-            ]}
+            ].filter((o) => o.value === normalizeStatus(cremation.status) || !blockedStatuses(cremation)[o.value])
+                .concat(flow.revert && ['en_proceso', 'entregado'].includes(normalizeStatus(cremation.status))
+                    ? [{ value: "retroceder", label: "Retroceder un paso" }] : [])}
             value={normalizeStatus(cremation.status)}
             onChange={(val) => handleStatusChange(cremation.id, val)}
             placeholder="Estado..."
@@ -1336,6 +1309,7 @@ export default function OrdersPage() {
                                                 <p className="text-sm font-bold tabular-nums text-slate-900 dark:text-white">
                                                     {formatCLP(cremation.total_price)}
                                                 </p>
+                                                <PaymentBadge financial={cremation.financial} total={cremation.total_price} status={cremation.status} />
                                                 <p className="text-[10px] text-muted-foreground font-mono">
                                                     #OC-{cremation.oc_number || cremation.id}
                                                 </p>
@@ -1487,6 +1461,7 @@ export default function OrdersPage() {
                                                     <span className="font-bold text-sm tabular-nums text-slate-900 dark:text-white">
                                                         {formatCLP(cremation.total_price)}
                                                     </span>
+                                                    <div><PaymentBadge financial={cremation.financial} total={cremation.total_price} status={cremation.status} /></div>
                                                 </td>
 
                                                 {/* 6. Estado */}
@@ -1635,13 +1610,7 @@ export default function OrdersPage() {
                 />
             )}
 
-            {/* Modal de Cancelación */}
-            <CancellationModal
-                isOpen={cancelModalOpen}
-                onClose={() => setCancelModalOpen(false)}
-                onConfirm={confirmCancellation}
-                orderId={idToCancel || ''}
-            />
+            {flow.modals}
 
             {/* Modal de Selección de Plantilla de Despedida */}
             <Modal

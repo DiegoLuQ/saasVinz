@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useRef, useState } from 'react';
-import { Download, Share2, Instagram, Loader2, X, Sparkles } from 'lucide-react';
+import { Download, ImageDown, Instagram, Loader2, X, Sparkles } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { getTranslations, type Locale } from '@/lib/translations';
 import { createPortal } from 'react-dom';
@@ -73,7 +73,7 @@ export default function SocialShareCard({
                 onClick={() => setShowPreview(true)}
                 className={externalBtnClass || "px-8 py-4 bg-white/5 border border-white/20 rounded-full text-[10px] font-black uppercase tracking-widest hover:bg-white/20 hover:border-white/40 transition-all flex items-center justify-center gap-2 backdrop-blur-md group whitespace-nowrap min-w-[200px]"}
             >
-                <Share2 size={14} className="group-hover:scale-110 transition-transform text-[#D4AF37]" />
+                <ImageDown size={17} className="shrink-0 group-hover:scale-110 transition-transform text-amber-600" />
                 {t.mem_download || "Tarjeta Conmemorativa"}
             </button>
 

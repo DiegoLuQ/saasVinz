@@ -60,7 +60,8 @@ class CremationService:
         end_date: Optional[str] = None,
         cremation_type: Optional[str] = None,
         status: Optional[str] = None,
-        sort_order: str = "desc"
+        sort_order: str = "desc",
+        ids: Optional[List[int]] = None
     ) -> List[models.CremationOC]:
         query = self.db.query(models.CremationOC).options(
             joinedload(models.CremationOC.pet).joinedload(models.Pet.customer),
@@ -74,6 +75,9 @@ class CremationService:
             joinedload(models.CremationOC.planes).joinedload(models.PlanOC.plan),
             joinedload(models.CremationOC.productos).joinedload(models.ProductoOC.product)
         ).filter(models.CremationOC.tenant_id == tenant_id)
+
+        if ids is not None:
+            query = query.filter(models.CremationOC.id.in_(ids))
 
         if status and status != "all":
             query = query.filter(models.CremationOC.status == status)
@@ -230,6 +234,8 @@ class CremationService:
             cremation_id=db_cremation.id,
             tenant_id=tenant_id,
             total_price=cremation_in.total_price or 0.0,
+            # Un servicio pasado (se registra ya entregado) queda sin marca de cobro
+            payment_status=None if (cremation_in.status or "").lower() in ('completado', 'completed', 'entregado', 'delivered') else "pending",
             total_cost=total_cost_in,
             discount=cremation_in.discount or 0.0,
             weight_price=cremation_in.weight_price or 0.0,
@@ -328,6 +334,12 @@ class CremationService:
 
     def update(self, tenant_id: int, cremation_id: int, cremation_in: schemas.CremationOCUpdate) -> models.CremationOC:
         db_obj = self.get_by_id(tenant_id, cremation_id)
+        # Cancelar quita planes, servicios y productos y deja el total en $0: reactivarla
+        # dejaba una orden activa vacía.
+        from app.api.internal.operations.operations.board import status_rank
+        if db_obj.status and status_rank(db_obj.status) is None and cremation_in.status \
+                and status_rank(cremation_in.status) is not None:
+            raise HTTPException(status_code=409, detail="La orden está cancelada y ya no tiene planes ni servicios: no se puede reactivar. Crea una orden nueva.")
 
         # Ensure partitions exist
         if not db_obj.logistics: db_obj.logistics = models.CremationLogistics(cremation_id=cremation_id, tenant_id=tenant_id)
@@ -336,6 +348,7 @@ class CremationService:
         if not db_obj.scheduling: db_obj.scheduling = models.CremationScheduling(cremation_id=cremation_id, tenant_id=tenant_id)
 
         update_data = cremation_in.model_dump(exclude_unset=True)
+        cancel_reason = (update_data.pop("cancel_reason", None) or "").strip()
         servicios_in = update_data.pop("servicios", None)
         planes_in = update_data.pop("planes", None)
         productos_in = update_data.pop("products", None)
@@ -429,7 +442,9 @@ class CremationService:
             # Las fotos de la orden y de la mascota NO se tocan al cancelar (igual
             # que al eliminar solo la orden). Antes este bloque leía db_obj.images,
             # que no existe, y la cancelación respondía 500.
-            if db_obj.details: db_obj.details.additional_services = []
+            if db_obj.details:
+                db_obj.details.additional_services = []
+                db_obj.details.cancel_reason = cancel_reason or None
             if db_obj.financial:
                 db_obj.financial.total_price = 0.0
                 db_obj.financial.total_cost = 0.0

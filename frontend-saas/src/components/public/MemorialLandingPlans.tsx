@@ -81,7 +81,7 @@ export function MemorialLandingPlans({ locale, isDark = false }: { locale: Local
                                         <div className="flex items-center justify-center gap-2">
                                             {plan.original_price && plan.original_price > plan.price && (
                                                 <span className="text-xs font-medium text-slate-400 line-through tabular-nums">
-                                                    ${formatPrice(plan.original_price)} {plan.currency}
+                                                    ${formatPrice(plan.original_price, en)} {plan.currency}
                                                 </span>
                                             )}
                                             <span className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider ${
@@ -97,7 +97,7 @@ export function MemorialLandingPlans({ locale, isDark = false }: { locale: Local
                                         )}
                                     </div>
                                 )}
-                                <span className={`text-3xl sm:text-4xl font-sans font-extrabold tracking-tight tabular-nums ${plan.highlight ? (isDark ? 'text-amber-300' : 'text-amber-700') : (isDark ? 'text-white' : 'text-slate-900')}`}>${formatPrice(plan.price)}</span>
+                                <span className={`text-3xl sm:text-4xl font-sans font-extrabold tracking-tight tabular-nums ${plan.highlight ? (isDark ? 'text-amber-300' : 'text-amber-700') : (isDark ? 'text-white' : 'text-slate-900')}`}>${formatPrice(plan.price, en)}</span>
                                 <span className={`ml-1.5 text-xs font-bold ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>{plan.currency}</span>
                                 <div className={`text-xs mt-1 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>{planPeriod(plan.billing, en)}</div>
                             </div>
@@ -124,8 +124,8 @@ export function MemorialLandingPlans({ locale, isDark = false }: { locale: Local
                             </a>
                             <a
                                 href={whatsappLink(en
-                                    ? `Hi, I have a question about the ${plan.name} memorial plan (${formatPrice(plan.price)} ${plan.currency} ${planPeriod(plan.billing, true)}).`
-                                    : `Hola, tengo una consulta sobre el Plan ${plan.name} del memorial (${formatPrice(plan.price)} ${plan.currency} ${planPeriod(plan.billing)}).`)}
+                                    ? `Hi, I have a question about the ${plan.name} memorial plan ($${formatPrice(plan.price, true)} ${plan.currency} ${planPeriod(plan.billing, true)}).`
+                                    : `Hola, tengo una consulta sobre el Plan ${plan.name} del memorial ($${formatPrice(plan.price)} ${plan.currency} ${planPeriod(plan.billing)}).`)}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 className={`mt-3 inline-flex w-full items-center justify-center gap-1.5 text-[11px] font-semibold ${isDark ? 'text-slate-400 hover:text-white' : 'text-slate-500 hover:text-slate-900'}`}
@@ -155,9 +155,9 @@ export function MemorialLandingPlans({ locale, isDark = false }: { locale: Local
                                             {plan.name}
                                             <div className={`text-xs font-sans font-semibold mt-0.5 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
                                                 {(plan.discount_percent || 0) > 0 && plan.original_price && (
-                                                    <span className="line-through text-slate-400 mr-1.5">${formatPrice(plan.original_price)}</span>
+                                                    <span className="line-through text-slate-400 mr-1.5">${formatPrice(plan.original_price, en)}</span>
                                                 )}
-                                                ${formatPrice(plan.price)} {plan.currency}
+                                                ${formatPrice(plan.price, en)} {plan.currency}
                                             </div>
                                         </th>
                                     ))}

@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { useOrderForm } from '@/hooks/tenant/useOrderForm';
 import CancellationModal from '@/components/tenant/CancellationModal';
+import { orderCode, waPhone } from '@/lib/tenant/orderSearch';
 import ImageCropper from '@/components/tenant/ImageCropper';
 import ReplacementConfirmationModal from '@/components/tenant/orders/ReplacementConfirmationModal';
 import DeleteOrderModal from '@/components/tenant/orders/DeleteOrderModal';
@@ -689,7 +690,7 @@ export default function RegisterServicePage() {
                     setTempStatus(null);
                 }}
                 onConfirm={handleConfirmCancel}
-                orderId={editId ? Number(editId) : 0}
+                orderCode={editId ? orderCode({ id: Number(editId), oc_number: currentCremation.oc_number }) : ''}
             />
 
             {replacementPending && (
@@ -845,7 +846,7 @@ export default function RegisterServicePage() {
                                         const message = encodeURIComponent(
                                             `Hola ${savedOrderInfo.customer_name || ''}, puedes seguir el proceso y homenaje de ${savedOrderInfo.pet_name} aquí: ${trackingUrl}`
                                         );
-                                        const phoneClean = (savedOrderInfo.customer_phone || '').replace(/\D/g, '');
+                                        const phoneClean = waPhone(savedOrderInfo.customer_phone);
                                         const waUrl = phoneClean
                                             ? `https://wa.me/${phoneClean}?text=${message}`
                                             : `https://api.whatsapp.com/send?text=${message}`;

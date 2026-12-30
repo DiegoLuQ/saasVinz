@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronDown, Loader2, Check } from 'lucide-react';
+import { ChevronDown, Loader2, Check, Undo2 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
 const statusColors: Record<string, string> = {
@@ -41,9 +41,13 @@ interface StatusPillMenuProps {
     value: string;
     isLoading?: boolean;
     onChange: (next: string) => void;
+    /** Estados que no se pueden elegir ahora, con el porqué */
+    blocked?: Record<string, string>;
+    /** «Retroceder un paso» (solo dueño); sin él no se muestra */
+    onRevert?: () => void;
 }
 
-export default function StatusPillMenu({ value, isLoading = false, onChange }: StatusPillMenuProps) {
+export default function StatusPillMenu({ value, isLoading = false, onChange, blocked = {}, onRevert }: StatusPillMenuProps) {
     const [open, setOpen] = useState(false);
     const [rect, setRect] = useState<DOMRect | null>(null);
     const triggerRef = useRef<HTMLButtonElement>(null);
@@ -141,26 +145,41 @@ export default function StatusPillMenu({ value, isLoading = false, onChange }: S
                     >
                         {Object.entries(statusLabels).map(([key, lbl]) => {
                             const isActive = key === current;
+                            const why = isActive ? undefined : blocked[key];
                             return (
                                 <button
                                     key={key}
                                     role="option"
                                     aria-selected={isActive}
-                                    onClick={() => handleSelect(key)}
+                                    aria-disabled={!!why}
+                                    title={why}
+                                    onClick={() => { if (!why) handleSelect(key); }}
                                     className={`
                                         w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-left
                                         text-[11px] font-bold uppercase tracking-wider transition-colors
-                                        ${isActive ? 'bg-primary/15 text-primary' : 'text-white/80 hover:bg-white/[0.06]'}
+                                        ${isActive ? 'bg-primary/15 text-primary' : why ? 'text-white/45 cursor-not-allowed' : 'text-white/80 hover:bg-white/[0.06]'}
                                     `}
                                 >
                                     <span className="flex items-center gap-2">
                                         <span className={`w-1.5 h-1.5 rounded-full ${statusDots[key]}`} aria-hidden="true" />
-                                        {lbl}
+                                        <span>
+                                            {lbl}
+                                            {why && <span className="block text-[9px] font-medium normal-case tracking-normal text-white/60">{why}</span>}
+                                        </span>
                                     </span>
                                     {isActive && <Check size={12} aria-hidden="true" />}
                                 </button>
                             );
                         })}
+                        {onRevert && (
+                            <button
+                                type="button"
+                                onClick={() => { setOpen(false); onRevert(); }}
+                                className="w-full mt-1 pt-2 border-t border-white/10 flex items-center gap-2 px-3 py-2 text-left text-[11px] font-bold uppercase tracking-wider text-amber-300 hover:bg-white/[0.06]"
+                            >
+                                <Undo2 size={12} aria-hidden="true" /> Retroceder un paso
+                            </button>
+                        )}
                     </motion.div>
                 </AnimatePresence>,
                 document.body

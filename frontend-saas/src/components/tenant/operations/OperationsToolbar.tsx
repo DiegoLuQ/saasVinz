@@ -3,7 +3,7 @@
 import React from 'react';
 import { Search, X } from 'lucide-react';
 
-export type StatusPillFilter = 'all' | 'pendiente' | 'en_proceso' | 'completado' | 'cancelado';
+export type StatusPillFilter = 'all' | 'today' | 'unpaid' | 'pendiente' | 'en_proceso' | 'completado' | 'cancelado';
 
 interface OperationsToolbarProps {
     searchTerm: string;
@@ -17,10 +17,12 @@ interface OperationsToolbarProps {
 
 const PILLS: { key: StatusPillFilter; label: string; dot: string }[] = [
     { key: 'all', label: 'Todos', dot: 'bg-slate-400 dark:bg-white/40' },
+    { key: 'today', label: 'Hoy', dot: 'bg-amber-400' },
     { key: 'pendiente', label: 'Pendientes', dot: 'bg-orange-400' },
     { key: 'en_proceso', label: 'En Proceso', dot: 'bg-blue-400' },
     { key: 'completado', label: 'Entregados', dot: 'bg-emerald-400' },
     { key: 'cancelado', label: 'Cancelados', dot: 'bg-red-400' },
+    { key: 'unpaid', label: 'Por cobrar', dot: 'bg-yellow-400' },
 ];
 
 export default function OperationsToolbar({
@@ -42,7 +44,7 @@ export default function OperationsToolbar({
                         type="text"
                         value={searchTerm}
                         onChange={(e) => onSearchChange(e.target.value)}
-                        placeholder="Buscar por #SVC, mascota, cliente, comuna..."
+                        placeholder="Buscar por OC, código, mascota, cliente, teléfono..."
                         aria-label="Buscar en la cola de pedidos"
                         className="w-full h-11 bg-slate-50 dark:bg-black/30 border border-slate-200 dark:border-white/[0.08] rounded-xl pl-11 pr-10 text-sm font-medium text-slate-900 dark:text-white placeholder:text-muted-foreground/70 dark:placeholder:text-muted-foreground/50 outline-none focus:border-primary/40 focus:ring-2 focus:ring-primary/15 transition-all"
                     />

@@ -222,7 +222,7 @@ export const translations = {
 
         // Login Page
         login_title: 'Acceso Familiar',
-        login_subtitle: 'Ingresa el PIN de seguridad proporcionado por el crematorio.',
+        login_subtitle: 'Ingresa el PIN de seguridad que recibiste por correo o del crematorio.',
         login_pin_label: 'PIN DE SEGURIDAD',
         login_error_invalid: 'PIN incorrecto',
         login_btn_submit: 'Entrar al Panel',

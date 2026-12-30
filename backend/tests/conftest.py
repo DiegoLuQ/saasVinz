@@ -25,7 +25,10 @@ from dotenv import dotenv_values
 from sqlalchemy.engine.url import make_url
 
 BACKEND = Path(__file__).resolve().parents[1]
-TEST_DB = "v3_saas_test"
+# TEST_DB_NAME permite correr grupos de pruebas a la vez, cada uno en su base. Solo nombres de prueba:
+# esta base se BORRA y se vuelve a crear.
+TEST_DB = os.environ.get("TEST_DB_NAME") or "v3_saas_test"
+assert TEST_DB.startswith("v3_saas_test"), "TEST_DB_NAME debe empezar con v3_saas_test"
 
 
 def _urls() -> tuple[str, str]:

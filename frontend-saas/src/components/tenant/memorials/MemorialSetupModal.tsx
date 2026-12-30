@@ -83,7 +83,6 @@ export default function MemorialSetupModal({
     const [activeTab, setActiveTab] = useState<"diseno" | "familia">("diseno");
     const [copiedLink, setCopiedLink] = useState(false);
     const [copiedPin, setCopiedPin] = useState(false);
-    const [resettingPin, setResettingPin] = useState(false);
     const [planBlockedMessage, setPlanBlockedMessage] = useState<string | null>(null);
     // La mascota aún no tiene memorial: se crea solo con el botón «Crear memorial».
     const [notCreated, setNotCreated] = useState(false);
@@ -352,27 +351,6 @@ export default function MemorialSetupModal({
         navigator.clipboard.writeText(currentPin);
         setCopiedPin(true);
         setTimeout(() => setCopiedPin(false), 2000);
-    };
-
-    const handleResetPin = async () => {
-        if (!memorial?.id_recuerdo || resettingPin) return;
-        setResettingPin(true);
-        try {
-            const updated = await apiRequest(`/api/internal/memorials/${memorial.id_recuerdo}/reset-pin`, {
-                method: "POST",
-            });
-            if (updated) {
-                setMemorial((prev: any) => ({
-                    ...prev,
-                    ...updated,
-                    access_key: updated.access_key || updated.pin,
-                }));
-            }
-        } catch (err) {
-            console.error("Error resetting PIN:", err);
-        } finally {
-            setResettingPin(false);
-        }
     };
 
     const handleOpenFamilyManagementDirect = () => {
@@ -1129,17 +1107,6 @@ export default function MemorialSetupModal({
                                         >
                                             {copiedPin ? <Check size={13} className="text-emerald-500" /> : <Copy size={13} />}
                                             <span>{copiedPin ? "Copiado" : "Copiar PIN"}</span>
-                                        </button>
-
-                                        <button
-                                            type="button"
-                                            onClick={handleResetPin}
-                                            disabled={resettingPin || !memorial?.id_recuerdo}
-                                            title="Generar un nuevo PIN aleatorio de 6 dígitos"
-                                            className="p-2 rounded-xl bg-slate-100 dark:bg-white/10 hover:bg-slate-200 dark:hover:bg-white/15 text-slate-500 hover:text-amber-500 transition-all flex items-center gap-1 text-xs"
-                                        >
-                                            <RefreshCw size={13} className={resettingPin ? "animate-spin text-amber-500" : ""} />
-                                            <span className="text-[11px] font-bold hidden sm:inline">Nuevo PIN</span>
                                         </button>
 
                                         <button

@@ -12,7 +12,9 @@ def test_catalogo_y_precio_congelado(client, world, auth, db):
     h = auth("creator")
     cat = _catalog(client, h)
     assert set(cat) >= {"partner", "recuerdo", "eterno", "infinito"}
-    assert cat["infinito"]["billing"] == "one_time" and cat["eterno"]["features"]["max_timeline"] == 50
+    assert {k: (cat[k]["price"], cat[k]["currency"], cat[k]["billing"]) for k in ("recuerdo", "eterno", "infinito")} == {
+        "recuerdo": (24990, "CLP", "one_time"), "eterno": (49990, "CLP", "one_time"), "infinito": (89990, "CLP", "one_time")}
+    assert cat["eterno"]["features"]["max_timeline"] == 50
     eterno_id = cat["eterno"]["id"]
     old_price = cat["eterno"]["price"]
 
@@ -21,7 +23,7 @@ def test_catalogo_y_precio_congelado(client, world, auth, db):
                       files=[_photo()], headers=h)
     assert res.status_code == 200, res.text
     m = db.query(mem_models.Memorial).filter(mem_models.Memorial.id_recuerdo == res.json()["id_recuerdo"]).first()
-    assert m.plan_price == old_price and m.plan_billing == "yearly"
+    assert m.plan_price == old_price and m.plan_billing == "one_time" and m.plan_currency == "CLP"
     try:
         r = client.put(f"/api/internal/creator/memorials/plan-catalog/{eterno_id}",
                        json={"price": old_price + 20, "features": {"max_dedications": 55, "qr": True, "inventado": 9}}, headers=h)
@@ -54,3 +56,14 @@ def test_cobro_invalido(client, world, auth):
     h = auth("creator")
     rid = _catalog(client, h)["recuerdo"]["id"]
     assert client.put(f"/api/internal/creator/memorials/plan-catalog/{rid}", json={"billing": "monthly"}, headers=h).status_code == 400
+
+
+def test_precio_en_texto():
+    assert memorial_plans.price_text(24990, "CLP") == "$24.990 CLP"
+    assert memorial_plans.price_text(39, "USD") == "39 USD"
+
+
+def test_plan_partner_no_vence(client, world, auth, db):
+    m = mem_models.Memorial()
+    memorial_plans.assign(m, memorial_plans.partner_plan(db), start_period=True)
+    assert m.valid_until is None and m.plan_billing == "included"

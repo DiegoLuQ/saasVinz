@@ -367,6 +367,7 @@ def _serialize_commission(comm: PartnerCommission) -> dict:
     return {
         "id": comm.id,
         "cremation_id": comm.cremation_id,
+        "oc_number": comm.cremation.oc_number if comm.cremation else None,
         "partner_id": comm.partner_link_id,
         "partner_name": vet.name if vet else "Veterinaria",
         "amount": comm.amount or 0.0,

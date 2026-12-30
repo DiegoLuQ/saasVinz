@@ -51,6 +51,8 @@ tenant_events.register()
 limit_alerts.register()
 from app.services import order_snapshot  # noqa: E402  copia de planes/servicios en cada orden
 order_snapshot.register()
+from app.services import garden  # noqa: E402  avisa al jardín cuando cambian los datos de un crematorio
+garden.register()
 
 app = FastAPI(
     title="SaaS Crematorio API",
@@ -417,6 +419,8 @@ from app.api.public.diagnostic.router import router as public_diagnostic_router
 app.include_router(public_diagnostic_router, prefix="/api/public/diagnostic", tags=["Público - Diagnóstico 360"])
 from app.api.public.memorial_signup.router import router as public_memorial_signup_router
 app.include_router(public_memorial_signup_router, prefix="/api/public", tags=["Público - Crear memorial"])
+from app.api.public.garden.router import router as public_garden_router
+app.include_router(public_garden_router, prefix="/api/public/garden", tags=["Público - Jardín Vinzer"])
 from app.api.public.webhooks.router import router as public_webhooks_router
 app.include_router(public_webhooks_router, prefix="/api/public/webhooks", tags=["Público - Webhooks"])
 from app.api.public.evoapi.router import router as public_evoapi_router

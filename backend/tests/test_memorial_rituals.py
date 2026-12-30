@@ -11,6 +11,8 @@ def test_gestos_y_dedicatorias_sin_correo(client, auth, db, sent_emails):
     r = client.post("/api/internal/memorials", headers=h, json={"id_mascota": p["id"], "msg_despedida": "Vuela alto"})
     assert r.status_code == 200, r.text
     uuid = r.json()["id_recuerdo"]
+    created = db.query(mem_models.Memorial).filter(mem_models.Memorial.id_recuerdo == uuid).first()
+    assert created.valid_until is None and created.plan_billing == "included"  # los de crematorios no vencen
     try:
         sent_emails.clear()
         for kind in ("beso", "beso", "vela"):

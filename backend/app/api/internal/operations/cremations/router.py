@@ -1,6 +1,8 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File
+from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
-from typing import List, Optional
+from datetime import datetime, timezone
+from typing import List, Literal, Optional
 from pydantic import BaseModel
 from app.database import get_db
 from app import schemas
@@ -9,6 +11,7 @@ from app.api.internal.operations.operations import board
 from app.api.internal.admin.rbac.router import check_permission
 from app.api.deps_limits import check_resource_limit
 from app.api.internal.operations.services import CremationService
+from app.services import order_board
 
 router = APIRouter()
 
@@ -36,8 +39,29 @@ def obtener_cremaciones(
         status=status,
         sort_order=sort_order
     )
+    return _decorate(service, tenant_id, rows)
+
+
+def _step_since(tech) -> Optional[datetime]:
+    """Desde cuándo está en la fase actual: el último término de fase o, en la primera, el inicio."""
+    if not tech or not tech.step_id:
+        return None
+    dates = [tech.start_at] if tech.start_at else []
+    for step in (tech.timeline or {}).values():
+        try:
+            dates.append(datetime.fromisoformat(step["completed_at"]))
+        except (KeyError, TypeError, ValueError):
+            continue
+    aware = [d if d.tzinfo else d.replace(tzinfo=timezone.utc) for d in dates]
+    return max(aware) if aware else None
+
+
+def _decorate(service: CremationService, tenant_id: int, rows: list) -> list:
+    """Agrega a cada orden lo que muestra la lista: última fase, fase actual y certificado."""
     # «Finalizar» en recepcion-pedidos: solo en la última fase activa (mismo criterio que /ops/orders/{id}/finalize)
     from app.api.internal.operations import models as op_models
+    step_names = dict(service.db.query(op_models.WorkflowStep.id, op_models.WorkflowStep.name)
+                      .filter(op_models.WorkflowStep.tenant_id == tenant_id).all())
     last = (service.db.query(op_models.WorkflowStep.id)
             .filter(op_models.WorkflowStep.tenant_id == tenant_id, op_models.WorkflowStep.is_active == True)  # noqa: E712
             .order_by(op_models.WorkflowStep.order_index.desc()).first())
@@ -54,8 +78,58 @@ def obtener_cremaciones(
     for oc in rows:
         tech = getattr(oc, "technical", None)
         setattr(oc, "at_last_step", True if last is None else bool(tech and tech.step_id == last[0]))
+        setattr(oc, "current_step", step_names.get(tech.step_id) if tech and tech.step_id else None)
+        setattr(oc, "step_since", _step_since(tech))
         setattr(oc, "certificate", certs.get(oc.id))
     return rows
+
+
+def _light(service: CremationService, tenant_id: int, ids: list[int]) -> JSONResponse:
+    """Órdenes para las tarjetas, sin productos ni el catálogo de cada plan (eran casi todo el peso)."""
+    rows = _decorate(service, tenant_id, service.get_all(tenant_id, ids=ids)) if ids else []
+    out = []
+    for oc in rows:
+        data = schemas.CremationOCInDB.model_validate(oc).model_dump(mode="json", exclude={"productos", "products"})
+        for line in data["planes"]:
+            plan = line.get("plan")
+            if plan:
+                line["plan"] = {k: plan.get(k) for k in ("id", "name", "group_name", "is_priority")}
+        out.append(data)
+    return JSONResponse(out)
+
+
+@router.get("/board")
+def tablero(
+    closed: int = Query(order_board.CLOSED_PAGE, ge=1, le=2000),
+    tenant_id: int = Depends(get_tenant_id),
+    service: CremationService = Depends(get_cremation_service),
+    _: bool = Depends(check_permission("ordenes", "view"))
+):
+    """Recepción y Pedidos: todas las activas + las de hoy + las últimas `closed` entregadas y canceladas."""
+    return _light(service, tenant_id, order_board.board_ids(service.db, tenant_id, closed))
+
+
+@router.get("/search")
+def buscar_ordenes(
+    q: str = Query("", max_length=200),
+    order_id: Optional[int] = None,
+    tenant_id: int = Depends(get_tenant_id),
+    service: CremationService = Depends(get_cremation_service),
+    _: bool = Depends(check_permission("ordenes", "view"))
+):
+    """Busca entre todas las órdenes, también las que el tablero no cargó (`order_id` = esa orden)."""
+    ids = [order_id] if order_id else order_board.search_ids(service.db, tenant_id, q)
+    return _light(service, tenant_id, ids)
+
+
+@router.get("/version")
+def version_de_la_lista(
+    tenant_id: int = Depends(get_tenant_id),
+    db: Session = Depends(get_db),
+    _: bool = Depends(check_permission("ordenes", "view"))
+):
+    """Huella de la lista + contadores: la pantalla la consulta seguido y solo recarga si cambió."""
+    return order_board.version(db, tenant_id)
 
 @router.post("", response_model=schemas.CremationOCInDB)
 def crear_cremacion(
@@ -325,6 +399,7 @@ def obtener_expediente(
             "verification_code": oc.verification_code,
             "current_step": steps[current_idx].name if current_idx >= 0 else None,
             "notes": notes_txt,
+            "cancel_reason": oc.details.cancel_reason if oc.details else None,
             "priority_plan": priority_plan_name(oc),
         },
         "pet": {
@@ -359,6 +434,10 @@ def obtener_expediente(
             "subtotal": subtotal,
             "total": total,
             "discount": discount_pct,
+            "payment": {
+                "payment_status": fin.payment_status, "payment_method": fin.payment_method,
+                "paid_at": fin.paid_at, "paid_amount": fin.paid_amount,
+            } if fin else None,
             "agreement": {
                 "id": fin.agreement_id, "name": fin.agreement_name,
                 "discount": agreement_discount, "terms": fin.agreement_terms,
@@ -465,6 +544,36 @@ def actualizar_descuentos(
         "agreement": {"id": fin.agreement_id, "name": fin.agreement_name, "discount": fin.agreement_discount or 0.0} if fin and fin.agreement_id else None,
         "commission": fin.commission if fin else 0.0,
     }
+
+
+class PaymentUpdate(BaseModel):
+    paid: bool
+    method: Optional[Literal["efectivo", "transferencia", "tarjeta", "otro"]] = None
+
+
+@router.patch("/{cremation_id}/payment")
+def registrar_pago(
+    cremation_id: int,
+    payload: PaymentUpdate,
+    tenant_id: int = Depends(get_tenant_id),
+    service: CremationService = Depends(get_cremation_service),
+    _: bool = Depends(check_permission("ordenes", "edit"))
+):
+    """Marca la orden como pagada (guarda el total cobrado) o la devuelve a «por cobrar»."""
+    oc = service.get_by_id(tenant_id, cremation_id)
+    fin = oc.financial
+    if _status_group(oc.status) == "cancelado":
+        raise HTTPException(status_code=400, detail="La orden está cancelada")
+    if payload.paid and (not fin or not fin.total_price or fin.total_price <= 0):
+        raise HTTPException(status_code=400, detail="La orden no tiene un monto por cobrar")
+    if fin:
+        fin.payment_status = "paid" if payload.paid else "pending"
+        fin.payment_method = payload.method if payload.paid else None
+        fin.paid_at = datetime.now(timezone.utc) if payload.paid else None
+        fin.paid_amount = fin.total_price if payload.paid else None
+        service.db.commit()
+    return {"payment_status": fin.payment_status if fin else None, "payment_method": fin.payment_method if fin else None,
+            "paid_at": fin.paid_at if fin else None, "paid_amount": fin.paid_amount if fin else None}
 
 
 class WeightUpdate(BaseModel):

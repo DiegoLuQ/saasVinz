@@ -344,6 +344,25 @@ def test_informe_mensual_superadmin(client, auth, ventas):
     assert client.get(url, headers=auth("creator"), params={"month": "2026-13"}).status_code == 422
 
 
+def test_detalle_de_planes_vendidos(client, auth, db, ventas):
+    """CSV: una fila por plan vendido, con el descuento de la orden y su costo."""
+    from app import models
+    url = "/api/internal/creator/catalog-funnel/plan-sales"
+    p = {"month": ventas["month"], "tenant_id": ventas["tid"]}
+    get = lambda: [r for r in client.get(f"{url}/detail", headers=auth("creator"), params=p).json() if r["species"] == ventas["dog"]]
+    rows = get()
+    assert sum(r["qty"] for r in rows) == 2 and sum(r["total"] for r in rows) == 160000
+    assert all(r["discount"] == 0 and r["tenant"] and len(r["date"]) == 10 for r in rows)
+    order = db.query(models.CremationOC).filter_by(tenant_id=ventas["tid"], oc_number=rows[0]["order"]).one()
+    order.financial.agreement_terms, order.financial.discount = {"plans_pct": 10}, 50
+    order.planes[0].precio_costo = 30000
+    db.commit()
+    row = next(r for r in get() if r["order"] == rows[0]["order"])
+    gross = row["qty"] * row["price"]
+    assert (row["discount"], row["total"], row["cost"]) == (round(gross * 0.55), gross - round(gross * 0.55), 30000)
+    assert client.get(f"{url}/detail", headers=auth("a"), params=p).status_code == 403
+
+
 def test_escenarios_guardados_y_aislados(client, auth):
     h = auth("a")
     body = {"name": "  Alza   enero ", "config": {"lines": [_line(price=110_000)], "period": "nov"}}

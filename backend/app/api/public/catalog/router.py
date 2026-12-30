@@ -9,6 +9,7 @@ from app import models, schemas
 from app.core.rate_limiter import limiter
 from app.core.tenant_context import apply_bypass_rls, apply_tenant_rls
 from app.api.internal.catalog.models import CatalogShareToken, Product, Category, Plan
+from app.utils.tenant_contact import public_whatsapp
 from app.utils import tz
 from app.services.public_form_config import (
     clean_weight_prices, get_weight_tiers, normalize_form_config, public_weight_tiers, uses_price_table,
@@ -55,16 +56,7 @@ def get_public_catalog(
         raise HTTPException(status_code=404, detail="Catálogo no encontrado o enlace inválido")
 
     # Obtener WhatsApp o teléfono del crematorio
-    raw_whatsapp = ""
-    if tenant.social_media and isinstance(tenant.social_media, dict):
-        raw_whatsapp = tenant.social_media.get("whatsapp") or ""
-    if not raw_whatsapp and tenant.phone:
-        raw_whatsapp = tenant.phone
-
-    clean_whatsapp = "".join(ch for ch in (raw_whatsapp or "") if ch.isdigit())
-    # Celular chileno sin código de país (9 1234 5678): wa.me exige el 56 delante
-    if len(clean_whatsapp) == 9 and clean_whatsapp.startswith("9"):
-        clean_whatsapp = f"56{clean_whatsapp}"
+    clean_whatsapp = public_whatsapp(tenant) or ""
 
     # Datos de presentación del tenant (comunes a todas las respuestas)
     public_social = None

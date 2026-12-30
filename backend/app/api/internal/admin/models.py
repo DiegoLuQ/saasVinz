@@ -167,6 +167,8 @@ class Tenant(Base):
     # account_code = cuenta en EvoAPI (NULL = sin cuenta: avisos por wa.me manual).
     # config = {mode, status, fallback_to_shared, channel_name, tenant_phone, channel}.
     evoapi_account_code = Column(String(64), nullable=True)
+    # Cuándo aceptó aparecer en el Jardín Vinzer (services/garden.py); NULL = no aparece
+    garden_accepted_at = Column(DateTime(timezone=True), nullable=True)
     evoapi_config = Column(JSON, nullable=True)
 
     # --- Polar.sh Integration ---

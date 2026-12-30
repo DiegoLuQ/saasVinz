@@ -20,6 +20,7 @@ import { OfficialLinksTab } from '@/components/tenant/settings/OfficialLinksTab'
 import { WorkflowTab } from '@/components/tenant/settings/WorkflowTab';
 import { TrackingDesignTab } from '@/components/tenant/settings/TrackingDesignTab';
 import { GoogleReviewTab } from '@/components/tenant/settings/GoogleReviewTab';
+import GardenConsentCard from '@/components/tenant/settings/GardenConsentCard';
 import { WhatsappEvoPanel } from '@/components/tenant/settings/WhatsappEvoPanel';
 import { CertificatesTab } from '@/components/tenant/settings/CertificatesTab';
 import { AutoDocumentsTab } from '@/components/tenant/settings/AutoDocumentsTab';
@@ -27,7 +28,8 @@ import { BillingTab } from '@/components/tenant/settings/BillingTab';
 import { AiCreditsTab } from '@/components/tenant/settings/AiCreditsTab';
 import TeamRolesPanel from '@/components/tenant/settings/TeamRolesPanel';
 import { PlanLockedCard } from '@/components/tenant/settings/PlanLockedCard';
-import { OnboardingProgressData, SetupProgressBanner } from '@/components/tenant/settings/SetupProgressBanner';
+import { SetupProgressBanner } from '@/components/tenant/settings/SetupProgressBanner';
+import type { SetupGuide } from '@/lib/tenant/setupGuide';
 import { ConfigSearchBar } from '@/components/tenant/settings/ConfigSearchBar';
 
 export default function SettingsPage() {
@@ -41,7 +43,7 @@ export default function SettingsPage() {
     const bootstrapUser = bootstrapData?.user;
     const bootstrapTenant = bootstrapData?.tenant;
 
-    const { data: onboardingData } = useQuery<OnboardingProgressData>({
+    const { data: onboardingData } = useQuery<SetupGuide>({
         queryKey: ['onboarding-progress'],
         queryFn: () => apiRequest('/api/internal/onboarding/progress'),
         staleTime: 30_000,
@@ -124,7 +126,7 @@ export default function SettingsPage() {
 
     const getSectionStatus = (id: ConfigSectionId): 'locked' | 'done' | 'pending' | null => {
         if (isSectionLocked(id)) return 'locked';
-        const steps = (onboardingData?.steps || []).filter(s => s.section === id);
+        const steps = (onboardingData?.steps || []).filter(s => s.section === id && s.kind === 'required');
         if (steps.length === 0) return null;
         return steps.every(s => s.done) ? 'done' : 'pending';
     };
@@ -182,7 +184,7 @@ export default function SettingsPage() {
                 </div>
             </div>
 
-            {/* Cabecera unificada de «Puesta en marcha» */}
+            {/* Guía «Puesta en marcha»: siempre disponible, abierta mientras falte algo */}
             <SetupProgressBanner data={onboardingData} onNavigate={handleBannerNavigate} />
 
             <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[270px_minmax(0,1fr)] lg:gap-8 lg:items-start">
@@ -271,7 +273,10 @@ export default function SettingsPage() {
                 {/* Contenido de la sección activa */}
                 <main className="min-w-0 space-y-8">
                     {currentSection === 'crematorio' && (
-                        <MyCrematoryTab bootstrapTenant={bootstrapTenant} highlightCard={activeCard} />
+                        <>
+                            <MyCrematoryTab bootstrapTenant={bootstrapTenant} highlightCard={activeCard} />
+                            <GardenConsentCard onViewPlans={() => goToSection('plan')} />
+                        </>
                     )}
 
                     {currentSection === 'precios' && (

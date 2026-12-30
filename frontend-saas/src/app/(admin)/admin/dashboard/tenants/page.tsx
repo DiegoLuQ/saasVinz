@@ -35,6 +35,12 @@ export default function TenantsPage() {
         queryFn: () => apiRequest('/api/internal/creator/tenants'),
         staleTime: 30 * 1000,
     });
+    // Avance de la puesta en marcha (sin los demo); si falla, la lista se ve igual
+    const { data: setup = {} } = useQuery<Record<string, { done: number; total: number; next: string | null }>>({
+        queryKey: ['admin-tenants-setup'],
+        queryFn: () => apiRequest('/api/internal/creator/setup-progress'),
+        staleTime: 60 * 1000,
+    });
     const [searchTerm, setSearchTerm] = useState('');
     const [planFilter, setPlanFilter] = useState('');
     const [regionFilter, setRegionFilter] = useState('');
@@ -398,6 +404,11 @@ export default function TenantsPage() {
                                                         {tenant.name}
                                                     </button>
                                                     <div className="text-[10px] text-white/30 font-mono mt-0.5">/{tenant.slug}</div>
+                                                    {setup[tenant.slug]?.next && (
+                                                        <div className="text-[10px] font-bold text-amber-300 mt-0.5 truncate max-w-[220px]" title={`Le falta: ${setup[tenant.slug].next}`}>
+                                                            Configuración {setup[tenant.slug].done} de {setup[tenant.slug].total}
+                                                        </div>
+                                                    )}
                                                 </div>
                                             </div>
                                         </td>

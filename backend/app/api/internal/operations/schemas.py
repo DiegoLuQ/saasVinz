@@ -122,11 +122,16 @@ class CremationFinancialInDB(BaseModel):
     agreement_name: Optional[str] = None
     agreement_discount: Optional[float] = 0.0
     agreement_terms: Optional[dict] = None
+    payment_status: Optional[str] = None
+    payment_method: Optional[str] = None
+    paid_at: Optional[datetime] = None
+    paid_amount: Optional[float] = None
     model_config = {"from_attributes": True}
 
 class CremationDetailsInDB(BaseModel):
     images: Optional[List[str]] = []
     notes: Optional[str] = None
+    cancel_reason: Optional[str] = None
     tracking_token: Optional[str] = None
     additional_services: Optional[List[dict]] = []
     model_config = {"from_attributes": True}
@@ -207,6 +212,7 @@ class CremationOCUpdate(BaseModel):
     partner_id: Optional[int] = None
     partner_link_id: Optional[int] = None
     agreement_id: Optional[int] = None  # null = quitar convenio
+    cancel_reason: Optional[str] = Field(None, max_length=300)  # solo cuenta al cancelar
 
 class CremationOCInDB(CremationOCBase):
     id: int
@@ -224,6 +230,10 @@ class CremationOCInDB(CremationOCBase):
     technical: Optional[CremationTechnicalInDB] = None
     # Solo en la lista: la orden está en la última fase del flujo (o no hay flujo) → se puede finalizar
     at_last_step: Optional[bool] = None
+    # Solo en la lista: nombre de la fase actual (None = sin iniciar)
+    current_step: Optional[str] = None
+    # Solo en la lista: desde cuándo está en la fase actual
+    step_since: Optional[datetime] = None
     # Solo en la lista: último certificado emitido {id, number} (None = sin certificado)
     certificate: Optional[dict] = None
     commission: Optional[PartnerCommissionInDB] = None

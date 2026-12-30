@@ -81,6 +81,9 @@ class Settings(BaseSettings):
     REDIS_URL: str = "memory://"
     # Clave compartida del flujo externo de alta FREE (WhatsApp). Vacía = endpoint deshabilitado.
     ONBOARDING_API_KEY: str = ""
+    # Jardín Vinzer (services/garden.py): clave compartida con el servidor del jardín. Vacía = función apagada.
+    GARDEN_KEY: str = ""
+    GARDEN_URL: str = "https://jardin.vinzer.cl"
 
     # CORS: orígenes separados por coma. Si está vacío, se usan los defaults
     # (dev en lvh.me + dominios de producción conocidos) para no romper

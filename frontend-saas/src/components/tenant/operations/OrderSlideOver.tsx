@@ -4,7 +4,7 @@ import { parseServerDate } from '@/lib/dates';
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import {
+import { Banknote,
     Activity, User, Dog, Copy, Check, FileText, ExternalLink, Loader2, Edit, Building2,
     MessageCircle, Compass, ArrowRight, CircleDot,
     BookHeart, Receipt, AlertCircle, Lock, Download, Undo2, Calendar,
@@ -22,6 +22,7 @@ import FarewellCardSection from './expediente/FarewellCardSection';
 import GeneratedImagesSection from './expediente/GeneratedImagesSection';
 import MemorialOrderSection from './expediente/MemorialOrderSection';
 import DedicationSection from './expediente/DedicationSection';
+import OrderPaymentBox from './expediente/OrderPaymentBox';
 import OrderDiscountsBox from './expediente/OrderDiscountsBox';
 import OrderWeightBox from './expediente/OrderWeightBox';
 import FamilyNoticesBox from './FamilyNoticesBox';
@@ -35,6 +36,8 @@ import { useTenant } from '@/app/(tenant)/tenant/context/TenantContext';
 import { useFeatures } from '@/hooks/useFeatures';
 import { isProOrUltraCrematoryPlan } from '@/lib/memorialDesign';
 import PriorityBadge from './PriorityBadge';
+import type { OrderPayment } from '@/lib/tenant/orderPayment';
+import { orderCode, waPhone } from '@/lib/tenant/orderSearch';
 import MainPhotoToggle from '@/components/tenant/crm/MainPhotoToggle';
 import { useSetMainImage } from '@/hooks/usePets';
 // --- Tipos de GET /api/internal/cremations/{id}/expediente ---------------------
@@ -46,6 +49,7 @@ interface Expediente {
         scheduled_at?: string | null; completed_at?: string | null;
         verification_code?: string | null; current_step?: string | null;
         notes?: string | null;
+        cancel_reason?: string | null;
         /** Plan prioritario de la orden (null = prioridad normal) */
         priority_plan?: string | null;
     };
@@ -65,6 +69,7 @@ interface Expediente {
     items: { tipo: 'servicio' | 'plan' | 'producto' | 'peso' | 'traslado'; nombre: string; cantidad: number; precio: number; incluye?: string[] }[];
     financial: {
         subtotal?: number; total: number; discount?: number;
+        payment?: OrderPayment | null;
         agreement?: { id: number | null; name: string | null; discount: number } | null;
     };
     timeline: (Stage & { photo_url?: string | null; comments: string[]; at?: string | null })[];
@@ -204,7 +209,7 @@ export default function OrderSlideOver({ isOpen, onClose, cremation, onUpdateSta
     const trackingUrl = exp && tenantSlug && exp.deliverables.tracking.token
         ? buildTrackingUrl(tenantSlug, petName, exp.deliverables.tracking.token)
         : '';
-    const phoneDigits = (exp?.customer.phone || '').replace(/\D/g, '');
+    const phoneDigits = waPhone(exp?.customer.phone);
     const whatsappUrl = phoneDigits
         ? `https://wa.me/${phoneDigits}?text=${encodeURIComponent(
             `Hola ${exp?.customer.name || ''}, te escribimos por el servicio de ${petName}.` +
@@ -341,7 +346,7 @@ export default function OrderSlideOver({ isOpen, onClose, cremation, onUpdateSta
         <SlideOver
             isOpen={isOpen}
             onClose={onClose}
-            title={`Orden ${exp?.order.oc_number ? `OC ${exp.order.oc_number}` : `#${cremation.id}`}`}
+            title={`Orden ${orderCode(exp?.order || cremation)}`}
             subtitle={`${petName} · ${exp?.order.cremation_type || cremation.cremation_type || 'Servicio de cremación'}`}
             icon={<Activity size={20} />}
             width="max-w-2xl"
@@ -376,6 +381,11 @@ export default function OrderSlideOver({ isOpen, onClose, cremation, onUpdateSta
                                             </span>
                                         )}
                                     </div>
+                                    {exp.order.status_group === 'cancelado' && exp.order.cancel_reason && (
+                                        <p className="text-xs text-slate-500 dark:text-muted-foreground">
+                                            Motivo: <span className="text-slate-900 dark:text-white font-bold">{exp.order.cancel_reason}</span>
+                                        </p>
+                                    )}
                                     {exp.order.current_step && exp.order.status_group === 'en_proceso' && (
                                         <p className="text-xs text-slate-500 dark:text-muted-foreground">
                                             Etapa actual: <span className="text-slate-900 dark:text-white font-bold">{exp.order.current_step}</span>
@@ -890,6 +900,18 @@ export default function OrderSlideOver({ isOpen, onClose, cremation, onUpdateSta
                                         </div>
                                     </div>
                                 </Section>
+
+                                {exp.order.status_group !== 'cancelado' && exp.financial.payment && (
+                                    <Section title="Pago" icon={<Banknote size={14} />}>
+                                        <OrderPaymentBox
+                                            orderId={exp.order.id}
+                                            payment={exp.financial.payment}
+                                            total={exp.financial.total || 0}
+                                            canEdit={canEditOrder}
+                                            onSaved={refresh}
+                                        />
+                                    </Section>
+                                )}
 
                                 {/* Peso: corregir el rango elegido por la familia (el servidor recalcula precio y total) */}
                                 <Section title="Peso y plan" icon={<Scale size={14} />}>

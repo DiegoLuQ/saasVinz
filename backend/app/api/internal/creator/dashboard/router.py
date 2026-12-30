@@ -567,6 +567,13 @@ async def list_tenants(
     ]
 
 
+def _reject_reserved_slug(slug: str) -> None:
+    """Nombres que ya usa Vinzer o el jardín: el crematorio quedaría tapado por esa página."""
+    from app.services.tenant_provisioning import RESERVED_SLUGS
+    if (slug or "").strip().lower() in RESERVED_SLUGS:
+        raise HTTPException(status_code=400, detail="Esa dirección está reservada. Prueba con otra.")
+
+
 @router.post("/tenants", response_model=TenantResponse)
 async def create_tenant(
     tenant_data: TenantCreate,
@@ -576,6 +583,7 @@ async def create_tenant(
     """
     Create a new tenant
     """
+    _reject_reserved_slug(tenant_data.slug)
     # Check if slug already exists
     existing = db.query(Tenant).filter(Tenant.slug == tenant_data.slug).first()
     if existing:
@@ -889,6 +897,7 @@ async def update_tenant(
     
     # Check slug uniqueness if being changed
     if tenant_data.slug and tenant_data.slug != tenant.slug:
+        _reject_reserved_slug(tenant_data.slug)
         existing = db.query(Tenant).filter(Tenant.slug == tenant_data.slug).first()
         if existing:
             raise HTTPException(status_code=400, detail="Slug already exists")
@@ -1214,6 +1223,35 @@ def get_tenant_orders_by_month(
     if not tenant:
         raise HTTPException(status_code=404, detail="Tenant no encontrado")
     return monthly_orders(db, tenant, months)
+
+
+@router.get("/setup-progress")
+def tenants_setup_progress(
+    current_creator: User = Depends(get_current_creator),
+    db: Session = Depends(get_db)
+):
+    """Avance de la puesta en marcha de cada crematorio: {slug: {done, total, next}} (sin los demo)."""
+    from app.services import setup_guide
+    tenants = db.query(Tenant).filter(Tenant.environment == "production").all()
+    data = setup_guide.progress_for(db, tenants)
+    return {t.slug: {
+        "done": data[t.id]["done"], "total": data[t.id]["total"],
+        "next": next((s["title"] for s in data[t.id]["steps"] if s["kind"] == "required" and not s["done"]), None),
+    } for t in tenants}
+
+
+@router.get("/tenants/{identifier}/setup")
+def tenant_setup(
+    identifier: str,
+    current_creator: User = Depends(get_current_creator),
+    db: Session = Depends(get_db)
+):
+    """Puesta en marcha de un crematorio, paso a paso (services/setup_guide.py)."""
+    from app.services import setup_guide
+    tenant = _resolve_tenant(db, identifier)
+    if not tenant:
+        raise HTTPException(status_code=404, detail="Tenant no encontrado")
+    return setup_guide.progress_for(db, [tenant])[tenant.id]
 
 
 @router.get("/tenants/{identifier}/environment")

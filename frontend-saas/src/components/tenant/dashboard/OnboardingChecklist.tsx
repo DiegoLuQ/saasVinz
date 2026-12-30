@@ -5,18 +5,15 @@ import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronRight, Rocket, X } from 'lucide-react';
 import { apiRequest } from '@/lib/tenant/api';
-import { useCanOpen } from '@/hooks/useCanOpen';
-
-interface Step { key: string; title: string; description: string; href: string; done: boolean }
-interface Progress { show: boolean; steps: Step[]; done: number; total: number }
+import type { SetupGuide } from '@/lib/tenant/setupGuide';
 
 /**
- * Aviso corto en el inicio (/dashboard): reemplaza las dos guías extensas.
- * Lleva al Centro de Configuración donde vive la cabecera «Puesta en marcha».
+ * Aviso corto en el inicio (/dashboard) mientras falte algo necesario. Cerrarlo no quita la
+ * guía: sigue en Configuración → «Puesta en marcha».
  */
 export default function OnboardingChecklist() {
     const qc = useQueryClient();
-    const { data } = useQuery<Progress>({
+    const { data } = useQuery<SetupGuide>({
         queryKey: ['onboarding-progress'],
         queryFn: () => apiRequest('/api/internal/onboarding/progress'),
         staleTime: 30_000,
@@ -24,16 +21,11 @@ export default function OnboardingChecklist() {
     });
     const dismiss = useMutation({
         mutationFn: () => apiRequest('/api/internal/onboarding/dismiss', { method: 'POST' }),
-        onSuccess: () => qc.setQueryData<Progress>(['onboarding-progress'], (d) => (d ? { ...d, show: false } : d)),
+        onSuccess: () => qc.setQueryData<SetupGuide>(['onboarding-progress'], (d) => (d ? { ...d, show: false } : d)),
     });
 
-    const { canOpen, ready } = useCanOpen();
-
-    if (!data?.show || !ready) return null;
-    const available = data.steps.filter((s) => canOpen(s.href));
-    const done = available.filter((s) => s.done).length;
-    const remaining = available.length - done;
-    if (available.length === 0 || remaining <= 0) return null;
+    if (!data?.show) return null;
+    const remaining = data.total - data.done;
 
     return (
         <section
@@ -47,7 +39,7 @@ export default function OnboardingChecklist() {
                 <p className="text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-100 truncate">
                     Te {remaining === 1 ? 'falta 1 paso' : `faltan ${remaining} pasos`} para terminar de configurar tu crematorio
                     <span className="hidden sm:inline text-slate-500 dark:text-slate-400 font-medium">
-                        {' '}({done} de {available.length} listos)
+                        {' '}({data.done} de {data.total} listos)
                     </span>
                 </p>
             </div>
@@ -63,7 +55,7 @@ export default function OnboardingChecklist() {
                     type="button"
                     onClick={() => dismiss.mutate()}
                     disabled={dismiss.isPending}
-                    title="Ocultar este aviso"
+                    title="Ocultar este aviso (la guía sigue en Configuración)"
                     aria-label="Ocultar este aviso"
                     className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-white/70 dark:hover:bg-slate-800 dark:hover:text-slate-200 cursor-pointer"
                 >

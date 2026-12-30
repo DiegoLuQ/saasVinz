@@ -25,8 +25,18 @@ DEDUP_HOURS = 24
 
 
 def _rank(plans: list, key: str | None) -> int:
-    keys = [p.name.strip().lower() for p in plans]
+    keys = [p.name_db for p in plans]  # código fijo: el nombre se puede cambiar en Admin
     return keys.index(key) if key in keys else -1
+
+
+def charge_text(memorial: mem_models.Memorial, target: mem_models.MemorialPlan) -> str:
+    """«cobrar $25.000 CLP: $49.990 CLP − $24.990 CLP ya pagado» o «cobrar $49.990 CLP»."""
+    text = f"cobrar {memorial_plans.price_text(memorial_plans.upgrade_price(memorial, target), target.currency)}"
+    credit = memorial_plans.paid_credit(memorial, target.currency)
+    if credit:
+        text += (f": {memorial_plans.price_text(memorial_plans.effective_price(target), target.currency)}"
+                 f" − {memorial_plans.price_text(credit, target.currency)} ya pagado")
+    return text
 
 
 def request_upgrade(db: Session, memorial: mem_models.Memorial, plan_key: str) -> dict:
@@ -40,7 +50,7 @@ def request_upgrade(db: Session, memorial: mem_models.Memorial, plan_key: str) -
     current = memorial_plans.plan_of(db, memorial)
     if current is not None and current.kind == memorial_plans.KIND_VINZER:
         plans = memorial_plans.vinzer_plans(db)
-        if _rank(plans, key) <= _rank(plans, current.name.strip().lower()):
+        if _rank(plans, key) <= _rank(plans, current.name_db):
             raise HTTPException(400, "Elige un plan superior al actual.")
 
     # Las notificaciones del SuperAdmin (tenant_id NULL) solo se leen/escriben sin RLS
@@ -53,7 +63,8 @@ def request_upgrade(db: Session, memorial: mem_models.Memorial, plan_key: str) -
     duplicated = any((n.data or {}).get("memorial_id") == memorial.id and (n.data or {}).get("plan") == key for n in recent)
 
     eff_price = memorial_plans.effective_price(target)
-    out = {"plan": target.name, "price": eff_price, "original_price": target.price,
+    charge = memorial_plans.upgrade_price(memorial, target)  # solo la diferencia si ya pagó un plan
+    out = {"plan": target.name, "price": eff_price, "charge": charge, "original_price": target.price,
            "discount_percent": memorial_plans.discount_of(target),
            "currency": target.currency, "billing": target.billing, "duplicated": duplicated}
     if duplicated:
@@ -65,7 +76,7 @@ def request_upgrade(db: Session, memorial: mem_models.Memorial, plan_key: str) -
     db.add(Notification(
         title=f"Mejora de memorial: {pet} → {target.name}",
         message=f"La familia de {pet} ({tenant}) quiere pasar de {from_name} a {target.name} "
-                f"({eff_price:g} {target.currency}). Coordina el pago y cambia el plan en Memoriales.",
+                f"({charge_text(memorial, target)}). Coordina el pago y cambia el plan en Memoriales.",
         type="memorial_upgrade", recipient_type=RecipientType.admin, priority=NotificationPriority.high,
         action_url="/dashboard/memorials", data={"memorial_id": memorial.id, "plan": key},
     ))
@@ -98,7 +109,7 @@ async def notify_admin_in_background(memorial_id: int, plan_key: str) -> None:
                         "y la familia recibe un correo de confirmación."],
             rows=[("Mascota", m.pet.name if m.pet else "—"), ("Crematorio", m.tenant.name if m.tenant else "—"),
                   ("Plan actual", current.name if current else (m.plan or "—")),
-                  ("Plan pedido", f"{target.name} · {target.price:g} {target.currency}"),
+                  ("Plan pedido", f"{target.name} · {charge_text(m, target)}"),
                   ("Familia", c.name if c else "—"), ("Correo", c.email if c and c.email else "—"),
                   ("Teléfono", c.phone if c and c.phone else "—")],
             kicker="Memoriales",
@@ -109,7 +120,8 @@ async def notify_admin_in_background(memorial_id: int, plan_key: str) -> None:
         db.close()
 
 
-async def send_upgraded_email(memorial_id: int, from_plan: str) -> None:
+async def send_upgraded_email(memorial_id: int, from_plan: str, charge: float | None = None) -> None:
+    """`charge` = lo cobrado por la mejora (la diferencia), calculado antes de cambiar el plan."""
     from app.core.tenant_context import apply_bypass_rls
     from app.database import SessionLocal
     from app.services.email import send_action_email
@@ -147,7 +159,8 @@ async def send_upgraded_email(memorial_id: int, from_plan: str) -> None:
                 "Conserva todo lo que ya tenía: fotos, mensajes, diseño y el mismo enlace. Entra con tu PIN para aprovecharlo.",
             ],
             rows=[("Mascota", m.pet.name), ("Plan", plan.name if plan else "—"),
-                  ("Precio", f"{m.plan_price:g} {m.plan_currency or 'USD'}" if m.plan_price else "—"),
+                  ("Pago por la mejora", memorial_plans.price_text(m.plan_price if charge is None else charge, m.plan_currency)
+                   if m.plan_price else "—"),
                   ("Vigente hasta", until)],
             button_label="Entrar a mi memorial", button_url=gestion,
             footer=f"Ver el memorial: {urls['public_url']}" if urls.get("public_url") else None,

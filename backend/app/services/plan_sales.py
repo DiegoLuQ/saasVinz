@@ -22,6 +22,7 @@ from sqlalchemy import and_, func
 from sqlalchemy.orm import Session
 
 from app import models
+from app.services.agreements import _pct
 from app.services.public_form_config import get_weight_tiers, tier_for_weight, tier_range_text
 from app.services.tenant_monthly_orders import CANCELLED, _species_label
 
@@ -71,7 +72,8 @@ def sale_lines(db: Session, start: datetime, end: datetime, tenant_id: int | Non
     C, P, L, F = models.CremationOC, models.Pet, models.PlanOC, models.CremationFinancial
     q = (db.query(C.id, C.tenant_id, C.created_at, C.weight, C.pet_id, P.species, P.size, F.price_list_id,
                   L.id.label("line_id"), L.plan_id, L.plan_name, L.plan_group, L.cantidad, L.precio_venta,
-                  F.weight_price,
+                  F.weight_price, C.oc_number, C.status, L.precio_costo, F.discount, F.agreement_terms,
+                  models.Plan.cost.label("live_cost"),
                   models.Plan.name.label("live_name"), models.Plan.group_name.label("live_group"))
          .outerjoin(P, P.id == C.pet_id)
          .outerjoin(F, F.cremation_id == C.id)
@@ -132,7 +134,14 @@ def sale_lines(db: Session, start: datetime, end: datetime, tenant_id: int | Non
             without.add(r.id)
             continue
         tier_id, size, kg_range = size_of(r)
+        # Convenio (% en planes) y luego el % manual, como el total de la orden
+        gross = int(r.cantidad or 1) * float(r.precio_venta or 0)
+        terms = r.agreement_terms if isinstance(r.agreement_terms, dict) else {}
+        net = gross * (1 - _pct(terms.get("plans_pct")) / 100) * (1 - _pct(r.discount) / 100)
         lines.append({
+            "oc_number": r.oc_number or r.id, "status": r.status, "discount": gross - net,
+            # Costo guardado en la orden; si no se guardó, el actual del plan (None = sin costo)
+            "cost": float(r.precio_costo or r.live_cost or 0) or None,
             "order_id": r.id, "tenant_id": r.tenant_id, "created_at": r.created_at, "plan_id": r.plan_id,
             "plan": plan_label(r.live_name or r.plan_name, r.live_group if r.live_name else r.plan_group),
             "species": _species_label(r.species), "tier_id": tier_id, "size": size,
@@ -142,19 +151,45 @@ def sale_lines(db: Session, start: datetime, end: datetime, tenant_id: int | Non
     return {"lines": lines, "orders": len(orders), "without_plan": len(without)}
 
 
+def _period(year: int, month: int, months: int):
+    zone = pytz.timezone("America/Santiago")
+    months = max(1, min(months, MAX_MONTHS))
+    return zone, month_start(zone, *shift_month(year, month, -(months - 1))), month_start(zone, *shift_month(year, month, 1))
+
+
+def _local(zone, d: datetime) -> datetime:
+    return (d if d.tzinfo else pytz.utc.localize(d)).astimezone(zone)
+
+
+def _tenant_names(db: Session, lines: list) -> dict:
+    ids = {ln["tenant_id"] for ln in lines}
+    return dict(db.query(models.Tenant.id, models.Tenant.name).filter(models.Tenant.id.in_(ids)).all()) if ids else {}
+
+
+def detail_report(db: Session, year: int, month: int, months: int = 1, tenant_id: int | None = None) -> list[dict]:
+    """Detalle para el CSV: una fila por plan vendido, de la más nueva a la más antigua. Sin datos de la familia."""
+    zone, start, end = _period(year, month, months)
+    lines = sale_lines(db, start, end, tenant_id)["lines"]
+    names = _tenant_names(db, lines)
+    return [{
+        "date": _local(zone, ln["created_at"]).strftime("%d-%m-%Y"), "order": ln["oc_number"],
+        "tenant": names.get(ln["tenant_id"]) or f"#{ln['tenant_id']}", "plan": ln["plan"],
+        "species": ln["species"], "size": ln["size"], "status": ln["status"], "qty": ln["qty"],
+        "price": round(ln["price"]), "discount": round(ln["discount"]),
+        "total": round(ln["qty"] * ln["price"]) - round(ln["discount"]),
+        "cost": round(ln["cost"]) if ln["cost"] is not None else None,
+    } for ln in sorted(lines, key=lambda x: (x["created_at"], x["order_id"]), reverse=True)]
+
+
 def monthly_report(db: Session, year: int, month: int, months: int = 1, tenant_id: int | None = None) -> dict:
     """Informe del SuperAdmin: `months` meses terminando en `year`-`month` (hora de Chile).
     Filas por mes + crematorio + plan + especie + tamaño; la página las agrupa como se elija."""
-    zone = pytz.timezone("America/Santiago")
-    months = max(1, min(months, MAX_MONTHS))
-    start = month_start(zone, *shift_month(year, month, -(months - 1)))
-    end = month_start(zone, *shift_month(year, month, 1))
+    zone, start, end = _period(year, month, months)
     data = sale_lines(db, start, end, tenant_id)
-    names = dict(db.query(models.Tenant.id, models.Tenant.name)
-                 .filter(models.Tenant.id.in_({ln["tenant_id"] for ln in data["lines"]})).all()) if data["lines"] else {}
+    names = _tenant_names(db, data["lines"])
     grouped: dict[tuple, dict] = {}
     for ln in data["lines"]:
-        m = ln["created_at"].astimezone(zone).strftime("%Y-%m")
+        m = _local(zone, ln["created_at"]).strftime("%Y-%m")
         key = (m, ln["tenant_id"], ln["plan_id"], ln["plan"], ln["species"], ln["size"])
         row = grouped.setdefault(key, {
             "month": m, "tenant_id": ln["tenant_id"], "tenant": names.get(ln["tenant_id"]) or f"#{ln['tenant_id']}",

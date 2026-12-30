@@ -253,6 +253,12 @@ class CremationFinancial(Base):
     agreement_terms = Column(JSON, nullable=True)
     # Tabla de precios (promoción) de la solicitud de origen: con kg se usa su tabla
     price_list_id = Column(Integer, ForeignKey("srv_price_lists.id", ondelete="SET NULL"), nullable=True)
+    # Marca de cobro: pending | paid (NULL = sin registro). paid_amount = total al cobrar:
+    # si el total sube después, la diferencia vuelve a quedar por cobrar.
+    payment_status = Column(String(10), nullable=True)
+    payment_method = Column(String(20), nullable=True)
+    paid_at = Column(DateTime(timezone=True), nullable=True)
+    paid_amount = Column(Float, nullable=True)
 
     cremation = relationship("CremationOC", back_populates="financial")
 
@@ -268,6 +274,8 @@ class CremationDetails(Base):
     # Carta de despedida de la familia (máx. 500). Se copia desde la solicitud web
     # al convertirla y se edita en el expediente (también en órdenes sin formulario).
     dedication = Column(String(500), nullable=True)
+    # Por qué se canceló la orden (opcional; solo órdenes canceladas)
+    cancel_reason = Column(String(300), nullable=True)
 
     cremation = relationship("CremationOC", back_populates="details")
 

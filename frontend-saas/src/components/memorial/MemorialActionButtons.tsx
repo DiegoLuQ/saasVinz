@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from 'react';
-import { Star, Share2, Download, Loader2 } from 'lucide-react';
+import { Star, Share2, Download, Loader2, TreePine } from 'lucide-react';
 import SocialShareCard from './SocialShareCard';
 import { type Locale } from '@/lib/translations';
 
@@ -59,16 +59,18 @@ export default function MemorialActionButtons({
     };
 
     const btnClass =
-        "px-5 py-3 bg-white/85 dark:bg-white/10 backdrop-blur-md text-slate-800 dark:text-white rounded-full font-semibold text-xs tracking-wider shadow-[0_2px_12px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_20px_rgba(0,0,0,0.1)] hover:bg-white dark:hover:bg-white/20 hover:-translate-y-0.5 transition-all duration-300 flex items-center gap-2 border border-slate-200/60 dark:border-white/15";
+        "w-full px-3 sm:px-4 py-3 min-h-12 bg-white text-slate-900 font-bold text-[13px] sm:text-sm leading-tight tracking-normal rounded-full border border-slate-300 shadow-md hover:shadow-lg hover:-translate-y-0.5 transition-all duration-300 flex items-center justify-center gap-2";
 
     return (
-        <div className="flex flex-wrap justify-center gap-2.5 w-full">
+        <div className="flex flex-wrap justify-center gap-2.5 w-full" style={{ fontFamily: "'Quicksand', sans-serif" }}>
+            {/* Dos por fila; si queda uno suelto, ocupa la fila completa */}
+            <div className="grid grid-cols-2 gap-2.5 w-full max-w-md [&>button:last-of-type:nth-of-type(odd)]:col-span-2">
             {/* Send Kiss Button (Greeting to Heaven) */}
             <button
                 onClick={onSendKiss}
                 className={btnClass}
             >
-                <Star size={14} className="text-[#c5a059]" fill="currentColor" />
+                <Star size={17} className="shrink-0 text-amber-600" fill="currentColor" />
                 {t.mem_send_kiss || "Saludo al cielo"}
             </button>
 
@@ -77,7 +79,7 @@ export default function MemorialActionButtons({
                 onClick={onShare}
                 className={btnClass}
             >
-                <Share2 size={14} className="opacity-70" />
+                <Share2 size={17} className="shrink-0 text-amber-600" />
                 {t.mem_share}
             </button>
 
@@ -90,9 +92,9 @@ export default function MemorialActionButtons({
                     className={btnClass}
                 >
                     {downloadingImg ? (
-                        <Loader2 size={14} className="animate-spin text-[#c5a059]" />
+                        <Loader2 size={17} className="shrink-0 animate-spin text-amber-600" />
                     ) : (
-                        <Download size={14} className="text-[#c5a059]" />
+                        <Download size={17} className="shrink-0 text-amber-600" />
                     )}
                     {locale === 'en' ? 'Download Photo' : 'Descargar Imagen'}
                 </button>
@@ -107,6 +109,24 @@ export default function MemorialActionButtons({
                 externalBtnClass={btnClass}
                 mainImage={mainImage}
             />
+            </div>
+
+            {/* Solo llega si hoy se ve en el jardín: la familia lo activó y el crematorio participa */}
+            {memorial?.garden_url && (
+                <div className="basis-full flex justify-center pt-1">
+                    <a
+                        href={memorial.garden_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center justify-center gap-2.5 px-6 py-3.5 rounded-full bg-gradient-to-br from-emerald-700 to-emerald-900 border border-emerald-400/60 !text-white text-sm sm:text-base font-bold text-center shadow-lg shadow-emerald-950/30 hover:from-emerald-600 hover:to-emerald-800 hover:-translate-y-0.5 transition-all duration-300"
+                    >
+                        <TreePine size={18} className="text-amber-300 shrink-0" aria-hidden />
+                        {locale === 'en'
+                            ? `Visit ${mascota?.name || 'their place'} in the Vinzer Garden`
+                            : `Visitar a ${mascota?.name || 'tu compañero'} en el Jardín Vinzer`}
+                    </a>
+                </div>
+            )}
         </div>
     );
 }

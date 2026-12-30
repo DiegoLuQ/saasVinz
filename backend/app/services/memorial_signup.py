@@ -1,4 +1,7 @@
-"""Memoriales vendidos directamente por Vinzer (planes Mensual / Anual / Eterno).
+"""Memoriales creados directamente en Vinzer: el gratis y los planes de pago.
+
+El gratis (`FREE_KEY`) es el mismo plan Partner de los crematorios (mismos límites, editables en
+Admin → Memoriales → Planes y precios) y se publica al instante, porque no hay pago que confirmar.
 
 Dos caminos con el mismo formulario:
 - la familia, en memorial.<dominio>/crear (público con reCAPTCHA, o con un enlace de
@@ -14,10 +17,9 @@ from __future__ import annotations
 
 import logging
 import os
-import random
 import re
+import unicodedata
 import shutil
-import string
 from datetime import datetime, timedelta
 from uuid import uuid4
 
@@ -27,8 +29,9 @@ from sqlalchemy.orm import Session
 from app import models
 from app.api.internal.memorials import models as mem_models
 from app.core.tenant_context import apply_bypass_rls, apply_tenant_rls
-from app.services import memorial_melodies as melodies
-from app.services import memorial_plans
+from app.services import garden, memorial_melodies as melodies
+from app.services import memorial_pin, memorial_plans
+from app.utils import tz
 from app.utils.r2 import normalize_image_url
 from app.utils.sanitize import sanitize_text
 
@@ -39,6 +42,11 @@ MEMORIAL_TENANT_SLUG = os.getenv("MEMORIAL_TENANT_SLUG", "vinzer-pet")
 FALLBACK_TENANT_ID = 1
 MAX_PHOTOS = 3
 MAX_PHOTO_BYTES = 12 * 1024 * 1024
+PHOTO_FORMATS = {"JPEG", "PNG", "WEBP"}
+MAX_NAME = 50      # mascota y familia
+MAX_SPECIES = 40
+MAX_MESSAGE = 500  # igual que al editarla en la gestión (MemorialUpdate)
+FREE_KEY = "gratis"
 SCENARIOS = ("normal", "altar", "cielo", "constelacion")
 THEMES = ("claro", "oscuro", "cielo", "nocturno", "dorado")
 EFFECTS = ("ninguna", "nieve", "estrellas", "flores")
@@ -48,7 +56,11 @@ SCENARIO_DEFAULTS = {
     "cielo": ("cielo", "estrellas"),
     "constelacion": ("nocturno", "estrellas"),
 }
-EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+EMAIL_RE = re.compile(r"^[a-z0-9._%+'-]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,24}$")
+# Letras de cualquier idioma, números y signos propios de un nombre; al menos una letra
+NAME_RE = re.compile(r"^(?=.*[^\W\d_])[^\W_](?:[^\W_]|[ .,'’&()-])*$")
+PHONE_RE = re.compile(r"^\+?[\d\s()-]+$")
+MAX_PHONE = 10
 
 
 def memorial_tenant_id(db: Session) -> int:
@@ -58,7 +70,7 @@ def memorial_tenant_id(db: Session) -> int:
 
 
 def _pin() -> str:
-    return "".join(random.choices(string.digits, k=6))
+    return memorial_pin.new_pin()
 
 
 def available_plans(db: Session) -> list[dict]:
@@ -73,16 +85,37 @@ def available_plans(db: Session) -> list[dict]:
     return out
 
 
+def free_plan(db: Session) -> dict | None:
+    """El memorial gratis del formulario = plan Partner, sin precio."""
+    p = memorial_plans.partner_plan(db)
+    if not p:
+        return None
+    features = memorial_plans.features_of(p)
+    return {**memorial_plans.serialize(p), "key": FREE_KEY, "name": "Gratis", "price": 0, "original_price": 0,
+            "final_price": 0, "discount_percent": 0, "discount_label": None, "currency": "CLP",
+            "billing": memorial_plans.BILLING_INCLUDED, "highlight": False, "is_active": True,
+            "description": "Un memorial sencillo y lleno de cariño, sin costo.",
+            "max_images": features["max_images"], "days": None}
+
+
+def _plan(db: Session, key: str):
+    if key == FREE_KEY:
+        return memorial_plans.partner_plan(db)
+    plan = memorial_plans.get_vinzer_plan(db, key)
+    return plan if plan and plan.is_active else None
+
+
 def options(db: Session) -> dict:
     """Lo que necesita el formulario: planes, melodías de la biblioteca y límites."""
     apply_bypass_rls(db)
     return {
-        "plans": available_plans(db),
+        "plans": [p for p in (free_plan(db), *available_plans(db)) if p],
         "melodies": melodies.list_melodies(db),
         "scenarios": list(SCENARIOS),
         "themes": list(THEMES),
         "effects": list(EFFECTS),
         "max_photos": MAX_PHOTOS,
+        "garden": garden.enabled(),
     }
 
 
@@ -90,45 +123,92 @@ def _clean(value, max_len: int) -> str:
     return (sanitize_text(str(value or "")) or "").strip()[:max_len]
 
 
+def _limited(value, max_len: int, label: str) -> str:
+    """Texto limpio; si es demasiado largo avisa, en vez de cortarlo en silencio."""
+    # NFC: «é» cuenta como una letra aunque el teclado la mande como e + tilde
+    text = unicodedata.normalize("NFC", value).strip() if isinstance(value, str) else ""
+    if len(text) > max_len:
+        raise HTTPException(400, f"{label}: máximo {max_len} caracteres.")
+    return _clean(text, max_len)
+
+
+def _name(value, label: str, missing: str) -> str:
+    text = _limited(value, MAX_NAME, label)
+    if not text:
+        raise HTTPException(400, missing)
+    if not NAME_RE.match(text):
+        raise HTTPException(400, f"{label}: usa solo letras, números y espacios.")
+    return text
+
+
 def _parse_date(value) -> datetime | None:
     if not value:
         return None
     try:
-        return datetime.strptime(str(value)[:10], "%Y-%m-%d")
+        date = datetime.strptime(str(value), "%Y-%m-%d")
     except ValueError:
         raise HTTPException(400, "Fecha inválida (usa AAAA-MM-DD).")
+    if date.year < 1950 or date.date() > tz.get_now().date():
+        raise HTTPException(400, "Revisa las fechas: no pueden ser futuras ni anteriores a 1950.")
+    return date
+
+
+def _check_photo(photo: UploadFile) -> None:
+    """Que sea una imagen de verdad (se mira el contenido, no lo que diga el navegador)."""
+    from PIL import Image
+    photo.file.seek(0, os.SEEK_END)
+    size = photo.file.tell()
+    photo.file.seek(0)
+    if size > MAX_PHOTO_BYTES:
+        raise HTTPException(400, "Cada foto debe pesar menos de 12 MB.")
+    try:
+        with Image.open(photo.file) as img:
+            fmt = img.format
+            img.verify()
+    except Exception:  # noqa: BLE001 - PIL lanza de todo según cómo venga dañado el archivo
+        fmt = None
+    finally:
+        photo.file.seek(0)
+    if fmt not in PHOTO_FORMATS:
+        raise HTTPException(400, "Una de las fotos no se puede leer. Usa JPG, PNG o WebP.")
 
 
 def validate(db: Session, data: dict, photos: list[UploadFile]) -> dict:
     """Valida y normaliza los datos del formulario. Lanza 400 con un mensaje claro."""
-    family = data.get("family") or {}
-    pet = data.get("pet") or {}
-    design = data.get("design") or {}
+    family, pet, design = (v if isinstance(v, dict) else {} for v in (data.get("family"), data.get("pet"), data.get("design")))
     out = {
-        "family_name": _clean(family.get("name"), 120),
-        "email": _clean(family.get("email"), 160).lower(),
-        "phone": _clean(family.get("phone"), 30),
-        "pet_name": _clean(pet.get("name"), 60),
-        "species": _clean(pet.get("species"), 40) or "Mascota",
+        "pet_name": _name(pet.get("name"), "Nombre de la mascota", "Falta el nombre de la mascota."),
+        "species": _limited(pet.get("species"), MAX_SPECIES, "Especie") or "Mascota",
+        "family_name": _name(family.get("name"), "Tu nombre", "Falta el nombre de la familia."),
+        "email": _limited(family.get("email"), 160, "Correo").lower(),
+        "phone": _limited(family.get("phone"), 20, "WhatsApp"),
         "birth_date": _parse_date(pet.get("birth_date")),
         "death_date": _parse_date(pet.get("death_date")),
-        "message": _clean(data.get("message"), 1000),
+        "message": _limited(data.get("message"), MAX_MESSAGE, "Dedicatoria"),
         "plan": str(data.get("plan") or "").strip().lower(),
+        # La casilla viene marcada en el formulario; sin el dato no se publica en el jardín
+        "garden": data.get("garden") is True,
     }
-    if not out["family_name"]:
-        raise HTTPException(400, "Falta el nombre de la familia.")
+    if not NAME_RE.match(out["species"]):
+        raise HTTPException(400, "Especie: usa solo letras, números y espacios.")
     if not EMAIL_RE.match(out["email"]):
         raise HTTPException(400, "Correo inválido: ahí te llegará el PIN del memorial.")
-    if not out["pet_name"]:
-        raise HTTPException(400, "Falta el nombre de la mascota.")
-    if out["plan"] not in {p["key"] for p in available_plans(db)}:
+    if out["phone"]:
+        digits = re.sub(r"\D", "", out["phone"])
+        if re.match(r"^569\d{8}$", digits):  # llegó con +56: se guarda sin él
+            digits = digits[2:]
+        if not PHONE_RE.match(out["phone"]) or not 8 <= len(digits) <= MAX_PHONE:
+            raise HTTPException(400, f"Revisa tu WhatsApp: solo números, hasta {MAX_PHONE}. Ejemplo: 9 1234 5678.")
+        out["phone"] = digits
+    plan = _plan(db, out["plan"])
+    if not plan:
         raise HTTPException(400, "Elige uno de los planes disponibles.")
     if out["birth_date"] and out["death_date"] and out["birth_date"] > out["death_date"]:
         raise HTTPException(400, "La fecha de nacimiento no puede ser posterior a la de partida.")
 
     scenario = design.get("scenario") if design.get("scenario") in SCENARIOS else "normal"
     # Solo un escenario que incluya el plan elegido (Admin → Memoriales → Planes)
-    allowed = memorial_plans.features_of(memorial_plans.get_vinzer_plan(db, out["plan"]))["scenarios"]
+    allowed = memorial_plans.features_of(plan)["scenarios"]
     if scenario not in allowed:
         raise HTTPException(400, "Ese diseño no está incluido en el plan elegido.")
     theme_default, effect_default = SCENARIO_DEFAULTS[scenario]
@@ -155,8 +235,7 @@ def validate(db: Session, data: dict, photos: list[UploadFile]) -> dict:
     if len(photos) > MAX_PHOTOS:
         raise HTTPException(400, f"Máximo {MAX_PHOTOS} fotos.")
     for p in photos:
-        if not (p.content_type or "").startswith("image/"):
-            raise HTTPException(400, "Solo se aceptan imágenes (JPG, PNG, WebP o HEIC).")
+        _check_photo(p)
     out["photos"] = photos
     return out
 
@@ -239,16 +318,19 @@ def create(db: Session, v: dict, *, source: str, activate: bool = False, invite=
         main_image_url=urls[0],
     )
     # Precio congelado al momento de pedirlo; la vigencia corre al activarse
-    memorial_plans.assign(memorial, memorial_plans.get_vinzer_plan(db, v["plan"]), start_period=False)
+    memorial_plans.assign(memorial, _plan(db, v["plan"]), start_period=False)
     db.add(memorial)
     db.flush()
     if activate:
         activate_memorial(memorial)
+    if v["garden"]:
+        garden.authorize_new(db, memorial)
     if invite is not None:
         invite.used_at = datetime.now()
         invite.memorial_id = memorial.id
     db.commit()
     db.refresh(memorial)
+    garden.notify(memorial)
     return memorial
 
 
@@ -284,7 +366,7 @@ async def after_create(memorial_id: int, activated: bool) -> None:
     from app.api.internal.common.models import Notification, NotificationPriority, RecipientType
     from app.database import SessionLocal
     from app.services.email import notification_recipients, send_action_email
-    from app.services.memorial_notifications import _memorial_base_url, send_memorial_welcome_email
+    from app.services.memorial_notifications import MEMORIAL_SENDER, _memorial_base_url, send_memorial_welcome_email
 
     db = SessionLocal()
     try:
@@ -298,8 +380,11 @@ async def after_create(memorial_id: int, activated: bool) -> None:
         customer = pet.customer
         plan = memorial_plans.plan_of(db, m)
         period = {"yearly": " / año", "one_time": " pago único"}.get(m.plan_billing or "", "")
-        plan_label = (f"{plan.name} · {m.plan_price:g} {m.plan_currency or 'USD'}{period}"
-                      if plan and m.plan_price is not None else (m.plan or "—"))
+        if plan and plan.kind == memorial_plans.KIND_PARTNER:
+            plan_label = "Gratis"
+        else:
+            plan_label = (f"{plan.name} · {memorial_plans.price_text(m.plan_price, m.plan_currency)}{period}"
+                          if plan and m.plan_price is not None else (m.plan or "—"))
         gestion = f"{_memorial_base_url()}/memorials/m/{m.id_recuerdo}/login"
 
         if activated:
@@ -310,20 +395,21 @@ async def after_create(memorial_id: int, activated: bool) -> None:
                 await send_action_email(
                     to=customer.email,
                     subject=f"🕊️ Recibimos el memorial de {pet.name}",
-                    title=f"El memorial de {pet.name} está creado",
+                    title=f"Estamos cuidando el recuerdo de {pet.name}",
                     paragraphs=[
-                        f"Hola {(customer.name or '').split(' ')[0] or 'familia'}:",
-                        f"Gracias por confiarnos el recuerdo de {pet.name}. Su memorial ya está creado y se publicará "
-                        "en cuanto confirmemos el pago del plan elegido.",
-                        "Te escribiremos por WhatsApp para coordinarlo. Mientras tanto puedes entrar con tu PIN y "
-                        "seguir ajustando fotos, diseño y música.",
-                        f"Tu PIN de administración es: {m.access_key}",
+                        f"Hola, {(customer.name or '').split(' ')[0] or 'familia'}:",
+                        f"Sabemos cuánto duele despedirse. Gracias por confiarnos algo tan valioso como el recuerdo de {pet.name}.",
+                        "Su memorial ya está creado, con las fotos y palabras que elegiste. Lo publicaremos en cuanto "
+                        "confirmemos el pago del plan; te escribiremos por WhatsApp para coordinarlo, sin apuro.",
+                        "Mientras tanto puedes entrar con tu PIN y seguir cuidando cada detalle a tu ritmo.",
                     ],
-                    rows=[("Mascota", pet.name), ("Plan", plan_label), ("PIN", m.access_key or "—")],
+                    rows=[("En memoria de", pet.name), ("Plan", plan_label), ("Tu PIN", m.access_key or "—")],
+                    image_url=m.main_image_url if (m.main_image_url or "").startswith("http") else None,
                     button_label="Coordinar el pago por WhatsApp" if wa else "Entrar a mi memorial",
                     button_url=wa or gestion,
-                    footer=f"Para editar tu memorial entra a {gestion} con tu PIN. Guarda este correo.",
-                    kicker="Memorial · Vinzer",
+                    footer=f"Guarda este correo. Para entrar a tu memorial: {gestion}\n\nCon cariño, el equipo de Vinzer Memorial.",
+                    kicker=MEMORIAL_SENDER,
+                    from_name=MEMORIAL_SENDER,
                 )
             except Exception:  # noqa: BLE001
                 logger.exception("No se pudo enviar el correo de memorial recibido (%s)", memorial_id)

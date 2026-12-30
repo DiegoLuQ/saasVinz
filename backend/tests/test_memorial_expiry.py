@@ -10,6 +10,13 @@ from app.services import memorial_expiry, memorial_plans
 from tests.test_memorial_phase2 import _vinzer_memorial
 
 
+def _yearly(db, m):
+    """Contrato anual anterior al pago único (2026-12-27): conserva su precio y su vigencia."""
+    m.plan_price, m.plan_currency, m.plan_billing = 39, "USD", "yearly"
+    m.valid_until = datetime.now() + timedelta(days=365)
+    db.commit()
+
+
 def _fill(db, m, n_img=6, n_ded=8):
     m.lista_imagenes = [f"https://cdn.test/foto-{i}.webp" for i in range(n_img)]
     m.main_image_url = m.lista_imagenes[2]
@@ -22,6 +29,7 @@ def _fill(db, m, n_img=6, n_ded=8):
 
 def test_vencido_muestra_vista_reducida_y_no_recibe_mensajes(client, world, auth, db):
     m, pin = _vinzer_memorial(client, auth, db, plan="recuerdo", pet="Vence")
+    _yearly(db, m)
     _fill(db, m)
     url = f"/api/internal/memorials/{m.id_recuerdo}"
     full = client.get(url).json()
@@ -66,6 +74,7 @@ def test_pago_unico_no_vence(client, world, auth, db):
 
 def test_aviso_un_mes_antes_una_sola_vez(client, world, auth, db, sent_emails):
     m, _ = _vinzer_memorial(client, auth, db, plan="eterno", pet="Avisame")
+    _yearly(db, m)
     m.valid_until = datetime.now() + timedelta(days=20)
     m.expiry_notice_for = None
     db.commit()
