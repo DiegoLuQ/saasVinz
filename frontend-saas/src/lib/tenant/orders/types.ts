@@ -86,6 +86,8 @@ export interface Cremation {
         monto_comision: number;
     };
     oc_number?: number;
+    /** Motivo escrito al cancelar (se envía al guardar) */
+    cancel_reason?: string;
     verification_code?: string;
 }
 
@@ -198,8 +200,11 @@ export function statusRank(raw?: string | null): number | null {
 /** Opciones del selector sin retroceder respecto del estado guardado (retroceder = botón «Retroceder», solo dueño). */
 export function forwardStatusOptions(savedStatus?: string | null) {
     const min = statusRank(savedStatus);
-    if (min === null) return statusOptions;
+    // Cancelada: quedó sin planes ni servicios, no se reactiva (el backend responde 409)
+    if (min === null) return statusOptions.filter((o) => o.value === 'cancelado');
     return statusOptions.filter((o) => {
+        // Entregar una orden existente es «Finalizar» en la última fase (avisa a la familia)
+        if (o.value === 'entregado' && savedStatus && min < 2) return false;
         const r = statusRank(o.value);
         return r === null || r >= min;
     });

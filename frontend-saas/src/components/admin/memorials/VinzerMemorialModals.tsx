@@ -14,7 +14,7 @@ import {
     Building2, Eye, EyeOff, Minus, Plus, AlertCircle, Tags, ArrowLeft, Percent
 } from 'lucide-react';
 import { apiRequest } from '@/lib/admin/api';
-import { SCENARIO_LABELS, SCENARIO_ORDER, scenariosOf } from '@/lib/memorialPlans';
+import { SCENARIO_LABELS, SCENARIO_ORDER, scenariosOf, useMemorialPlans } from '@/lib/memorialPlans';
 import MemorialCreateForm, { type MemorialCreateResult, type MemorialSignupOptions } from '@/components/memorial/create/MemorialCreateForm';
 
 function Shell({
@@ -110,7 +110,7 @@ export function NewMemorialModal({ onClose, onCreated }: { onClose: () => void; 
                             <input type="checkbox" className="mt-0.5 h-4 w-4 accent-amber-500" checked={activate} onChange={(e) => setActivate(e.target.checked)} />
                             <span>
                                 <b>Activar ahora</b> (pago ya recibido). Se fija la vigencia del plan y la familia recibe el correo con el enlace y el PIN.
-                                Sin marcar queda pendiente; lo activas después cambiando su estado a ACTIVE.
+                                El memorial gratis se publica siempre al crearlo. Con un plan de pago, sin marcar queda pendiente; lo activas después cambiando su estado a ACTIVE.
                             </span>
                         </label>
                     }
@@ -137,6 +137,7 @@ const STATUS_CLS: Record<Invite['status'], string> = {
 };
 
 export function MemorialInvitesModal({ onClose }: { onClose: () => void }) {
+    const memorialPlans = useMemorialPlans();
     const [invites, setInvites] = useState<Invite[] | null>(null);
     const [plan, setPlan] = useState('');
     const [note, setNote] = useState('');
@@ -191,9 +192,7 @@ export function MemorialInvitesModal({ onClose }: { onClose: () => void }) {
                 <input className={field} maxLength={200} placeholder="Nota (p. ej. Familia Soto)" value={note} onChange={(e) => setNote(e.target.value)} />
                 <select className={field} value={plan} onChange={(e) => setPlan(e.target.value)}>
                     <option value="" className="bg-slate-900">La familia elige</option>
-                    <option value="mensual" className="bg-slate-900">Mensual</option>
-                    <option value="anual" className="bg-slate-900">Anual</option>
-                    <option value="eterno" className="bg-slate-900">Eterno</option>
+                    {memorialPlans.map((p) => <option key={p.key} value={p.key} className="bg-slate-900">{p.name}</option>)}
                 </select>
                 <select className={field} value={days} onChange={(e) => setDays(Number(e.target.value))}>
                     {[3, 7, 15, 30].map((d) => <option key={d} value={d} className="bg-slate-900">{d} días</option>)}
@@ -215,7 +214,7 @@ export function MemorialInvitesModal({ onClose }: { onClose: () => void }) {
                         <div className="min-w-0 flex-1">
                             <p className="truncate text-sm font-bold text-white">{inv.note || 'Sin nota'}</p>
                             <p className="text-xs text-white/45">
-                                {inv.plan ? `Plan ${inv.plan}` : 'Plan a elección'} · vence {new Date(inv.expires_at).toLocaleDateString('es-CL')}
+                                {inv.plan ? `Plan ${memorialPlans.find((p) => p.key === inv.plan)?.name || inv.plan}` : 'Plan a elección'} · vence {new Date(inv.expires_at).toLocaleDateString('es-CL')}
                             </p>
                         </div>
                         <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-black uppercase ${STATUS_CLS[inv.status]}`}>{inv.status}</span>
@@ -767,8 +766,8 @@ function PlanEditorCard({ plan, onSaved }: { plan: CatalogPlan; onSaved: (p: Cat
                     })}
                 </div>
 
-                {/* 5. Reglas de Conservación al Vencer */}
-                <div className="rounded-2xl bg-amber-500/[0.04] border border-amber-500/20 p-3.5 space-y-2.5">
+                {/* 5. Reglas de Conservación al Vencer: solo los planes anuales vencen */}
+                {!partner && draft.billing === 'yearly' && <div className="rounded-2xl bg-amber-500/[0.04] border border-amber-500/20 p-3.5 space-y-2.5">
                     <div className="flex items-center gap-2 text-amber-300/90 text-[11px] font-bold">
                         <Clock size={13} className="shrink-0" />
                         <span>Conservación mínima si vence el periodo del memorial</span>
@@ -794,7 +793,7 @@ function PlanEditorCard({ plan, onSaved }: { plan: CatalogPlan; onSaved: (p: Cat
                             );
                         })}
                     </div>
-                </div>
+                </div>}
             </div>
 
             {/* Footer de guardado */}

@@ -561,9 +561,9 @@ export function useOrderForm(options: UseOrderFormOptions = {}) {
         setOriginalCremation(prev => (prev ? { ...prev, status } : prev));
     }, []);
 
-    const handleConfirmCancel = useCallback(() => {
+    const handleConfirmCancel = useCallback((reason: string) => {
         if (tempStatus) {
-            setCurrentCremation(prev => ({ ...prev, status: tempStatus }));
+            setCurrentCremation(prev => ({ ...prev, status: tempStatus, cancel_reason: reason }));
         }
         setShowCancelModal(false);
         setTempStatus(null);
@@ -1167,6 +1167,7 @@ export function useOrderForm(options: UseOrderFormOptions = {}) {
                     ? zonedInputToUtcISO(currentCremation.scheduled_at, timeZone)
                     : null,
                 notes: currentCremation.notes,
+                ...(currentCremation.status === 'cancelado' && currentCremation.cancel_reason ? { cancel_reason: currentCremation.cancel_reason } : {}),
                 images: currentCremation.images || [],
                 weight: currentCremation.weight || null,
                 weight_price: currentCremation.weight_price || 0,

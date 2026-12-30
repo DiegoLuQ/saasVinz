@@ -1,7 +1,7 @@
 """Formulario público para crear un memorial de Vinzer (memorial.<dominio>/crear).
 
 Sin invitación exige reCAPTCHA; con `invite` (enlace de un solo uso generado en
-Admin → Memoriales) no. El memorial queda pendiente de pago (ver app/services/memorial_signup.py).
+Admin → Memoriales) no. El de un plan de pago queda pendiente; el gratis se publica al instante (ver app/services/memorial_signup.py).
 """
 import json
 from datetime import datetime, timezone
@@ -15,6 +15,7 @@ from app.core.config import settings
 from app.core.rate_limiter import limiter
 from app.database import get_db
 from app.services import memorial_signup as svc
+from app.services.memorial_notifications import build_memorial_urls
 from app.services.recaptcha import verify_recaptcha
 
 router = APIRouter()
@@ -77,12 +78,14 @@ async def submit(
         raise HTTPException(403, "Verificación de seguridad fallida. Intenta de nuevo.")
 
     values = svc.validate(db, payload, photos)
-    memorial = svc.create(db, values, source="invitacion" if inv else "web", invite=inv)
-    background_tasks.add_task(svc.after_create, memorial.id, False)
+    free = values["plan"] == svc.FREE_KEY
+    memorial = svc.create(db, values, source="invitacion" if inv else "web", activate=free, invite=inv)
+    background_tasks.add_task(svc.after_create, memorial.id, free)
     return {
         "id_recuerdo": str(memorial.id_recuerdo),
         "short_code": memorial.short_code,
         "pin": memorial.access_key,
-        "plan": memorial.plan,
-        "status": "pending",
+        "plan": values["plan"],
+        "status": "active" if free else "pending",
+        "url": build_memorial_urls(memorial, memorial.tenant)["public_url"],
     }

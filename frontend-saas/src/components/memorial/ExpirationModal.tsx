@@ -115,7 +115,7 @@ export const ExpirationModal: React.FC<ExpirationModalProps> = ({
                                         <MessageCircle size={16} /> {pending ? (isEn ? 'Confirm payment on WhatsApp' : 'Confirmar el pago por WhatsApp') : (isEn ? 'Renew on WhatsApp' : 'Renovar por WhatsApp')}
                                     </span>
                                     <span className="mt-0.5 text-xs font-semibold opacity-80">
-                                        {label} · {formatPrice(planPrice!)} {planCurrency || 'USD'} {planPeriod(planBilling || 'yearly', isEn)}
+                                        {label} · ${formatPrice(planPrice!, isEn)} {planCurrency || 'USD'} {planPeriod(planBilling || 'yearly', isEn)}
                                         {!pending && (isEn ? ' · same price' : ' · mismo precio')}
                                     </span>
                                 </a>
@@ -124,7 +124,7 @@ export const ExpirationModal: React.FC<ExpirationModalProps> = ({
                                     <a key={p.key} href={whatsappLink(waText(p.name))} target="_blank" rel="noopener noreferrer"
                                         className={`flex w-full items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-left text-sm transition-colors ${p.highlight ? 'border-amber-400/50 bg-amber-400/10 hover:bg-amber-400/20' : 'border-white/10 hover:bg-white/5'}`}>
                                         <span className="flex items-center gap-2 font-semibold"><Heart size={15} className="text-amber-300" /> {p.name}</span>
-                                        <span className="text-xs text-slate-300">{formatPrice(p.price)} {p.currency} {planPeriod(p.billing, isEn)}</span>
+                                        <span className="text-xs text-slate-300">${formatPrice(p.price, isEn)} {p.currency} {planPeriod(p.billing, isEn)}</span>
                                     </a>
                                 ))
                             )}

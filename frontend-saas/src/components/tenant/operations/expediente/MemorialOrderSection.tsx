@@ -10,7 +10,6 @@ import {
     Globe,
     Settings,
     MessageCircle,
-    RotateCw,
     ShieldCheck,
     Heart,
     Loader2,
@@ -71,7 +70,6 @@ export default function MemorialOrderSection({
     const [copiedLink, setCopiedLink] = useState(false);
     const [copiedPin, setCopiedPin] = useState(false);
     const [copiedGestion, setCopiedGestion] = useState(false);
-    const [resettingPin, setResettingPin] = useState(false);
 
     const petId = pet?.id;
     const petName = (pet?.name || 'la mascota').trim();
@@ -169,25 +167,6 @@ export default function MemorialOrderSection({
             setCopiedGestion(true);
             setTimeout(() => setCopiedGestion(false), 2000);
             showToast('Enlace de gestión copiado.', 'success');
-        }
-    };
-
-    const handleResetPin = async () => {
-        if (!activeUuid || resettingPin) return;
-        setResettingPin(true);
-        try {
-            const updated = await apiRequest(`/api/internal/memorials/${activeUuid}/reset-pin`, {
-                method: 'POST',
-            });
-            if (updated) {
-                refetch();
-                if (onUpdated) onUpdated();
-                showToast(`Nuevo PIN generado: ${updated.access_key}`, 'success');
-            }
-        } catch (err: any) {
-            showToast(err?.message || 'Error al restablecer el PIN', 'error');
-        } finally {
-            setResettingPin(false);
         }
     };
 
@@ -351,16 +330,6 @@ export default function MemorialOrderSection({
                                     <Lock size={11} className="text-amber-500" />
                                     PIN de Gestión
                                 </label>
-                                <button
-                                    type="button"
-                                    onClick={handleResetPin}
-                                    disabled={resettingPin}
-                                    title="Regenerar PIN"
-                                    className="text-[10px] text-amber-600 dark:text-amber-400 hover:underline flex items-center gap-1 cursor-pointer disabled:opacity-50"
-                                >
-                                    <RotateCw size={10} className={resettingPin ? 'animate-spin' : ''} />
-                                    Nuevo
-                                </button>
                             </div>
                             <div className="flex items-center gap-1.5">
                                 <div className="flex-1 bg-white dark:bg-black/30 border border-slate-200 dark:border-white/10 rounded-lg px-2.5 py-1.5 font-mono text-center font-bold text-sm tracking-[0.25em] text-amber-600 dark:text-amber-400 select-all">
@@ -390,10 +359,10 @@ export default function MemorialOrderSection({
                             <button
                                 type="button"
                                 onClick={() => handleCopy(gestionUrl, 'gestion')}
-                                className="px-2 py-1 rounded-lg bg-white dark:bg-white/10 border border-slate-200 dark:border-white/10 text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 transition flex items-center gap-1 cursor-pointer"
+                                className="px-2.5 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 border border-amber-500 text-[11px] font-bold text-slate-950 shadow-sm transition flex items-center gap-1.5 cursor-pointer"
                             >
-                                {copiedGestion ? <Check size={11} className="text-emerald-500" /> : <Copy size={11} />}
-                                Copiar link familiar
+                                {copiedGestion ? <Check size={12} /> : <Copy size={12} />}
+                                {copiedGestion ? 'Link copiado' : 'Copiar link familiar'}
                             </button>
                             <a
                                 href={gestionUrl}

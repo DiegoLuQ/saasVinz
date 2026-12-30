@@ -583,7 +583,7 @@ def test_resumen_ordenes_abiertas_pull(client, auth, db, world, ultra, live, cle
     assert _get_open_orders(client, "acc_no_existe").status_code == 404
 
     # Sin grupo elegido para el evento = enabled false y sin órdenes
-    tag = uuid.uuid4().hex[:6]
+    tag = "1" + uuid.uuid4().hex[:5]  # empieza con número: el nombre se guarda con mayúscula inicial
     oid = _open_order(client, auth("a"), tag)
     done = _open_order(client, auth("a"), tag + "x", status="entregado")
     body = _get_open_orders(client, code).json()

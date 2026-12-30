@@ -8,8 +8,6 @@ from pydantic import BaseModel, EmailStr, Field
 from typing import Optional
 from sqlalchemy.orm import Session
 import uuid
-import random
-import string
 from datetime import datetime, timedelta
 import os
 
@@ -119,8 +117,8 @@ async def submit_contact_form(
         db.flush()
 
     # 2.3 Create Initial Memorial (Draft/Processing)
-    # Generate a random 6-digit PIN
-    pin = ''.join(random.choices(string.digits, k=6))
+    from app.services.memorial_pin import new_pin
+    pin = new_pin()
     
     memorial = db.query(models.Memorial).filter(models.Memorial.id_mascota == pet.id).first()
     if not memorial:

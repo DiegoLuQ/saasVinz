@@ -727,6 +727,7 @@ def create_services_from_submission(
             cremation_id=db_cremation.id,
             tenant_id=tenant_id,
             total_price=total_price,
+            payment_status="pending",
             total_cost=total_cost,
             discount=0.0,
             weight_price=weight_price,

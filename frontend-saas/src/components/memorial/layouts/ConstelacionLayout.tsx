@@ -4,7 +4,7 @@ import { Sparkles, Star, Compass, Flame } from 'lucide-react';
 import MemorialActionButtons from '@/components/memorial/MemorialActionButtons';
 import MemorialCandleRow from '@/components/memorial/MemorialCandleRow';
 import MemorialCloud from '@/components/memorial/MemorialCloud';
-import { getLifeDates, nameSizeClass, seededRandom, isDarkSurface, getMemorialThemeStyles, getMemorialAtmosphereBg } from '@/lib/memorialDesign';
+import { getLifeDates, nameSizeClass, seededRandom, isDarkSurface, getMemorialAtmosphereBg } from '@/lib/memorialDesign';
 import { ritualLabel, type RitualProps } from '@/lib/memorialRituals';
 
 /**
@@ -31,7 +31,6 @@ export default function ConstelacionLayout(props: any) {
     const portadaUrl = memorial?.diseno?.portada_url;
     const tema = memorial?.diseno?.tema || 'nocturno';
     const isDarkTheme = isDarkSurface(themeConfig, portadaUrl);
-    const themeStyles = getMemorialThemeStyles(tema, isDarkTheme);
     const petName = (mascota?.name || '').trim();
     const dates = getLifeDates(mascota?.birth_date, mascota?.death_date, locale, mascota);
 
@@ -385,7 +384,7 @@ export default function ConstelacionLayout(props: any) {
                 {candleCount === 0 && starCount === 0 && <div className="mb-6" />}
 
                 {/* Acciones para compartir y descargar imagen/tarjeta */}
-                <div className={themeStyles.actionButtonsClass}>
+                <div>
                     <MemorialActionButtons
                         onSendKiss={onSendKiss}
                         onShare={onShare}

@@ -9,6 +9,7 @@ from app import schemas
 from app.api.deps import get_tenant_id
 from app.api.internal.admin.rbac.router import check_permission
 from app.api.internal.common.media_service import MediaService
+from app.services import memorial_photos
 from app.utils.upload_validation import read_and_validate_image
 from typing import List
 from pydantic import BaseModel
@@ -202,9 +203,12 @@ def elegir_foto_principal(
         images.insert(0, db_pet.image_url)   # la principal antigua no se pierde
     if body.url not in images:
         raise HTTPException(status_code=400, detail="La foto no pertenece a esta mascota")
+    before = memorial_photos.snapshot(db_pet)
     db_pet.images = [body.url] + [i for i in images if i != body.url]
     db_pet.image_url = body.url
+    changed = memorial_photos.follow_pet(db, db_pet, before)
     db.commit()
+    memorial_photos.notify_garden(changed)
     db.refresh(db_pet)
     return db_pet
 
@@ -244,10 +248,13 @@ def actualizar_mascota(
                 detail=f"El cliente ya tiene otra mascota registrada con el nombre '{update_data['name']}'."
             )
 
+    before = memorial_photos.snapshot(db_pet)
     for key, value in update_data.items():
         setattr(db_pet, key, value)
-    
+    # Solo si vienen fotos: cambiar el nombre no toca el memorial
+    changed = memorial_photos.follow_pet(db, db_pet, before) if {"images", "image_url"} & update_data.keys() else []
     db.commit()
+    memorial_photos.notify_garden(changed)
     db.refresh(db_pet)
     return db_pet
 
@@ -320,11 +327,14 @@ def delete_image(
 
     # 3. Quitar la foto de la mascota (primero la base; recién después el archivo)
     new_images = [img for img in db_pet.images if img != image_path]
+    before = memorial_photos.snapshot(db_pet)
     db_pet.images = new_images
     # Si era la principal, pasa a serlo la siguiente disponible (o ninguna)
     if db_pet.image_url == image_path:
         db_pet.image_url = new_images[0] if new_images else None
+    changed = memorial_photos.follow_pet(db, db_pet, before)
     db.commit()
+    memorial_photos.notify_garden(changed)
 
     # 4. Borrar el archivo si ya nadie lo usa. Si no existe en R2 (o falla), la foto
     # igual queda quitada de la mascota.

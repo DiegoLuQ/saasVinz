@@ -7,8 +7,6 @@ from . import models as mem_models
 from . import schemas as mem_schemas
 from uuid import UUID, uuid4
 from datetime import datetime, timedelta
-import random
-import string
 import os
 import shutil
 
@@ -22,6 +20,7 @@ from app.api.internal.common.media_service import MediaService
 from app.core.rate_limiter import limiter
 from .services import merge_diseno
 from app.services import memorial_melodies as melodies
+from app.services import memorial_pin
 from app.api.internal.admin.rbac.router import check_permission
 
 # ─── Rate Limiting (in-memory, per-IP) ───
@@ -84,7 +83,7 @@ def _load_memorial_scoped(db: Session, recuerdo_uuid: UUID, with_dedications: bo
 
 
 def get_random_pin():
-    return ''.join(random.choices(string.digits, k=6))
+    return memorial_pin.new_pin()
 
 @router.get("", response_model=list[mem_schemas.MemorialCardResponse])
 @router.get("/", response_model=list[mem_schemas.MemorialCardResponse], include_in_schema=False)
@@ -209,9 +208,6 @@ def _get_memorial_limit(memorial: mem_models.Memorial, db: Session) -> int:
     from app.services import memorial_plans
     return memorial_plans.limits(db, memorial)["max_dedications"]
 
-
-# Clave de `diseno` con la que la familia publica los mensajes sin aprobarlos uno a uno.
-AUTO_PUBLISH_KEY = "auto_publicar_mensajes"
 
 # Fotos de un memorial creado por un crematorio (incluido en su plan, sin plan de memorial vendido).
 TENANT_MEMORIAL_MAX_IMAGES = 3
@@ -392,11 +388,7 @@ def create_memorial(
         existing_mem.main_image_url = normalize_image_url(existing_mem.main_image_url)
         return _apply_memorial_limit(existing_mem, db)
 
-    # 4. Validez por defecto: 1 año desde la creación.
-    now = datetime.now()
-    valid_until = now + timedelta(days=365)
-
-    # 5. Fotos: plan Partner (un plan Vinzer lo sube después)
+    # 4. Fotos: plan Partner (un plan Vinzer lo sube después)
     img_limit = TENANT_MEMORIAL_MAX_IMAGES
 
     db_memorial = mem_models.Memorial(
@@ -408,7 +400,7 @@ def create_memorial(
         access_key=get_random_pin(),
         lista_imagenes=[normalize_image_url(img) for img in (pet.images or [])][:img_limit],
         main_image_url=normalize_image_url(pet.image_url),
-        valid_until=valid_until,
+        valid_until=None,  # los memoriales de crematorios no vencen
         plan=plan_name # Snapshot feature tier
     )
     # Plan Partner (límites del memorial de crematorio, editables en Admin); la familia puede subir a un plan Vinzer
@@ -480,6 +472,8 @@ def get_public_memorial(
     # Al público solo se le entrega la melodía si el crematorio la dejó activa.
     if not (result.melody or {}).get("activa"):
         result.melody = None
+    from app.services import garden
+    result.garden_url = garden.visit_url(db, memorial)
     if getattr(result, "expired", False):
         # Vencido: el memorial sigue en línea con solo algunas fotos y mensajes.
         # Se recorta la respuesta (nunca las relaciones ORM, que borrarían datos).
@@ -547,9 +541,7 @@ def create_ritual(
 ):
     """Registra un gesto del visitante (vela, flor, estrella, beso) y devuelve
     los contadores actualizados. Público y sin login, como las dedicatorias."""
-    import hashlib
-    from app.core.client_ip import get_client_ip
-    from app.core.config import settings
+    from app.core.client_ip import hashed_client_ip
     from app.utils import tz
 
     memorial = _load_memorial_scoped(db, recuerdo_uuid)
@@ -558,7 +550,7 @@ def create_ritual(
             or (memorial.valid_until and memorial.valid_until < datetime.now())):
         raise HTTPException(status_code=403, detail="Este memorial no recibe rituales en este momento.")
 
-    ip_hash = hashlib.sha256(f"{settings.SECRET_KEY}:{get_client_ip(request)}".encode()).hexdigest()
+    ip_hash = hashed_client_ip(request)
     recent = db.query(mem_models.Ritual).filter(
         mem_models.Ritual.id_recuerdo == memorial.id,
         mem_models.Ritual.ip_hash == ip_hash,
@@ -583,19 +575,10 @@ def create_ritual(
     return _ritual_state(memorial.id, db)
 
 
-def _check_message_length(db: Session, memorial: mem_models.Memorial, text: str) -> None:
-    from app.services import memorial_plans
-    max_chars = memorial_plans.limits(db, memorial)["max_dedication_chars"]
-    if len((text or "").strip()) > max_chars:
-        raise HTTPException(status_code=400, detail=f"El mensaje puede tener hasta {max_chars} caracteres.")
-
-
 def _family_memorial(db: Session, recuerdo_uuid: UUID, request: Request) -> mem_models.Memorial:
     """Memorial de la gestión familiar, autenticado con su PIN (cabecera access-key)."""
     memorial = _load_memorial_scoped(db, recuerdo_uuid, with_dedications=True)
-    access_key = (request.headers.get("access-key") or "").strip()
-    if not memorial.access_key or memorial.access_key.strip() != access_key:
-        raise HTTPException(status_code=401, detail="No autorizado.")
+    memorial_pin.verify(request, memorial, request.headers.get("access-key"))
     return memorial
 
 
@@ -611,6 +594,49 @@ def family_keepsakes(recuerdo_uuid: UUID, request: Request, db: Session = Depend
         "farewell_card": memorial_keepsakes.farewell_card(db, memorial),
         "collage": memorial_keepsakes.collage(db, memorial),
     }
+
+
+@router.get("/{recuerdo_uuid}/manage/garden")
+def family_garden_status(recuerdo_uuid: UUID, request: Request, db: Session = Depends(get_db)):
+    """«Mostrar en el Jardín Vinzer»: si se puede, si está activado y su enlace."""
+    from app.services import garden
+    return garden.family_status(db, _family_memorial(db, recuerdo_uuid, request))
+
+
+@router.put("/{recuerdo_uuid}/manage/garden")
+def family_set_garden(
+    recuerdo_uuid: UUID,
+    data: mem_schemas.GardenAuthorization,
+    request: Request,
+    db: Session = Depends(get_db)
+):
+    from app.services import garden
+    return garden.set_authorized(db, _family_memorial(db, recuerdo_uuid, request), data.authorized)
+
+
+@router.get("/{recuerdo_uuid}/manage/gifts")
+def family_gifts(recuerdo_uuid: UUID, request: Request, db: Session = Depends(get_db)):
+    """Regalos que dejaron en el Jardín Vinzer, los pendientes de aprobar primero."""
+    from app.services import garden_gifts
+    return garden_gifts.family_list(db, _family_memorial(db, recuerdo_uuid, request))
+
+
+@router.patch("/{recuerdo_uuid}/manage/gifts/{gift_id}")
+def family_approve_gift(
+    recuerdo_uuid: UUID,
+    gift_id: UUID,
+    data: mem_schemas.GardenGiftApproval,
+    request: Request,
+    db: Session = Depends(get_db)
+):
+    from app.services import garden_gifts
+    return garden_gifts.approve(db, _family_memorial(db, recuerdo_uuid, request), gift_id)
+
+
+@router.delete("/{recuerdo_uuid}/manage/gifts/{gift_id}")
+def family_remove_gift(recuerdo_uuid: UUID, gift_id: UUID, request: Request, db: Session = Depends(get_db)):
+    from app.services import garden_gifts
+    return garden_gifts.remove(db, _family_memorial(db, recuerdo_uuid, request), gift_id)
 
 
 @router.get("/{recuerdo_uuid}/manage/melodies")
@@ -861,37 +887,8 @@ def create_dedication(
     if not memorial:
         raise HTTPException(status_code=404, detail="Memorial no encontrado.")
 
-    # Mensajes que permite el plan del memorial (Partner 20, Recuerdo 30, Eterno 50, Infinito 100)
-    max_dedications = _get_memorial_limit(memorial, db)
-    
-    approved_count = db.query(mem_models.Dedication).filter(
-        mem_models.Dedication.id_recuerdo == memorial.id,
-        (mem_models.Dedication.estado == mem_models.DedicationStatus.aprobado) | 
-        (mem_models.Dedication.estado == mem_models.DedicationStatus.pendiente)
-    ).count()
-    
-    if approved_count >= max_dedications:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Este memorial ha alcanzado el límite máximo de {max_dedications} comentarios."
-        )
-    _check_message_length(db, memorial, dedication_in.mensaje)
-    from app.services import memorial_expiry
-    if memorial_expiry.is_expired(memorial):
-        raise HTTPException(status_code=400, detail="El periodo de este memorial venció: por ahora no recibe mensajes nuevos.")
-    # La familia puede elegir publicar los mensajes sin revisarlos (gestión → «Publicar automáticamente»)
-    auto_publish = (memorial.diseno or {}).get(AUTO_PUBLISH_KEY) is True
-    db_dedication = mem_models.Dedication(
-        id_recuerdo=memorial.id,
-        mensajero=sanitize_text(dedication_in.mensajero) or dedication_in.mensajero,
-        mensaje=sanitize_text(dedication_in.mensaje) or dedication_in.mensaje,
-        estado=mem_models.DedicationStatus.aprobado if auto_publish else mem_models.DedicationStatus.pendiente
-    )
-    db.add(db_dedication)
-    db.commit()
-    db.refresh(db_dedication)
-
-    return db_dedication
+    from app.services import memorial_dedications
+    return memorial_dedications.create(db, memorial, dedication_in.mensajero, dedication_in.mensaje)
 
 @router.post("/{recuerdo_uuid}/login", response_model=mem_schemas.MemorialManageResponse)
 @limiter.limit("20/minute")
@@ -908,14 +905,8 @@ def login_memorial(
         db.commit()
         db.refresh(memorial)
 
-    entered_pin = (login_in.pin or "").strip()
-    stored_pin = (memorial.access_key or "").strip()
-
-    if not stored_pin or entered_pin != stored_pin:
-        raise HTTPException(
-            status_code=401,
-            detail=f"Clave de acceso incorrecta. Verifica el PIN de {len(stored_pin)} dígitos asignado en el panel del crematorio."
-        )
+    memorial_pin.verify(request, memorial, login_in.pin,
+                        detail="PIN incorrecto. Revisa el que recibiste con el enlace del memorial.")
 
     # Normalize before returning
     memorial.lista_imagenes = [normalize_image_url(img) for img in (memorial.lista_imagenes or [])]
@@ -940,10 +931,7 @@ def update_memorial_settings(
 
     from app.core.client_ip import get_client_ip
     client_ip = get_client_ip(request)
-    if (memorial.access_key or "").strip() != access_key:
-        # PIN errado: límite estricto (5/min por IP) contra adivinar el PIN
-        _check_rate_limit(f"pin:{client_ip}")
-        raise HTTPException(status_code=401, detail="No autorizado.")
+    memorial_pin.verify(request, memorial, access_key)
 
     # PIN correcto: la página guarda sola en cada cambio de diseño, así que el límite es amplio
     _check_rate_limit(f"manage:{recuerdo_uuid}:{client_ip}", _MANAGE_SAVES_MAX)
@@ -1023,6 +1011,9 @@ def update_memorial_settings(
 
     db.commit()
     db.refresh(memorial)
+    if "es_privado" in update_data:
+        from app.services import garden
+        garden.notify(memorial)
 
     # Normalize before returning
     memorial.lista_imagenes = [normalize_image_url(img) for img in (memorial.lista_imagenes or [])]
@@ -1044,38 +1035,9 @@ def get_memorial_settings(
         db.commit()
         db.refresh(memorial)
 
-    if (memorial.access_key or "").strip() != access_key:
-        raise HTTPException(status_code=401, detail="No autorizado.")
+    memorial_pin.verify(request, memorial, access_key)
 
     # Normalize before returning
-    memorial.lista_imagenes = [normalize_image_url(img) for img in (memorial.lista_imagenes or [])]
-    memorial.main_image_url = normalize_image_url(memorial.main_image_url)
-
-    return _apply_memorial_limit(memorial, db)
-
-@router.post("/{recuerdo_uuid}/reset-pin", response_model=mem_schemas.MemorialManageResponse)
-def reset_memorial_pin(
-    recuerdo_uuid: UUID,
-    db: Session = Depends(get_db),
-    current_user: models.User = Depends(auth.get_current_user)
-):
-    """Permite al crematorio dueño regenerar o verificar el PIN de acceso del memorial."""
-    memorial = db.query(mem_models.Memorial).options(
-        joinedload(mem_models.Memorial.pet),
-        joinedload(mem_models.Memorial.tenant).joinedload(models.Tenant.subscription_plan),
-        joinedload(mem_models.Memorial.dedications),
-    ).filter(
-        mem_models.Memorial.id_recuerdo == recuerdo_uuid,
-        mem_models.Memorial.id_tenant == current_user.tenant_id
-    ).first()
-
-    if not memorial:
-        raise HTTPException(status_code=404, detail="Memorial no encontrado o no pertenece a su cuenta.")
-
-    memorial.access_key = get_random_pin()
-    db.commit()
-    db.refresh(memorial)
-
     memorial.lista_imagenes = [normalize_image_url(img) for img in (memorial.lista_imagenes or [])]
     memorial.main_image_url = normalize_image_url(memorial.main_image_url)
 
@@ -1096,21 +1058,10 @@ def update_dedication(
     if not dedication:
         raise HTTPException(status_code=404, detail="Dedicatoria no encontrada.")
         
-    if (dedication.memorial.access_key or "").strip() != access_key:
-        raise HTTPException(status_code=401, detail="No autorizado.")
+    memorial_pin.verify(request, dedication.memorial, access_key)
 
-    update_data = dedication_up.model_dump(exclude_unset=True)
-    if update_data.get("mensaje"):
-        _check_message_length(db, dedication.memorial, update_data["mensaje"])
-    for key, value in update_data.items():
-        if key == "estado":
-            setattr(dedication, "estado", value)
-        else:
-            setattr(dedication, key, value)
-            
-    db.commit()
-    db.refresh(dedication)
-    return dedication
+    from app.services import memorial_dedications
+    return memorial_dedications.update(db, dedication, dedication_up.model_dump(exclude_unset=True))
 
 @router.delete("/dedications/{dedication_id}")
 def delete_dedication(
@@ -1126,11 +1077,10 @@ def delete_dedication(
     if not dedication:
         raise HTTPException(status_code=404, detail="Dedicatoria no encontrada.")
         
-    if (dedication.memorial.access_key or "").strip() != access_key:
-        raise HTTPException(status_code=401, detail="No autorizado.")
+    memorial_pin.verify(request, dedication.memorial, access_key)
 
-    db.delete(dedication)
-    db.commit()
+    from app.services import memorial_dedications
+    memorial_dedications.remove(db, dedication)
     return {"message": "Dedicatoria eliminada correctamente"}
 
 @router.post("/{recuerdo_uuid}/images", response_model=mem_schemas.MemorialManageResponse)
@@ -1143,8 +1093,7 @@ async def upload_memorial_image(
     access_key = (request.headers.get("access-key") or "").strip()
     memorial = _load_memorial_scoped(db, recuerdo_uuid)
 
-    if (memorial.access_key or "").strip() != access_key:
-        raise HTTPException(status_code=401, detail="No autorizado.")
+    memorial_pin.verify(request, memorial, access_key)
 
     # Check Plan limits
     limit = _get_memorial_img_limit(memorial, db)
@@ -1221,8 +1170,7 @@ def delete_memorial_image(
     access_key = (request.headers.get("access-key") or "").strip()
     memorial = _load_memorial_scoped(db, recuerdo_uuid)
 
-    if (memorial.access_key or "").strip() != access_key:
-        raise HTTPException(status_code=401, detail="No autorizado.")
+    memorial_pin.verify(request, memorial, access_key)
 
     current_images = list(memorial.lista_imagenes or [])
     if url in current_images:

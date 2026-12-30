@@ -1,5 +1,5 @@
-from pydantic import BaseModel, Field, field_validator, computed_field
-from typing import List, Optional, Any
+from pydantic import BaseModel, Field, field_validator, computed_field, StrictBool
+from typing import Literal, List, Optional, Any
 from datetime import datetime
 from uuid import UUID
 from .models import MemorialStatus, DedicationStatus, RitualKind
@@ -51,7 +51,7 @@ class MemorialUpdate(BaseModel):
     diseno: Optional[dict] = None
     main_image_url: Optional[str] = None
     es_privado: Optional[bool] = None
-    status: Optional[MemorialStatus] = None
+    # Sin `status` a propósito: activar o archivar es solo del SuperAdmin (un pendiente aún no se paga)
     customer_email: Optional[str] = None
     death_date: Optional[datetime] = None
 
@@ -104,6 +104,7 @@ class MemorialPublicResponse(BaseModel):
     imagen_ia: Optional[str] = None
     # Retrato IA del crematorio (última ilustración guardada); con diseno.retrato_principal es la foto principal.
     ai_portrait: Optional[str] = None
+    garden_url: Optional[str] = None  # su lugar en el Jardín Vinzer, solo si se ve hoy (garden.visit_url)
     es_privado: bool
     status: MemorialStatus
     fecha: datetime
@@ -144,6 +145,9 @@ class MemorialPublicResponse(BaseModel):
     def is_from_crematorium(self) -> bool:
         p = (self.plan or "").strip().lower()
         if p in {"mensual", "anual", "eterno", "infinito", "free", "landing", "recuerdo"}:
+            return False
+        # Gratis creado en Vinzer (/crear o Admin): usa el plan Partner, pero no es de un crematorio
+        if (getattr(self, "diseno", None) or {}).get("origen") in {"web", "invitacion", "admin"}:
             return False
         if self.tenant and getattr(self.tenant, "name", None):
             return True
@@ -191,6 +195,9 @@ class MemorialManageResponse(BaseModel):
         p = (self.plan or "").strip().lower()
         if p in {"mensual", "anual", "eterno", "infinito", "free", "landing", "recuerdo"}:
             return False
+        # Gratis creado en Vinzer (/crear o Admin): usa el plan Partner, pero no es de un crematorio
+        if (getattr(self, "diseno", None) or {}).get("origen") in {"web", "invitacion", "admin"}:
+            return False
         if self.tenant and getattr(self.tenant, "name", None):
             return True
         return False
@@ -232,6 +239,36 @@ class MemorialManageResponse(BaseModel):
     class Config:
         from_attributes = True
         populate_by_name = True
+
+class GardenAuthorization(BaseModel):
+    authorized: bool
+
+
+class GardenGiftCreate(BaseModel):
+    """Los largos y la lista de regalos se revisan en services/garden_gifts.py (mensajes en español)."""
+    kind: str = ""
+    from_name: Optional[str] = Field(None, alias="from")
+    text: Optional[str] = None
+
+
+class GardenTributeCreate(BaseModel):
+    author: Optional[str] = None
+    text: Optional[str] = None
+
+
+class GardenLook(BaseModel):
+    """Se valida contra el plan en services/garden_care.py."""
+    tree: Any = None
+    flowers: Any = None
+
+
+class GardenVisibility(BaseModel):
+    visible: StrictBool
+
+
+class GardenGiftApproval(BaseModel):
+    approved: Literal[True]
+
 
 class PinLoginRequest(BaseModel):
     pin: str

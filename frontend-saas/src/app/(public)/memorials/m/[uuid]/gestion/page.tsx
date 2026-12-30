@@ -27,6 +27,8 @@ import QrCard from '@/components/memorial/manage/QrCard';
 import TimelineCard from '@/components/memorial/manage/TimelineCard';
 import MediaCard from '@/components/memorial/manage/MediaCard';
 import KeepsakesCard from '@/components/memorial/manage/KeepsakesCard';
+import GardenCard from '@/components/memorial/manage/GardenCard';
+import GardenGiftsCard from '@/components/memorial/manage/GardenGiftsCard';
 import AppearanceSheet from '@/components/memorial/manage/AppearanceSheet';
 import {
     cardClass,
@@ -410,6 +412,7 @@ export default function GestionMemorialPage() {
     const scenario = getScenarioConfig(form.diseno.tipo_diseno);
 
     const messagesBlock = (
+        <>
         <PendingMessages
             dedications={dedicatorias}
             limit={commentLimit}
@@ -421,6 +424,9 @@ export default function GestionMemorialPage() {
             autoPublish={!!form.diseno.auto_publicar_mensajes}
             onAutoPublishChange={(on) => updateForm(prev => ({ ...prev, diseno: { ...prev.diseno, auto_publicar_mensajes: on } }))}
         />
+        {/* Regalos dejados en el Jardín Vinzer: solo aparece si hay alguno */}
+        <GardenGiftsCard uuid={uuid} accessKey={getPin()} isDark={isDark} locale={locale} />
+        </>
     );
 
     return (
@@ -487,6 +493,9 @@ export default function GestionMemorialPage() {
 
                     <ShareBlock url={publicUrl} petName={petName} isDark={isDark} locale={locale} />
 
+                    {/* Jardín Vinzer: aparece solo si el crematorio participa; lo decide la familia */}
+                    <GardenCard uuid={uuid} accessKey={getPin()} petName={petName} locale={locale} />
+
                     {/* Línea de tiempo (Eterno, Infinito): momentos con foto propia */}
                     {memorial.plan_features?.timeline && (
                         <TimelineCard uuid={uuid} accessKey={getPin()} isDark={isDark} locale={locale} petName={petName} />
@@ -538,7 +547,7 @@ export default function GestionMemorialPage() {
                     <MemorialPlanUpgrade
                         plan={memorial.plan}
                         validUntil={memorial.valid_until}
-                        contract={{ price: memorial.plan_price, currency: memorial.plan_currency, billing: memorial.plan_billing }}
+                        contract={{ price: memorial.plan_price, currency: memorial.plan_currency, billing: memorial.plan_billing, status: memorial.status }}
                         photosUsed={images.length}
                         photoLimit={imgLimit}
                         dedicationsUsed={approved}

@@ -267,6 +267,29 @@ def update_form_background(
     return {"choices": fb.set_choices(db, tenant, payload)}
 
 
+@router.get("/garden")
+def get_garden(
+    db: Session = Depends(get_db),
+    tenant_id: int = Depends(get_tenant_id),
+    _: models.User = Depends(check_permission("configuracion", "view"))
+):
+    """Jardín Vinzer: si el plan lo incluye y si el crematorio aceptó aparecer."""
+    from app.services import garden
+    return garden.tenant_status(db, tenant_id)
+
+
+@router.put("/garden")
+def update_garden(
+    payload: Dict[str, bool],
+    db: Session = Depends(get_db),
+    tenant_id: int = Depends(get_tenant_id),
+    _: models.User = Depends(get_current_admin)
+):
+    """{accepted: bool}. Solo el administrador del crematorio."""
+    from app.services import garden
+    return garden.set_accepted(db, tenant_id, bool(payload.get("accepted")))
+
+
 @router.get("/process-guide")
 def get_process_guide(
     db: Session = Depends(get_db),

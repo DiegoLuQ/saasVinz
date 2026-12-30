@@ -3,17 +3,22 @@
 /**
  * KPIs del catálogo → «Planes vendidos por mes»: cuántos planes de cada tipo se vendieron, a qué
  * precio, para qué mascota y tamaño, con su % del mes. Las columnas se agrupan a elección y la
- * tabla visible se descarga en CSV (abre en Excel).
+ * CSV (abre en Excel) baja el detalle del periodo: una fila por plan vendido (.../plan-sales/detail).
  * Backend: GET /api/internal/creator/catalog-funnel/plan-sales (services/plan_sales.py).
  */
 import React, { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { FileDown, Loader2, Package } from 'lucide-react';
 import { apiRequest } from '@/lib/admin/api';
+import { normalizeOrderStatus, statusLabels } from '@/lib/tenant/orders/types';
 
 interface Row {
     month: string; tenant_id: number; tenant: string; plan_id: number | null; plan: string;
     species: string; size: string; units: number; sales: number;
+}
+interface Sold {
+    date: string; order: number; tenant: string; plan: string; species: string; size: string; status: string | null;
+    qty: number; price: number; discount: number; total: number; cost: number | null;
 }
 interface Data { rows: Row[]; orders: number; without_plan: number; units: number; sales: number }
 type Dim = 'month' | 'species' | 'size';
@@ -45,10 +50,13 @@ export default function PlanSalesReport({ tenantId }: { tenantId?: string | numb
     const [months, setMonths] = useState(1);
     const [dims, setDims] = useState<Dim[]>(['species', 'size']);
     const [all, setAll] = useState(false);
+    const [downloading, setDownloading] = useState(false);
+    const [failed, setFailed] = useState('');
+    const filter = `month=${month}&months=${months}${tenantId ? `&tenant_id=${tenantId}` : ''}`;
 
     const { data, isFetching, error } = useQuery<Data>({
         queryKey: ['admin', 'plan-sales', month, months, String(tenantId ?? '')],
-        queryFn: () => apiRequest(`/api/internal/creator/catalog-funnel/plan-sales?month=${month}&months=${months}${tenantId ? `&tenant_id=${tenantId}` : ''}`),
+        queryFn: () => apiRequest(`/api/internal/creator/catalog-funnel/plan-sales?${filter}`),
         placeholderData: prev => prev,
     });
 
@@ -79,9 +87,21 @@ export default function PlanSalesReport({ tenantId }: { tenantId?: string | numb
     const heads = [...(has('month') ? ['Mes'] : []), ...(tenantId ? [] : ['Crematorio']), 'Plan', ...(has('species') ? ['Mascota'] : []), ...(has('size') ? ['Peso'] : [])];
     const texts = (r: Row) => [...(has('month') ? [monthName(r.month)] : []), ...(tenantId ? [] : [r.tenant]), r.plan, ...(has('species') ? [r.species] : []), ...(has('size') ? [r.size] : [])];
 
-    const download = () => {
-        const out = [[...heads, 'Vendidos', 'Precio promedio', 'Ventas', '% de vendidos', '% de ventas'],
-            ...rows.map(r => [...texts(r), r.units, Math.round(r.sales / r.units), Math.round(r.sales), Math.round(share(r, 'units') * 10) / 10, Math.round(share(r, 'sales') * 10) / 10])];
+    // CSV = detalle completo del periodo (una fila por plan vendido), no la tabla agrupada
+    const download = async () => {
+        setDownloading(true);
+        setFailed('');
+        let sold: Sold[];
+        try {
+            sold = await apiRequest(`/api/internal/creator/catalog-funnel/plan-sales/detail?${filter}`);
+        } catch (err) {
+            setFailed((err as Error).message || 'No se pudo descargar el detalle');
+            return;
+        } finally {
+            setDownloading(false);
+        }
+        const out = [['Fecha', 'N° orden', 'Crematorio', 'Plan', 'Mascota', 'Peso', 'Estado', 'Cantidad', 'Precio venta', 'Descuento', 'Total con descuento', 'Precio costo'],
+            ...sold.map(r => [r.date, r.order, r.tenant, r.plan, r.species, r.size, statusLabels[normalizeOrderStatus(r.status)], r.qty, r.price, r.discount, r.total, r.cost ?? ''])];
         const url = URL.createObjectURL(new Blob(['\uFEFF' + out.map(l => l.map(cell).join(';')).join('\r\n')], { type: 'text/csv;charset=utf-8' }));
         const a = document.createElement('a');
         a.href = url;
@@ -112,7 +132,7 @@ export default function PlanSalesReport({ tenantId }: { tenantId?: string | numb
                         <option value={1}>Solo ese mes</option>
                         {[3, 6, 12].map(n => <option key={n} value={n}>{n} meses hasta ese</option>)}
                     </select>
-                    <button onClick={download} disabled={!rows.length} className="inline-flex items-center gap-2 rounded-xl border border-white/20 px-3 py-2 text-sm font-bold text-white hover:bg-white/10 disabled:opacity-40"><FileDown size={15} /> Descargar CSV</button>
+                    <button onClick={download} disabled={!rows.length || downloading} title="Una fila por plan vendido: fecha, crematorio, plan, precio, descuento y costo" className="inline-flex items-center gap-2 rounded-xl border border-white/20 px-3 py-2 text-sm font-bold text-white hover:bg-white/10 disabled:opacity-40">{downloading ? <Loader2 size={15} className="animate-spin" /> : <FileDown size={15} />} Descargar CSV</button>
                 </div>
             </div>
 
@@ -132,6 +152,7 @@ export default function PlanSalesReport({ tenantId }: { tenantId?: string | numb
                 )}
             </div>
 
+            {failed && <p className="text-sm text-rose-300">{failed}</p>}
             {error ? <p className="text-sm text-rose-300">{(error as Error).message || 'No se pudo cargar el informe'}</p>
                 : data && rows.length === 0 ? <p className="py-8 text-center text-sm text-white/40">Sin planes vendidos en el periodo.</p>
                     : (

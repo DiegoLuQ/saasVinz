@@ -199,15 +199,39 @@ def effective_price(plan: mem_models.MemorialPlan | None) -> float:
     return float(int(discounted + 0.5))
 
 
+def price_text(amount: float | None, currency: str | None) -> str:
+    """«$24.990 CLP» o «39 USD» para correos y avisos."""
+    if (currency or "").upper() == "CLP":
+        return f"${int(round(amount or 0)):,} CLP".replace(",", ".")
+    return f"{amount or 0:g} {currency or 'USD'}"
+
+
+def paid_credit(memorial: mem_models.Memorial, currency: str | None) -> float:
+    """Lo que la familia ya pagó y se descuenta al mejorar: solo pago único, misma moneda y ya confirmado
+    (un memorial pendiente todavía no se ha pagado). Contratos anuales y cortesías = 0."""
+    status = getattr(memorial.status, "value", memorial.status)
+    if (memorial.plan_billing != BILLING_ONE_TIME or status == "pending"
+            or (memorial.plan_currency or "USD") != (currency or "USD")):
+        return 0.0
+    return max(0.0, float(memorial.plan_price or 0))
+
+
+def upgrade_price(memorial: mem_models.Memorial, target: mem_models.MemorialPlan) -> float:
+    """Lo que se cobra por pasar a `target`: su precio vigente menos lo ya pagado.
+    Mismo cálculo en el frontend: `paidCredit` (lib/memorialPlans.ts)."""
+    return max(0.0, effective_price(target) - paid_credit(memorial, target.currency))
+
+
 def assign(memorial: mem_models.Memorial, plan: mem_models.MemorialPlan, *, start_period: bool) -> None:
     """Asigna el plan y congela su precio efectivo actual (con descuento si aplica).
-    Con `start_period` fija la vigencia (anual = hoy + 1 año; pago único = sin vencimiento)."""
+    Con `start_period` fija la vigencia (anual = hoy + 1 año). Pago único y Partner = sin vencimiento."""
     memorial.plan_id = plan.id
+    memorial.memorial_plan = plan  # que `plan_of` vea el plan nuevo antes del commit
     memorial.plan = plan.name_db
     memorial.plan_price = effective_price(plan)
     memorial.plan_currency = plan.currency or "USD"
     memorial.plan_billing = plan.billing or BILLING_YEARLY
-    if plan.billing == BILLING_ONE_TIME:
+    if plan.billing in (BILLING_ONE_TIME, BILLING_INCLUDED):
         memorial.valid_until = None
     elif start_period and plan.billing == BILLING_YEARLY:
         memorial.valid_until = datetime.now() + timedelta(days=YEAR_DAYS)

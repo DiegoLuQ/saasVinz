@@ -60,6 +60,24 @@ def test_anfora_del_plan_descuenta_y_devuelve(client, auth, db, setup):
     assert _stock(db, setup["urn2"]) == 2
 
 
+def test_cancelar_guarda_el_motivo_y_no_se_reactiva(client, auth, db, setup):
+    h = auth("a")
+    pet = _pet(client, h, setup["tag"] + "c")
+    url = "/api/internal/cremations"
+    oid = client.post(url, headers=h, json={"pet_id": pet, "status": "pendiente", "notes": "Llamar antes", **_lines(setup)}).json()["id"]
+    # Fuera de la cancelación el motivo se ignora; muy largo se rechaza
+    assert client.patch(f"{url}/{oid}", headers=h, json={"notes": "x", "cancel_reason": "nada"}).json()["details"]["cancel_reason"] is None
+    assert client.patch(f"{url}/{oid}", headers=h, json={"status": "cancelado", "cancel_reason": "a" * 301}).status_code == 422
+    r = client.patch(f"{url}/{oid}", headers=h, json={"status": "cancelado", "cancel_reason": "  Eligió otro servicio "})
+    assert r.status_code == 200 and r.json()["details"]["cancel_reason"] == "Eligió otro servicio"
+    assert client.get(f"{url}/{oid}/expediente", headers=h).json()["order"]["cancel_reason"] == "Eligió otro servicio"
+    # Ni el dueño la reactiva: quedó sin planes y el stock ya volvió (no se devuelve dos veces)
+    for status in ("pendiente", "en_proceso", "entregado"):
+        assert client.patch(f"{url}/{oid}", headers=h, json={"status": status}).status_code == 409
+    assert client.patch(f"{url}/{oid}", headers=h, json={"status": "cancelado", "notes": "ok"}).status_code == 200
+    assert _stock(db, setup["urn"]) == 5
+
+
 def test_eliminar_la_orden_devuelve_el_stock(client, auth, db, setup):
     h = auth("a")
     pet = _pet(client, h, setup["tag"] + "d")

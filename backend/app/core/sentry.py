@@ -11,7 +11,8 @@ from app.core.config import settings
 
 logger = logging.getLogger(__name__)
 
-_SENSITIVE_HEADERS = {"authorization", "cookie", "set-cookie", "x-onboarding-key", "x-api-key"}
+_SENSITIVE_HEADERS = {"authorization", "cookie", "set-cookie", "x-onboarding-key", "x-api-key",
+                      "access-key", "x-garden-key", "x-garden-session"}
 
 
 def _scrub(event, _hint):

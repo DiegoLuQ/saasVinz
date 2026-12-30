@@ -205,6 +205,12 @@ export const FAQS: Faq[] = [
     },
     {
         category: 'Registros y órdenes',
+        q: '¿Cómo marco una orden como pagada?',
+        a: 'En Recepción y Pedidos abre la orden, entra a la pestaña del monto y en «Pago» elige con qué pagó la familia. La orden queda «Pagada». Si después sube el total, muestra cuánto falta. El filtro «Por cobrar» reúne todas las pendientes. La familia no ve esta marca.',
+        href: '/dashboard/recepcion-pedidos', linkText: 'Recepción y Pedidos',
+    },
+    {
+        category: 'Registros y órdenes',
         q: '¿Cómo elimino una orden?',
         a: 'Al eliminar eliges el alcance: solo la orden (devuelve el stock y no toca las fotos de la mascota), la orden y la mascota (si la mascota no tiene otras órdenes) o todo, incluido el cliente (si no tiene otras mascotas). Cada opción requiere el permiso de eliminar correspondiente.',
         href: '/dashboard/recepcion-pedidos', linkText: 'Recepción y Pedidos',
@@ -341,6 +347,12 @@ export const FAQS: Faq[] = [
     },
 
     // --- Catálogo y plan ---
+    {
+        category: 'Catálogo y plan',
+        q: '¿Qué me falta configurar para empezar?',
+        a: 'En Configuración está la guía «Puesta en marcha»: te lleva por etapas (tus datos, lo que ofreces, precios, lo que ve la familia y una prueba final) y cada paso se marca solo. Si aún no tienes planes, «Partir con un ejemplo» los crea con tus precios, y «Crear por mí» arma tus enlaces oficiales. Lo recomendado y lo opcional no te frenan. Si la cierras, vuelve con «Ver guía de puesta en marcha».',
+        href: '/dashboard/configuracion', linkText: 'Ir a Configuración',
+    },
     {
         category: 'Catálogo y plan',
         q: '¿Cómo comparto mi catálogo de servicios?',

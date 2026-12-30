@@ -4,10 +4,11 @@ from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Query, UploadFile
 from pydantic import BaseModel, Field
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy import func, or_
+from sqlalchemy.orm import Session, contains_eager, joinedload
 from app.database import get_db
 from app.api.internal.memorials.models import Memorial, MemorialPlan, MemorialInvite, MemorialStatus
-from app.services import memorial_plans, memorial_signup
+from app.services import garden, memorial_pin, memorial_plans, memorial_signup
 from app.services.memorial_notifications import _memorial_base_url
 from app.api.internal.memorials.services import merge_diseno
 from app.api.internal.crm.models import Pet, Customer
@@ -26,12 +27,13 @@ def list_memorial_plans(
     """Planes asignables a un memorial: los de Vinzer activos + Partner."""
     rows = memorial_plans.vinzer_plans(db)
     partner = memorial_plans.partner_plan(db)
-    return rows + ([partner] if partner else [])
+    return [{"id": p.id, "name": p.name, "name_db": p.name_db, "features": memorial_plans.features_of(p)}
+            for p in rows + ([partner] if partner else [])]
 
 
 class PlanCatalogUpdate(BaseModel):
     name: Optional[str] = Field(None, min_length=1, max_length=60)
-    price: Optional[float] = Field(None, ge=0, le=100000)
+    price: Optional[float] = Field(None, ge=0, le=10_000_000)
     currency: Optional[str] = Field(None, min_length=3, max_length=3)
     billing: Optional[str] = None
     description: Optional[str] = Field(None, max_length=300)
@@ -115,31 +117,64 @@ def apply_global_discount(
     db.commit()
     return plan_catalog(db=db, current_creator=current_creator)
 
-@router.get("", response_model=List[schemas.AdminMemorialResponse])
+_ACCENTS = ("áéíóúüàèìòùâêîôûãõ", "aeiouuaeiouaeiouao")
+
+
+def _plain(column):
+    """Texto en minúsculas y sin tildes, para buscar sin fijarse en ellas (la ñ se respeta)."""
+    return func.translate(func.lower(func.coalesce(column, "")), *_ACCENTS)
+
+
+def _latest_orders(db: Session, memorials: list) -> dict:
+    """{pet_id: orden más nueva} de esa página, en una consulta; una cancelada solo si no hay otra."""
+    rows = (db.query(models.CremationOC)
+            .options(joinedload(models.CremationOC.details), joinedload(models.CremationOC.pet))
+            .filter(models.CremationOC.pet_id.in_({m.id_mascota for m in memorials}))
+            .order_by(models.CremationOC.id).all())
+    rows.sort(key=lambda o: (not (o.status or "").lower().startswith("cancel"), o.id))
+    return {o.pet_id: o for o in rows}  # la última gana
+
+
+@router.get("", response_model=schemas.AdminMemorialPage)
 def list_all_memorials(
     db: Session = Depends(get_db),
     current_creator: models.User = Depends(auth.get_current_creator),
-    search: Optional[str] = Query(None),
-    skip: int = 0,
-    limit: int = 50
+    search: Optional[str] = Query(None, max_length=100),
+    tenant_id: Optional[int] = None,
+    plan: Optional[str] = Query(None, max_length=60),
+    status: Optional[MemorialStatus] = None,
+    page: int = Query(1, ge=1),
+    page_size: int = Query(15, ge=1, le=500),
 ):
-    query = db.query(Memorial).options(
-        joinedload(Memorial.pet).joinedload(Pet.customer),
-        joinedload(Memorial.tenant)
-    )
+    """Memoriales por páginas. Busca por mascota, familia, correo o código del enlace; cada palabra
+    debe aparecer en alguno. `companies` / `plans` = opciones de los filtros (solo los que hay)."""
+    query = (db.query(Memorial).outerjoin(Memorial.pet).outerjoin(Pet.customer).outerjoin(Memorial.tenant)
+             .options(contains_eager(Memorial.pet).contains_eager(Pet.customer), contains_eager(Memorial.tenant)))
+    for word in (search or "").lower().translate(str.maketrans(*_ACCENTS)).split():
+        query = query.filter(or_(*(_plain(c).contains(word, autoescape=True)
+                                   for c in (Pet.name, Customer.name, Customer.email, Memorial.short_code))))
+    if tenant_id:
+        query = query.filter(Memorial.id_tenant == tenant_id)
+    if plan:
+        query = query.filter(func.lower(Memorial.plan) == plan.lower())
+    if status:
+        query = query.filter(Memorial.status == status)
 
-    if search:
-        # Simple search by pet name or customer name
-        query = query.join(Memorial.pet).join(Pet.customer).filter(
-            (Pet.name.ilike(f"%{search}%")) | 
-            (Customer.name.ilike(f"%{search}%"))
-        )
-
-    memorials = query.order_by(Memorial.fecha.desc()).offset(skip).limit(limit).all()
+    total = query.count()
+    pages = max(1, -(-total // page_size))
+    page = min(page, pages)  # al borrar los últimos de una página se vuelve a la anterior
+    memorials = query.order_by(Memorial.fecha.desc(), Memorial.id.desc()).offset((page - 1) * page_size).limit(page_size).all()
+    companies = (db.query(Tenant.id, Tenant.name).join(Memorial, Memorial.id_tenant == Tenant.id)
+                 .distinct().order_by(Tenant.name).all())
+    plan_keys = [k for (k,) in db.query(func.lower(Memorial.plan)).filter(Memorial.plan.isnot(None)).distinct()]
     from app.services.memorial_delete import dedication_counts
     counts = dedication_counts(db, [m.id for m in memorials])
+    from app.services.family_notices import tracking_url
+    orders = _latest_orders(db, memorials)
+    links = {m.id: (tracking_url(m.tenant, o), str(o.oc_number) if o.oc_number else None) for m in memorials
+             if m.tenant and (o := orders.get(m.id_mascota)) and o.tenant_id == m.id_tenant}
 
-    return [
+    items = [
         schemas.AdminMemorialResponse(
             id=m.id,
             id_recuerdo=str(m.id_recuerdo),
@@ -163,9 +198,13 @@ def list_all_memorials(
             access_key=m.access_key,
             created_at=m.fecha,
             dedications_count=counts.get(m.id, 0),
+            tracking_url=links.get(m.id, (None, None))[0],
+            order_number=links.get(m.id, (None, None))[1],
         )
         for m in memorials
     ]
+    return {"items": items, "total": total, "page": page, "pages": pages, "page_size": page_size,
+            "companies": [{"id": i, "name": n} for i, n in companies], "plans": sorted(plan_keys)}
 
 
 class MemorialBulkDelete(BaseModel):
@@ -216,12 +255,13 @@ def update_memorial_admin(
         raise HTTPException(status_code=404, detail="Memorial not found")
     was_pending = memorial.status == MemorialStatus.pending
 
-    if update_data.valid_until is not None:
+    if "valid_until" in update_data.model_fields_set:  # null explícito = sin vencimiento
         memorial.valid_until = update_data.valid_until
         memorial.expiry_notice_for = None  # nueva vigencia: vuelve a avisar 1 mes antes
 
     # Cambio de plan = contrato nuevo: se congela el precio actual de ese plan
     new_key = (update_data.plan or "").strip().lower()
+    upgrade_charge = None
     upgraded_from = None  # Partner/otro → plan Vinzer: correo «tu memorial ahora es Plan X»
     if new_key and new_key != (memorial.plan or "").strip().lower():
         new_plan = (memorial_plans.get_vinzer_plan(db, new_key)
@@ -231,6 +271,7 @@ def update_memorial_admin(
             if (new_plan.kind == memorial_plans.KIND_VINZER and memorial.status == MemorialStatus.active
                     and not was_pending):
                 upgraded_from = old_plan.name if old_plan else (memorial.plan or "Partner")
+            upgrade_charge = memorial_plans.upgrade_price(memorial, new_plan)  # antes de congelar el precio nuevo
             memorial_plans.assign(memorial, new_plan, start_period=memorial.status == MemorialStatus.active
                                   and update_data.valid_until is None)
         else:
@@ -252,10 +293,12 @@ def update_memorial_admin(
         memorial.main_image_url = update_data.main_image_url
 
     if update_data.diseno is not None:
+        # Con el plan ya cambiado: solo los altares que incluye (el que ya tenía se mantiene)
+        memorial_plans.check_scenario(db, memorial, update_data.diseno.get("tipo_diseno"))
         memorial.diseno = merge_diseno(memorial.diseno, update_data.diseno)
 
     if update_data.access_key is not None:
-        memorial.access_key = update_data.access_key
+        memorial_pin.set_pin(memorial, update_data.access_key)
 
     # Pago confirmado (pendiente → activo): vigencia según el plan y correo con enlace + PIN
     # Solo memoriales vendidos por Vinzer (creados con este flujo: diseno.origen); los de crematorios no cambian.
@@ -266,11 +309,12 @@ def update_memorial_admin(
 
     db.commit()
     db.refresh(memorial)
+    garden.notify(memorial)
     if activated:
         background_tasks.add_task(memorial_signup.send_welcome_in_background, memorial.id)
     elif upgraded_from and memorial.status == MemorialStatus.active:
         from app.services import memorial_upgrade
-        background_tasks.add_task(memorial_upgrade.send_upgraded_email, memorial.id, upgraded_from)
+        background_tasks.add_task(memorial_upgrade.send_upgraded_email, memorial.id, upgraded_from, upgrade_charge)
     return schemas.AdminMemorialResponse(
         id=memorial.id,
         id_recuerdo=str(memorial.id_recuerdo),
@@ -320,6 +364,7 @@ async def create_memorial_admin(
     if not isinstance(payload, dict):
         raise HTTPException(400, "Datos inválidos.")
     values = memorial_signup.validate(db, payload, photos)
+    activate = activate or values["plan"] == memorial_signup.FREE_KEY  # el gratis no espera ningún pago
     memorial = memorial_signup.create(db, values, source="admin", activate=activate)
     background_tasks.add_task(memorial_signup.after_create, memorial.id, activate)
     return {

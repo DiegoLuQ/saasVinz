@@ -34,6 +34,7 @@ import { copyToClipboard } from '@/lib/clipboard';
 interface Commission {
     id: number;
     cremation_id: number;
+    oc_number?: number | null;
     partner_id: number;
     partner_name: string;
     amount: number;
@@ -418,7 +419,7 @@ export default function ComisionesPage() {
                                                                 className="text-xs font-mono font-black text-primary hover:underline flex items-center gap-1"
                                                                 title="Abrir orden"
                                                             >
-                                                                ORD-{item.cremation_id}
+                                                                OC {item.oc_number || item.cremation_id}
                                                                 <ArrowUpRight size={11} />
                                                             </Link>
                                                             <span className="text-[10px] text-slate-500 dark:text-muted-foreground/60 font-mono">
@@ -670,7 +671,7 @@ export default function ComisionesPage() {
                             </div>
                             <div className="flex justify-between items-center text-xs">
                                 <span className="text-slate-600 dark:text-muted-foreground">Orden:</span>
-                                <span className="font-mono font-bold text-primary">ORD-{payingCommission.cremation_id} ({payingCommission.pet_name})</span>
+                                <span className="font-mono font-bold text-primary">OC {payingCommission.oc_number || payingCommission.cremation_id} ({payingCommission.pet_name})</span>
                             </div>
                             <div className="flex justify-between items-center text-xs">
                                 <span className="text-slate-600 dark:text-muted-foreground">Total Orden:</span>

@@ -1,11 +1,12 @@
 import hmac
 import secrets
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, status, Request, Header
 from sqlalchemy.orm import Session
 from app.database import get_db
 from app import models, auth, schemas
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, EmailStr, Field, field_validator
 from app.core.config import settings
 from app.core.rate_limiter import limiter
 
@@ -95,90 +96,78 @@ def create_free_account(
 
 
 # ---------------------------------------------------------------------------
-# Primeros pasos: tarjeta «Configura tu crematorio» del inicio
+# Puesta en marcha (services/setup_guide.py): guía de Configuración y aviso del inicio
 # ---------------------------------------------------------------------------
-# Cada paso se marca solo con datos reales; no hay nada que tildar a mano. Se
-# muestra al admin de los crematorios que se registraron solos o que tienen
-# menos de ONBOARDING_DAYS días, hasta completarlo o cerrarlo.
-
-from datetime import timedelta
-
-from sqlalchemy import func as _func
-
 from app.auth import get_current_user
+from app.api.deps_features import check_feature
+from app.api.internal.admin.rbac.router import check_permission
+from app.api.internal.catalog.schemas import WeightPricingCreate
+from app.services import quick_start, setup_guide
 from app.utils import tz
-
-ONBOARDING_DAYS = 90
-
-
-def _onboarding_steps(db: Session, tenant: models.Tenant) -> tuple[list[dict], dict]:
-    from app.api.internal.common.models import FormSubmission
-    from app.api.internal.catalog.models import WeightPricing
-    from app.services import official_links
-
-    def count(model, *filters):
-        return db.query(_func.count(model.id)).filter(model.tenant_id == tenant.id, *filters).scalar() or 0
-
-    links_status = official_links.status(db, tenant)
-
-    steps = [
-        {"key": "datos", "section": "crematorio", "title": "Sube tu logo y completa tus datos",
-         "description": "Tu logo y contacto aparecen en certificados, seguimiento y formulario.",
-         "href": "/dashboard/configuracion?seccion=crematorio",
-         "done": bool(tenant.logo_url and tenant.phone and (tenant.address or tenant.city))},
-        {"key": "servicios", "section": "catalogo", "title": "Agrega tus servicios y planes",
-         "description": "Cremación individual, comunitaria, retiro a domicilio…",
-         "href": "/dashboard/gestion-servicios",
-         "done": count(models.Service) + count(models.Plan) > 0},
-        {"key": "precios", "section": "precios", "title": "Configura tus precios por peso",
-         "description": "Rangos de peso, tabla de precios y traslados por comuna.",
-         "href": "/dashboard/configuracion?seccion=precios",
-         "done": count(WeightPricing) > 0},
-        {"key": "enlaces", "section": "catalogo", "title": "Define tus enlaces oficiales",
-         "description": "Formulario oficial, catálogo de planes y catálogo de productos.",
-         "href": "/dashboard/configuracion?seccion=catalogo&tarjeta=enlaces",
-         "done": bool(links_status.get("complete"))},
-        {"key": "flujo", "section": "seguimiento", "title": "Revisa las fases de tu servicio",
-         "description": "Son las etapas que la familia ve en el seguimiento.",
-         "href": "/dashboard/configuracion?seccion=seguimiento&tarjeta=flujo",
-         "done": count(models.WorkflowStep, models.WorkflowStep.is_active.is_(True)) > 0},
-        {"key": "formulario", "section": "formulario", "title": "Prueba tu formulario para familias",
-         "description": "Copia tu enlace y envíalo de prueba: el registro llega a tu panel.",
-         "href": "/dashboard/configuracion?seccion=formulario",
-         "done": count(FormSubmission) > 0},
-        {"key": "orden", "section": None, "title": "Crea tu primera orden",
-         "description": "Desde un registro del formulario o directamente en Recepción.",
-         "href": "/dashboard/recepcion-pedidos",
-         "done": count(models.CremationOC) > 0},
-        {"key": "equipo", "section": "equipo", "title": "Invita a alguien de tu equipo",
-         "description": "Cada persona con su usuario y sus permisos.",
-         "href": "/dashboard/configuracion?seccion=equipo",
-         "done": count(models.User, models.User.is_active.is_(True)) > 1},
-    ]
-    return steps, links_status
+from app.utils.sanitize import sanitize_text
 
 
 @router.get("/progress")
 def onboarding_progress(db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
+    """`show` = aviso del inicio: queda algo necesario y no lo cerraron. La guía de Configuración
+    está siempre disponible para el administrador (`available`), sin vencimiento."""
     tenant = db.query(models.Tenant).filter(models.Tenant.id == current_user.tenant_id).first()
     if not tenant or current_user.role not in (models.UserRole.admin, models.UserRole.creator):
-        return {"show": False, "steps": [], "done": 0, "total": 0, "missing_official_links": []}
-    steps, links_status = _onboarding_steps(db, tenant)
-    done = sum(1 for s in steps if s["done"])
-    created = tenant.created_at
-    since = tz.get_now() - timedelta(days=ONBOARDING_DAYS)
-    if created is not None and created.tzinfo is None:  # columna sin zona horaria
-        since = since.replace(tzinfo=None)
-    recent = bool(created and created >= since)
-    eligible = tenant.signup_source == "self" or recent
-    show = eligible and tenant.onboarding_dismissed_at is None and done < len(steps)
-    return {
-        "show": show,
-        "steps": steps,
-        "done": done,
-        "total": len(steps),
-        "missing_official_links": links_status.get("missing_labels", []),
-    }
+        return {"available": False, "show": False, "steps": [], "stages": [], "done": 0, "total": 0, "complete": False}
+    data = setup_guide.progress_for(db, [tenant])[tenant.id]
+    return {**data, "available": True, "show": not data["complete"] and tenant.onboarding_dismissed_at is None}
+
+
+def _admin_tenant(db: Session, user: models.User) -> models.Tenant:
+    if user.role not in (models.UserRole.admin, models.UserRole.creator):
+        raise HTTPException(status_code=403, detail="Solo el administrador puede configurar el crematorio")
+    tenant = db.query(models.Tenant).filter(models.Tenant.id == user.tenant_id).first()
+    if not tenant:
+        raise HTTPException(status_code=404, detail="Crematorio no encontrado")
+    return tenant
+
+
+class QuickPlan(BaseModel):
+    key: Literal["colectivo", "individual", "homenaje"]
+    name: str = Field(min_length=2, max_length=60)
+    price: float = Field(gt=0, le=100_000_000)
+    extras: list[Literal["retiro", "entrega", "certificado", "huella"]] = []
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def _clean(cls, v):
+        return " ".join(sanitize_text(v).split()) if isinstance(v, str) else v
+
+
+class QuickStartIn(BaseModel):
+    plans: list[QuickPlan] = Field(default=[], max_length=3)
+    tiers: list[WeightPricingCreate] = Field(default=[], max_length=20)
+
+
+@router.get("/quick-start")
+def quick_start_options(db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
+    """Planes y rangos de ejemplo de la guía (services/quick_start.py)."""
+    return quick_start.options(db, _admin_tenant(db, current_user))
+
+
+@router.post("/quick-start")
+def quick_start_create(data: QuickStartIn, db: Session = Depends(get_db),
+                       current_user: models.User = Depends(get_current_user)):
+    tenant = _admin_tenant(db, current_user)
+    if data.plans:
+        check_permission("servicios", "create")(db=db, current_user=current_user)
+    if data.tiers:
+        check_permission("configuracion", "edit")(db=db, current_user=current_user)
+        check_feature("configuracion:formulario", default=True)(current_user=current_user)
+    return quick_start.create(db, tenant, data.plans, data.tiers)
+
+
+@router.post("/official-links")
+def quick_official_links(db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
+    """Crea y elige los enlaces oficiales que faltan."""
+    tenant = _admin_tenant(db, current_user)
+    check_feature("configuracion:enlaces_oficiales", default=True)(current_user=current_user)
+    return quick_start.complete_official_links(db, tenant, current_user.id)
 
 
 @router.post("/dismiss")

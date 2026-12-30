@@ -40,7 +40,7 @@ def test_superadmin_elimina_solo_sin_mensajes(client, auth, db, world):
     db.commit()
     ids = {"free1": free1.id, "free2": free2.id, "busy": busy.id}
 
-    rows = {m["id"]: m for m in client.get("/api/internal/creator/memorials?limit=500", headers=adm).json()}
+    rows = {m["id"]: m for m in client.get("/api/internal/creator/memorials?page_size=500", headers=adm).json()["items"]}
     assert rows[ids["busy"]]["dedications_count"] == 1 and rows[ids["free1"]]["dedications_count"] == 0
 
     # Un crematorio no puede

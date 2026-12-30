@@ -1,4 +1,6 @@
-"""Vencimiento de los memoriales con plan anual (Recuerdo, Eterno; también Partner con vigencia).
+"""Vencimiento de los memoriales con contrato anual. Desde 2026-12-27 los planes de Vinzer son de pago
+único y los de crematorios (Partner) no vencen: esto solo aplica a contratos anuales anteriores, a un plan
+que el SuperAdmin vuelva a poner anual o a una fecha de vencimiento puesta a mano.
 
 - `is_expired`: pago único nunca vence; si no, vence con status expired o valid_until pasado.
 - Vista reducida (`reduce_public_view`): el memorial no desaparece; mientras está vencido el
@@ -64,7 +66,7 @@ def _plan_label(db: Session, m: mem_models.Memorial) -> str:
     plan = memorial_plans.plan_of(db, m)
     name = plan.name if plan else (m.plan or "")
     if m.plan_price:
-        return f"{name} · {m.plan_price:g} {m.plan_currency or 'USD'} / año"
+        return f"{name} · {memorial_plans.price_text(m.plan_price, m.plan_currency)} / año"
     return name
 
 

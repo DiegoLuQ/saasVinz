@@ -36,6 +36,7 @@ RESERVED_SLUGS = {
     "partner", "public", "static", "assets", "mail", "smtp", "vinzer", "soporte", "ayuda", "help",
     "registro", "crear-cuenta", "login", "dashboard", "tenant", "terminos", "privacidad", "blog",
     "guias", "tour", "comparar-planes", "widget", "status", "demo", "test", "pgadmin",
+    "galeria", "angel-guardian", "jardin", "general", "primeros",  # páginas de jardin.vinzer.cl/<slug>
 }
 
 

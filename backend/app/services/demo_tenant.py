@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import logging
 import random
-import string
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -27,6 +26,7 @@ from sqlalchemy.orm import Session
 from app import models
 from app.api.internal.catalog.models import CatalogShareToken
 from app.core.config import settings
+from app.services import memorial_pin
 from app.utils import tz
 from app.utils.generators import generate_unique_code
 
@@ -414,6 +414,9 @@ def seed(db: Session, tenant: models.Tenant, photos: dict[str, str] | None = Non
             tech.step_id = steps[-1].id
             tech.end_at = when + timedelta(days=4)
             order.scheduling.completed_at = when + timedelta(days=4)
+            fin = order.financial
+            fin.payment_status, fin.payment_method = "paid", ("transferencia", "tarjeta", "efectivo")[n % 3]
+            fin.paid_at, fin.paid_amount = when + timedelta(days=1), fin.total_price
         elif stage.startswith("step:"):
             idx = int(stage.split(":")[1])
             done = steps[:idx]
@@ -451,9 +454,9 @@ def _memorial(db: Session, tenant, pet, when: datetime, rnd: random.Random) -> N
     allowed = memorial_plans.features_of(partner)["scenarios"] if partner else ["normal"]
     m = models.Memorial(
         id_mascota=pet.id, id_tenant=tenant.id, msg_despedida=f"Gracias por tanto amor, {pet.name}. Siempre en nuestro corazón.",
-        diseno={"tipo_diseno": allowed[0]}, es_privado=False, access_key="".join(rnd.choices(string.digits, k=6)),
+        diseno={"tipo_diseno": allowed[0]}, es_privado=False, access_key=memorial_pin.new_pin(),
         lista_imagenes=list(pet.images or []), main_image_url=pet.image_url,
-        valid_until=(when + timedelta(days=365)).replace(tzinfo=None), plan="ULTRA", fecha=when + timedelta(days=5),
+        valid_until=None, plan="ULTRA", fecha=when + timedelta(days=5),
     )
     if partner:
         m.plan_id = partner.id

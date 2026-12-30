@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, ForeignKey, DateTime, Enum, JSON, Boolean, Text, Float, Date
+from sqlalchemy import Column, Integer, String, ForeignKey, DateTime, Enum, JSON, Boolean, Text, Float, Date, Index
 from sqlalchemy.dialects.postgresql import UUID
 import uuid
 import enum
@@ -57,7 +57,7 @@ class Memorial(Base):
     imagen_ia = Column(String, nullable=True)
     msg_despedida = Column(String(1050))
     plan = Column(String(50), nullable=True) # Old legacy field (e.g. ULTRA, RECUERDO)
-    access_key = Column(String(6)) # 6-digit PIN
+    access_key = Column(String(6))  # PIN de la familia (services/memorial_pin.py)
     status = Column(Enum(MemorialStatus, native_enum=False), default=MemorialStatus.active)
     es_privado = Column(Boolean, default=False)
     valid_until = Column(DateTime, nullable=True) # Expiration date
@@ -252,6 +252,36 @@ class TimelineMoment(Base):
     image_url = Column(String(500), nullable=True)
     orden = Column(Integer, nullable=False, default=0, server_default="0")
     created_at = Column(DateTime(timezone=True), default=tz.get_now)
+
+
+class GardenPlace(Base):
+    """Lugar de un memorial en jardin.vinzer.cl (services/garden.py). La parcela es perpetua: si se
+    borra el memorial, la fila queda sin él y su número no se reutiliza."""
+    __tablename__ = "rec_garden_places"
+    id = Column(Integer, primary_key=True)
+    id_recuerdo = Column(Integer, ForeignKey("rec_recuerdos.id", ondelete="SET NULL"), nullable=True, unique=True)
+    garden_key = Column(String(20), nullable=False)  # 'general' | 'primeros' | 't<id del crematorio>'
+    plot = Column(Integer, nullable=False)
+    authorized = Column(Boolean, nullable=False, default=False, server_default="false")
+    authorized_at = Column(DateTime(timezone=True), nullable=True)
+    hidden_at = Column(DateTime(timezone=True), nullable=True)  # lo ocultó el SuperAdmin; `authorized` es solo de la familia
+    look = Column(JSON, nullable=True)  # {"tree", "flowers"}
+    created_at = Column(DateTime(timezone=True), default=tz.get_now)
+
+
+class GardenGift(Base):
+    """Regalo que una visita dejó en el Jardín Vinzer (services/garden_gifts.py). Nombre y mensaje
+    solo se entregan con `approved`. Sin relationship en Memorial: lo borra el ON DELETE CASCADE."""
+    __tablename__ = "rec_garden_gifts"
+    __table_args__ = (Index("ix_rec_garden_gifts_memorial", "id_recuerdo", "created_at"),)
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    id_recuerdo = Column(Integer, ForeignKey("rec_recuerdos.id", ondelete="CASCADE"), nullable=False)
+    kind = Column(String(20), nullable=False)
+    from_name = Column(String(40), nullable=True)
+    message = Column(String(140), nullable=True)
+    approved = Column(Boolean, nullable=False)
+    ip_hash = Column(String(64), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=tz.get_now)
 
 
 class MemorialMedia(Base):

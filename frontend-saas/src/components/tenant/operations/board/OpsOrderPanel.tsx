@@ -1,5 +1,6 @@
 "use client";
 
+import { waPhone as toWaPhone } from '@/lib/tenant/orderSearch';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
     ArrowRight,
@@ -199,7 +200,7 @@ export default function OpsOrderPanel({
     const trackingUrl = order.verification_code || order.tracking_token
         ? buildTrackingUrl(order.tenant_slug || '', order.pet_name, (order.verification_code || order.tracking_token) as string)
         : null;
-    const waPhone = (order.customer_phone || '').replace(/\D/g, '');
+    const waPhone = toWaPhone(order.customer_phone);
 
     const runConfirm = async () => {
         const c = confirm;

@@ -41,6 +41,39 @@ def slugify(text: str | None) -> str:
     return re.sub(r"[-\s]+", "-", text) or "memorial"
 
 
+MEMORIAL_SENDER = "Vinzer Memorial"  # remitente de los memoriales creados en Vinzer (/crear o Admin)
+
+
+def is_vinzer_memorial(memorial: mem_models.Memorial) -> bool:
+    return (memorial.diseno or {}).get("origen") in {"web", "invitacion", "admin"}
+
+
+def _vinzer_welcome(memorial: mem_models.Memorial, first_name: str, pin: str) -> dict:
+    """Textos de bienvenida de un memorial creado en Vinzer. Sin «él/ella»: no sabemos su género."""
+    name = memorial.pet.name
+    own = (memorial.msg_despedida or "").strip()
+    return {
+        "subject": f"🕊️ El recuerdo de {name} ya tiene su lugar",
+        "title": f"{name} ya tiene un lugar para siempre",
+        "paragraphs": [
+            f"Hola, {first_name}:",
+            f"Sabemos cuánto duele despedirse, y que la casa se siente distinta sin {name}. Gracias por confiarnos algo tan valioso como su recuerdo.",
+            "Su memorial ya está en línea. Es un rincón tranquilo al que puedes volver cuando quieras: para mirar sus fotos, "
+            "encenderle una velita en los días difíciles y leer el cariño de quienes también compartieron su vida.",
+            "No hay apuro. Cuida cada detalle a tu ritmo y, cuando te sientas en paz con ello, compártelo con quienes le quisieron.",
+        ],
+        "rows": [("En memoria de", name), ("Tu PIN", pin)],
+        # La frase por defecto del sistema no son palabras de la familia
+        "notice": {"title": f"Tus palabras para {name}", "text": own} if own and not own.startswith("En memoria de ") else None,
+        "button_label": f"🕊️ Visitar a {name}",
+        "footer": "Guarda este correo: con tu PIN podrás administrar el memorial cuando lo necesites.\n\n"
+                  "El amor que nos dejan no se va: se queda con nosotros.\nCon cariño, el equipo de Vinzer Memorial.",
+        "kicker": MEMORIAL_SENDER,
+        "from_name": MEMORIAL_SENDER,
+        "preheader": f"Un rincón tranquilo para volver a {name} siempre que quieras.",
+    }
+
+
 def _first_name(name: str | None) -> str:
     return (name or "").strip().split(" ")[0] or "Familia"
 
@@ -75,6 +108,37 @@ def _get_customer(memorial: mem_models.Memorial) -> models.Customer | None:
     if memorial.pet and memorial.pet.customer:
         return memorial.pet.customer
     return None
+
+
+def memorial_link_cards(db: Session, memorial: mem_models.Memorial, urls: dict[str, str]) -> list[dict]:
+    """Botones del correo: compartir el memorial, su lugar en el jardín (si se ve) y administrarlo."""
+    from urllib.parse import quote
+
+    from app.services import garden
+    name, url = memorial.pet.name, urls["public_url"]
+    share = f"Este es el memorial de {name}. Puedes encenderle una velita y dejarle un mensaje: {url}"
+    cards = [{
+        "title": f"Comparte el memorial de {name}",
+        "text": "Así sus seres queridos podrán visitarlo, encenderle una velita y dejarle un mensaje.",
+        "buttons": [
+            {"label": "Compartir por WhatsApp", "url": f"https://wa.me/?text={quote(share)}", "bg": "#128C7E"},
+            {"label": "Compartir en Facebook", "url": f"https://www.facebook.com/sharer/sharer.php?u={quote(url, safe='')}", "bg": "#1558B0"},
+            {"label": "Compartir por correo", "url": f"mailto:?subject={quote(f'El memorial de {name}')}&body={quote(share)}", "bg": "#475569"},
+        ],
+    }]
+    garden_url = garden.visit_url(db, memorial)
+    if garden_url:
+        cards.append({
+            "title": f"{name} tiene un lugar en el Jardín Vinzer",
+            "text": "Un jardín en 3D donde cualquiera puede caminar y visitar su lugar. Puedes retirarlo cuando quieras desde la administración.",
+            "buttons": [{"label": "Visitar su lugar", "url": garden_url, "bg": "#047857"}],
+        })
+    cards.append({
+        "title": "Administra el memorial",
+        "text": "Entra con tu PIN para aprobar mensajes, cambiar sus fotos y su diseño.",
+        "buttons": [{"label": "Administrar con mi PIN", "url": urls["portal_url"], "bg": "#0A192F"}],
+    })
+    return cards
 
 
 async def send_memorial_welcome_email(
@@ -114,7 +178,7 @@ async def send_memorial_welcome_email(
         f"Con profundo respeto y cariño, hemos preparado un espacio digital en el portal conmemorativo memorial.vinzer.cl para honrar y preservar el recuerdo inolvidable de {pet.name}.",
         f"En este santuario virtual, tu familia y seres queridos podrán visitar su altar, encender velitas perpetuas y dejar palabras de afecto y homenaje en su honor.",
         f"Tu código PIN privado de gestión familiar es: {pin}",
-        "Con este código puedes ingresar como administrador para moderar dedicatorias recibidas (aprobar o eliminar mensajes), personalizar la música de fondo y seleccionar sus fotos preferidas.",
+        "Con este código puedes ingresar como administrador para moderar dedicatorias recibidas (aprobar o eliminar mensajes), cambiar el diseño y seleccionar sus fotos preferidas.",
         "Además, en memorial.vinzer.cl podrás conocer todas las opciones para enriquecer aún más su memorial: agregar su historia de vida (línea de tiempo), recuerdos en video y audio con su voz, o solicitar una placa conmemorativa con código QR para su ánfora.",
     ]
 
@@ -128,28 +192,31 @@ async def send_memorial_welcome_email(
         ("Mascota", pet.name),
         ("Código PIN", pin),
         ("Portal Conmemorativo", "memorial.vinzer.cl"),
-        ("Gestión Familiar", urls["portal_url"]),
     ]
 
     photo_url = memorial.main_image_url or (pet.image_url if pet else None)
     if photo_url and not photo_url.startswith(("http://", "https://")):
         photo_url = None
 
+    content = _vinzer_welcome(memorial, first_name, pin) if is_vinzer_memorial(memorial) else {
+        "subject": subject,
+        "title": title,
+        "paragraphs": paragraphs,
+        "button_label": f"🕊️ Visitar el Memorial de {pet.name}",
+        "footer": footer,
+        "kicker": f"Memorial Digital · {tenant.name}",
+        "brand": tenant_brand(tenant),
+        "reply_to": tenant.email or None,
+        "rows": rows,
+        "preheader": f"Un espacio eterno para recordar y honrar a {pet.name} en memorial.vinzer.cl.",
+    }
     try:
         await send_action_email(
             to=target_email,
-            subject=subject,
-            title=title,
-            paragraphs=paragraphs,
-            button_label=f"🕊️ Visitar el Memorial de {pet.name}",
+            link_cards=memorial_link_cards(db, memorial, urls),
             button_url=urls["public_url"],
-            footer=footer,
-            kicker=f"Memorial Digital · {tenant.name}",
-            brand=tenant_brand(tenant),
-            reply_to=tenant.email or None,
-            rows=rows,
             image_url=photo_url,
-            preheader=f"Un espacio eterno para recordar y honrar a {pet.name} en memorial.vinzer.cl.",
+            **content,
         )
         return {"sent": True, "email": target_email}
     except Exception as e:

@@ -217,6 +217,7 @@ def render_vinzer_email(
     whatsapp_card: dict | None = None,
     notice: dict | None = None,
     process_card: dict | None = None,
+    link_cards: list[dict] | None = None,
 ) -> str:
     """HTML del correo. Los textos son planos (se escapan).
 
@@ -294,6 +295,22 @@ def render_vinzer_email(
             '<p style="margin: 0 0 14px 0; font-size: 12px; color: #64748b; word-break: break-all;">'
             '¿No funciona el botón? Copia este enlace en tu navegador:<br>'
             f'<a href="{url}" style="color: #0e7490;">{esc(button_url)}</a></p>'
+        )
+    # Recuadros con varios botones (p. ej. compartir el memorial): [{title, text, buttons: [{label,
+    # url, bg, color}]}]. Un botón por fila: se ve igual en el celular y en Outlook.
+    for c in link_cards or []:
+        btns = "".join(
+            '<table role="presentation" cellpadding="0" cellspacing="0" width="260" style="margin: 0 auto 10px auto;"><tr>'
+            f'<td align="center" style="border-radius: 12px; background: {esc(x.get("bg") or "#0369a1", quote=True)};">'
+            f'<a href="{esc(x["url"], quote=True)}" style="display: block; padding: 12px 18px; font-weight: 700; font-size: 14px; '
+            f'color: {esc(x.get("color") or "#ffffff", quote=True)}; text-decoration: none;">{esc(x["label"])}</a></td></tr></table>'
+            for x in c.get("buttons") or [])
+        button += (
+            '<div style="margin: 0 0 18px 0; padding: 20px 16px 10px 16px; border-radius: 16px; background: #f8fafc; '
+            'border: 1px solid #e2e8f0; text-align: center;">'
+            f'<p style="margin: 0 0 6px 0; font-size: 17px; line-height: 1.3; font-weight: 800; color: #0A192F;">{esc(c.get("title") or "")}</p>'
+            f'<p style="margin: 0 0 14px 0; font-size: 14px; line-height: 1.5; color: #475569;">{esc(c.get("text") or "")}</p>'
+            f'{btns}</div>'
         )
     # Guía «Proceso de cremación» (services/process_guide.py): {title, text, image_url (JPG:
     # Outlook no muestra WebP), url, button_label}. Solo en el correo de confirmación.
@@ -472,6 +489,8 @@ async def send_action_email(
     whatsapp_card: dict | None = None,
     notice: dict | None = None,
     process_card: dict | None = None,
+    link_cards: list[dict] | None = None,
+    from_name: str | None = None,
 ) -> None:
     """Correo transaccional: título, párrafos (texto plano) y un botón opcional.
     Con `brand` sale con la marca de un crematorio («Crematorio X vía Vinzer»);
@@ -481,7 +500,7 @@ async def send_action_email(
     if not recipients:
         return  # solo direcciones de ejemplo: no se envía
     html_body = render_vinzer_email(title, paragraphs, button_label, button_url, footer, kicker, brand, rows, image_url, products,
-                                    highlight, preheader, review_card, whatsapp_card, notice, process_card)
+                                    highlight, preheader, review_card, whatsapp_card, notice, process_card, link_cards)
     if not reply_to:
         reply_to = _brand().get("correo") or None
     await fm.send_message(MessageSchema(
@@ -491,6 +510,7 @@ async def send_action_email(
         subtype=MessageType.html,
         reply_to=[reply_to] if reply_to else [],
         # Remitente: «Vinzer» o, con marca de crematorio, «Crematorio X vía Vinzer» (misma cuenta).
-        from_name=f"{brand['name']} vía {MAIL_FROM_NAME}"[:70] if brand and brand.get("name") else None,
+        # `from_name` lo fija (p. ej. «Vinzer Memorial»).
+        from_name=from_name or f"{brand['name']} vía {MAIL_FROM_NAME}"[:70] if from_name or (brand and brand.get("name")) else None,
         attachments=attachments or [],  # UploadFile o rutas (fastapi-mail)
     ))

@@ -88,7 +88,7 @@ export default function MemorialLoginPage() {
             if (status === 401) {
                 setError(err.message || t.login_error_invalid);
             } else if (status === 429) {
-                setError(en ? 'Too many attempts. Please wait a minute and try again.' : 'Demasiados intentos. Espera un minuto e inténtalo de nuevo.');
+                setError(en ? 'Too many attempts. Please wait 15 minutes and try again.' : 'Demasiados intentos. Espera 15 minutos e inténtalo de nuevo.');
             } else if (status === 404) {
                 setError(en ? 'We could not find this memorial. Check the link you received.' : 'No encontramos este memorial. Revisa el enlace que recibiste.');
             } else if (status === 403) {
@@ -154,7 +154,7 @@ export default function MemorialLoginPage() {
                             <div className="space-y-3">
                                 <div className="flex items-center justify-between px-1">
                                     <label className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400">
-                                        {t.login_pin_label} (6 dígitos)
+                                        {t.login_pin_label}
                                     </label>
                                     <button
                                         type="button"
@@ -170,7 +170,10 @@ export default function MemorialLoginPage() {
                                     <input
                                         type={showPin ? "text" : "password"}
                                         value={pin}
-                                        onChange={e => setPin(e.target.value.trim())}
+                                        onChange={e => setPin(e.target.value.trim().toUpperCase())}
+                                        autoCapitalize="characters"
+                                        autoComplete="off"
+                                        spellCheck={false}
                                         placeholder="······"
                                         maxLength={6}
                                         className="w-full bg-black/40 border border-white/10 rounded-2xl py-4 px-4 text-center text-3xl font-mono tracking-[0.6em] text-white focus:border-[#19B5FE] outline-none transition-all placeholder:text-white/10 shadow-inner"
@@ -179,7 +182,7 @@ export default function MemorialLoginPage() {
                                     />
                                 </div>
                                 <p className="text-[11px] text-slate-500 text-center">
-                                    PIN numérico de 6 dígitos asignado por el crematorio.
+                                    Son 6 letras o números. Mayúsculas y minúsculas dan lo mismo.
                                 </p>
                             </div>
 
@@ -193,7 +196,7 @@ export default function MemorialLoginPage() {
                                         {error}
                                     </p>
                                     <p className="text-xs text-slate-400">
-                                        Puedes consultar o copiar el PIN desde el panel de mascotas del crematorio o en el WhatsApp recibido.
+                                        Lo encuentras en el mensaje o correo donde recibiste el enlace del memorial.
                                     </p>
                                 </motion.div>
                             )}

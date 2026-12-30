@@ -100,6 +100,7 @@ class CommissionStats(BaseModel):
 class CommissionSchema(BaseModel):
     id: int
     cremation_id: int
+    oc_number: Optional[int] = None
     partner_id: int # Link ID
     partner_name: str # Vet Name
     amount: float

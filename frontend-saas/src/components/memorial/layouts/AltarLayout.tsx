@@ -53,6 +53,9 @@ export default function AltarLayout(props: any) {
     const isDarkTheme = isDarkSurface(themeConfig, portadaUrl);
     const tema = memorial?.diseno?.tema || 'claro';
     const themeStyles = getMemorialThemeStyles(tema, isDarkTheme);
+    // Solo escritorio: una dedicatoria larga usa letra más chica para acompañar a la foto sin cortarse
+    const bioDesktopSize = bio.length <= 520 ? 'lg:leading-[1.6]' : bio.length <= 900 ? 'lg:text-xl lg:leading-[1.65]' : 'lg:text-lg lg:leading-[1.6]';
+    const goldLine = isDarkTheme ? 'to-amber-300/80' : 'to-amber-700/70';
     const dates = getLifeDates(mascota?.birth_date, mascota?.death_date, locale, mascota);
 
     return (
@@ -107,9 +110,10 @@ export default function AltarLayout(props: any) {
             {/* ═══════════════════════════════════════════════
                 SANTUARIO / PANEL CENTRAL DEL ALTAR
             ═══════════════════════════════════════════════ */}
-            <div className="relative z-10 w-full max-w-4xl flex flex-col items-center">
+            {/* Celular y tablet: una columna. Escritorio (lg): foto y velas a la izquierda, dedicatoria y botón a la derecha. */}
+            <div className="relative z-10 w-full max-w-4xl lg:max-w-[1180px] flex flex-col items-center">
                 {/* 1. CABECERA: NOMBRE Y FECHAS SOLEMNES */}
-                <div className="text-center mb-8 sm:mb-10 max-w-2xl px-4">
+                <div className="text-center mb-8 sm:mb-10 lg:mb-8 max-w-2xl lg:max-w-5xl lg:w-full px-4">
                     <div className={`inline-flex items-center gap-2 px-4 py-1.5 rounded-full border text-[11px] font-sans font-bold uppercase tracking-[0.25em] mb-4 shadow-sm backdrop-blur-md ${themeStyles.badgeClass}`}>
                         <Sparkles size={12} className={isDarkTheme ? "text-amber-400" : "text-amber-800"} />
                         <span>
@@ -118,8 +122,10 @@ export default function AltarLayout(props: any) {
                         </span>
                     </div>
 
+                    <div className="lg:flex lg:items-center lg:justify-center lg:gap-10">
+                    <span aria-hidden className={`hidden lg:block h-px flex-1 max-w-[240px] bg-gradient-to-r from-transparent ${goldLine}`} />
                     <h1
-                        className={`${nameSizeClass(petName, {
+                        className={`lg:min-w-0 ${nameSizeClass(petName, {
                             short: 'text-3xl sm:text-5xl md:text-6xl',
                             long: 'text-2xl sm:text-4xl md:text-5xl',
                             xlong: 'text-xl sm:text-3xl md:text-4xl',
@@ -134,6 +140,8 @@ export default function AltarLayout(props: any) {
                             ))}
                         </span>
                     </h1>
+                    <span aria-hidden className={`hidden lg:block h-px flex-1 max-w-[240px] bg-gradient-to-l from-transparent ${goldLine}`} />
+                    </div>
 
                     {dates.full && (
                         <p
@@ -150,8 +158,9 @@ export default function AltarLayout(props: any) {
                     )}
                 </div>
 
+                <div className="w-full flex flex-col items-center lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:gap-x-12 xl:gap-x-16 lg:mb-8">
                 {/* 2. CONJUNTO DEL ALTAR: RETRATO ENMARCADO + CIRIOS GEMELOS + PEANA */}
-                <div className="relative flex flex-col items-center mb-10 w-full max-w-lg">
+                <div className="relative flex flex-col items-center mb-10 w-full max-w-lg lg:mb-0 lg:max-w-[540px] lg:col-start-1 lg:row-start-1 lg:row-span-2 lg:self-start lg:justify-self-center">
                     {/* Resplandor superior de aura */}
                     <div className="absolute -top-10 left-1/2 -translate-x-1/2 w-64 h-32 bg-amber-400/20 blur-3xl rounded-full pointer-events-none" />
 
@@ -172,20 +181,20 @@ export default function AltarLayout(props: any) {
                             <div className="absolute -inset-2 bg-gradient-to-t from-amber-500/30 via-amber-300/20 to-amber-100/10 rounded-[160px_160px_16px_16px] blur-md pointer-events-none" />
 
                             <div
-                                className="relative p-[6px] sm:p-[8px] rounded-[150px_150px_14px_14px] shadow-[0_16px_50px_rgba(0,0,0,0.5)]"
+                                className="relative p-[6px] sm:p-[8px] rounded-[150px_150px_14px_14px] lg:rounded-[170px_170px_14px_14px] shadow-[0_16px_50px_rgba(0,0,0,0.5)]"
                                 style={{
                                     background:
                                         'linear-gradient(145deg, #d4af37 0%, #fef3c7 25%, #b45309 50%, #fde68a 75%, #92400e 100%)',
                                 }}
                             >
-                                <div className="relative w-[210px] h-[270px] sm:w-[270px] sm:h-[345px] overflow-hidden rounded-[144px_144px_8px_8px] bg-stone-900 border border-black/20">
+                                <div className="relative w-[210px] h-[270px] sm:w-[270px] sm:h-[345px] lg:w-[320px] lg:h-[405px] overflow-hidden rounded-[144px_144px_8px_8px] lg:rounded-[162px_162px_8px_8px] bg-stone-900 border border-black/20">
                                     {randomMainImage ? (
                                         <Image
                                             src={randomMainImage}
                                             alt={petName}
                                             fill
                                             priority
-                                            sizes="(max-width: 640px) 210px, 270px"
+                                            sizes="(max-width: 640px) 210px, (max-width: 1023px) 270px, 320px"
                                             className="object-cover transition-transform duration-700 group-hover:scale-105"
                                         />
                                     ) : (
@@ -247,7 +256,7 @@ export default function AltarLayout(props: any) {
                 </div>
 
                 {/* 3. BOTÓN RITUAL INTERACTIVO & CONTADOR DE VELAS */}
-                <div className="flex flex-col items-center gap-2 mb-8 z-20">
+                <div className="flex flex-col items-center gap-2 mb-8 z-20 lg:mb-0 lg:mt-8 lg:col-start-2 lg:row-start-2 lg:self-start">
                     <button
                         onClick={lightCandle}
                         className={`px-7 py-3 rounded-full text-xs font-sans font-bold tracking-[0.18em] uppercase transition-all flex items-center gap-2.5 shadow-lg ${
@@ -284,9 +293,9 @@ export default function AltarLayout(props: any) {
                 </div>
 
                 {/* 4. TARJETA DE DEDICATORIA: CRISTAL CÁLIDO CON COMILLAS DORADAS */}
-                <div className="relative w-full max-w-xl px-4 mb-10">
+                <div className="relative w-full max-w-xl px-4 mb-10 lg:mb-0 lg:mt-6 lg:max-w-none lg:px-0 lg:col-start-2 lg:row-start-1 lg:self-end">
                     <div
-                        className="relative p-7 sm:p-9 text-center rounded-3xl border backdrop-blur-xl shadow-2xl"
+                        className={`relative p-7 sm:p-9 lg:px-10 lg:py-7 text-center rounded-3xl border backdrop-blur-xl shadow-2xl ${isDarkTheme ? 'lg:!border-amber-400/60' : 'lg:!border-amber-700/50'}`}
                         style={{
                             background: themeStyles.cardBg,
                             borderColor: themeStyles.cardBorder,
@@ -297,7 +306,7 @@ export default function AltarLayout(props: any) {
                             “
                         </span>
                         <p
-                            className={`text-lg sm:text-2xl leading-[1.75] italic ${themeStyles.bioText}`}
+                            className={`text-lg sm:text-2xl leading-[1.75] italic break-words ${bioDesktopSize} ${themeStyles.bioText}`}
                             style={{ fontFamily: "'Cormorant Garamond', Georgia, serif" }}
                         >
                             {bio}
@@ -308,8 +317,10 @@ export default function AltarLayout(props: any) {
                     </div>
                 </div>
 
+                </div>
+
                 {/* 5. CINTA DE ACCIONES (DESCARGAR IMAGEN, TARJETA, COMPARTIR, SALUDO AL CIELO) */}
-                <div className={`w-full flex justify-center ${themeStyles.actionButtonsClass}`}>
+                <div className="w-full flex justify-center">
                     <MemorialActionButtons
                         onSendKiss={onSendKiss}
                         onShare={onShare}

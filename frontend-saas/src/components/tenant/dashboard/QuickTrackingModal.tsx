@@ -1,5 +1,6 @@
 "use client";
 
+import { orderCode } from '@/lib/tenant/orderSearch';
 import React, { useEffect, useRef, useState } from 'react';
 import Modal from '@/components/tenant/Modal';
 import { Search, Loader2, Share2, MessageCircle, ExternalLink, AlertCircle, CheckCircle2, Clock, User, X } from 'lucide-react';
@@ -159,7 +160,7 @@ export default function QuickTrackingModal({ isOpen, onClose }: QuickTrackingMod
                                             <div className="flex items-center gap-2">
                                                 <h4 className="text-sm font-black text-slate-900 dark:text-white truncate">{order.pet_name || 'Sin Nombre'}</h4>
                                                 <span className="text-[10px] font-mono font-bold bg-slate-100 text-slate-600 border-slate-200 dark:bg-white/5 dark:text-muted-foreground dark:border-white/5 px-2 py-0.5 rounded border">
-                                                    SVC-{order.id}
+                                                    {orderCode(order)}
                                                 </span>
                                                 {order.verification_code && (
                                                     <span className="text-[10px] font-mono font-bold bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-primary/10 dark:text-primary dark:border-primary/20 px-2 py-0.5 rounded border">

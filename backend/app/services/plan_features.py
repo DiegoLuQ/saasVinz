@@ -54,6 +54,8 @@ NAME_FALLBACK: dict[str, set[str]] = {
     "certificados:collage_mascota": {"PRO", "ULTRA"},
     # Simulador de precios de los planes del crematorio (services/price_simulator.py)
     "dashboard:simulador": {"PRO", "ULTRA"},
+    # Aparecer en jardin.vinzer.cl (services/garden.py); además el crematorio debe aceptarlo
+    "configuracion:jardin": {"ULTRA"},
 }
 
 

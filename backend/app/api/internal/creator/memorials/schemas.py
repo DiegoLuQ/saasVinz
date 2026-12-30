@@ -7,6 +7,7 @@ class MemorialPlanResponse(BaseModel):
     id: int
     name: str
     name_db: str
+    features: Optional[dict] = None
     
     class Config:
         from_attributes = True
@@ -35,6 +36,9 @@ class AdminMemorialResponse(BaseModel):
     created_at: datetime
     # Mensajes (dedicatorias) en cualquier estado: con alguno, no se puede eliminar
     dedications_count: int = 0
+    # Seguimiento de la última orden de la mascota (None: memorial sin orden)
+    tracking_url: Optional[str] = None
+    order_number: Optional[str] = None
     
     class Config:
         from_attributes = True
@@ -49,3 +53,13 @@ class AdminMemorialUpdate(BaseModel):
     dedicatoria: Optional[str] = None
     diseno: Optional[dict] = None
     access_key: Optional[str] = None
+
+
+class AdminMemorialPage(BaseModel):
+    items: List[AdminMemorialResponse]
+    total: int
+    page: int
+    pages: int
+    page_size: int
+    companies: List[dict]
+    plans: List[str]

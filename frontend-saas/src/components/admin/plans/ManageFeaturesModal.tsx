@@ -326,6 +326,13 @@ export const FEATURES_REGISTRY: Record<string, ModuleDef> = {
                         // Por defecto PRO y ULTRA (igual que el backend, plan_features.NAME_FALLBACK).
                         defaultFor: (code) => ['PRO', 'ULTRA'].includes(code.trim().toUpperCase()),
                     },
+                    {
+                        key: 'configuracion:jardin',
+                        label: 'Jardín Vinzer',
+                        description: 'El crematorio puede aceptar tener su jardín en jardin.vinzer.cl (Configuración → Mi crematorio). Además, cada familia decide si su mascota aparece',
+                        // Por defecto solo ULTRA (igual que el backend, plan_features.NAME_FALLBACK).
+                        defaultFor: (code) => code.trim().toUpperCase() === 'ULTRA',
+                    },
                 ],
             },
             {
