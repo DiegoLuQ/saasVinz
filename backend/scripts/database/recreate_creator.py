@@ -1,6 +1,6 @@
 """
 Recreates the creator@saascrematorio.cl SuperAdmin user and its core system-admin tenant.
-Ensures password is 'admin123' as per AUDITORIA.md.
+The password is typed in the terminal (or INITIAL_PASSWORD).
 """
 import sys
 import os
@@ -10,8 +10,10 @@ sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "../../"
 from app.database import SessionLocal
 from app import models
 from app.auth import get_password_hash
+from scripts.database.initial_password import initial_password
 
 def main():
+    password = initial_password("creator@saascrematorio.cl")  # antes de borrar nada
     db = SessionLocal()
     try:
         print("[..] Checking system core structures...")
@@ -63,12 +65,12 @@ def main():
             db.delete(creator_user)
             db.commit()
 
-        print("  - Creating Super Creator user with password 'admin123'...")
+        print("  - Creating Super Creator user...")
         creator_user = models.User(
             tenant_id=system_tenant.id,
             name="Super Creator",
             email=creator_email,
-            password_hash=get_password_hash("admin123"),
+            password_hash=get_password_hash(password),
             role=models.UserRole.creator,
             is_active=True
         )

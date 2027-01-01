@@ -42,11 +42,10 @@ if [ "$PROVISION_DB" != "false" ]; then
     bash /app/scripts/provision_db.sh
 fi
 
-# Aplicar esquema, migraciones y seeds (como superusuario). Requiere que la
-# base ya exista (la crea el paso de provisión anterior).
+# Aplicar las migraciones (como superusuario): crean y actualizan toda la base.
+# Los datos iniciales de un servidor nuevo (planes y SuperAdmin) se cargan a mano,
+# una sola vez, con scripts/database/setup_initial_db.py: nunca en cada inicio.
 if [ "$RUN_MIGRATIONS" != "false" ]; then
-    echo "Running Database Setup & Migrations..."
-    echo "yes" | python scripts/database/setup_initial_db.py
     echo "Running Alembic Migrations..."
     python scripts/database/run_alembic_migrations.py
 fi
