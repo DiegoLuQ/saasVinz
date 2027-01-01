@@ -239,6 +239,40 @@ def test_pago_repetido_y_devolucion_avisan_sin_tocar_el_memorial(client, world, 
     assert client.get("/api/internal/creator/memorials/payments", headers=auth("a")).status_code in (401, 403)
 
 
+def test_suspender_el_memorial_de_una_compra_devuelta(client, world, auth, db, fake, sent_emails):
+    from app.services import memorial_contracts as mc
+    out = _pending(client, "Suspendido", plan="eterno")
+    c = _checkout(client, out["id_recuerdo"])
+    pid = fake.pay(c["id"], 47990)
+    _hook(client, pid)
+    other = _pending(client, "Acompañante")["id_recuerdo"]
+    mc.join(db, _memorial(db, other), _memorial(db, out["id_recuerdo"]))
+    db.commit()
+    url, h = f"/api/internal/creator/memorials/payments/{c['id']}/suspension", auth("creator")
+    public = [f"/api/internal/memorials/{u}" for u in (out["id_recuerdo"], other)]
+
+    # con el pago vigente o una devolución parcial no se puede
+    assert client.put(url, json={"suspended": True}, headers=h).status_code == 409
+    fake.payments[pid]["transaction_amount_refunded"] = 1000
+    _hook(client, pid)
+    assert client.put(url, json={"suspended": True}, headers=h).status_code == 409
+
+    fake.payments[pid].update(status="refunded", transaction_amount_refunded=47990)
+    _hook(client, pid)
+    assert any("Memoriales → Pagos" in n.message for n in _notes(db, c["id"]))
+    assert client.put(url, json={"suspended": True}, headers=auth("a")).status_code in (401, 403)
+    assert [client.get(u).status_code for u in public] == [200, 200]  # nada cambia solo
+    r = client.put(url, json={"suspended": True}, headers=h)
+    assert r.status_code == 200 and r.json()["refunded_memorial"] == "archived"
+    assert [client.get(u).status_code for u in public] == [403, 403]
+    upgrade = client.post(f"/api/internal/memorials/{out['id_recuerdo']}/manage/checkout", json={"plan": "infinito"},
+                          headers={"access-key": _memorial(db, out["id_recuerdo"]).access_key})
+    assert upgrade.status_code == 409  # no puede mejorar pagando solo la diferencia
+    r = client.put(url, json={"suspended": False}, headers=h)
+    assert r.json()["refunded_memorial"] == "active"
+    assert [client.get(u).status_code for u in public] == [200, 200]
+
+
 def test_mejorar_paga_la_diferencia_con_pin(client, world, auth, db, fake, sent_emails):
     m, pin = _vinzer_memorial(client, auth, db, plan="recuerdo", pet="Sube")
     url = f"/api/internal/memorials/{m.id_recuerdo}/manage/checkout"

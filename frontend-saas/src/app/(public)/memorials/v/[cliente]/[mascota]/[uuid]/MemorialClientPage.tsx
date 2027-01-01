@@ -166,6 +166,11 @@ export default function MemorialClientPage({ initialData, uuid: uuidProp }: { in
     const fetchData = async () => {
         try {
             const data = await publicApiRequest(`/api/internal/memorials/${uuid}`);
+            if (data?.error) { // publicApiRequest no lanza: privado, archivado, inexistente o sin conexión
+                setError({ message: data.error, status: data.status });
+                setLoading(false);
+                return;
+            }
             setMemorial(data);
             setDedicatorias(data.dedicatorias || []);
             setLoading(false);
@@ -580,6 +585,17 @@ export default function MemorialClientPage({ initialData, uuid: uuidProp }: { in
                         </p>
                     </div>
                 </div>
+            </div>
+        );
+    }
+
+    // Suspendido por Vinzer: no es «privado», la familia no puede abrirlo con su PIN
+    if (error?.status === 403 && /archivado/i.test(error.message)) {
+        return (
+            <div suppressHydrationWarning className="min-h-screen bg-[#020617] flex flex-col items-center justify-center p-6 text-center">
+                <Heart size={64} className="text-amber-500/20 mb-6" />
+                <h1 className="text-4xl font-serif text-white mb-4">Memorial no disponible</h1>
+                <p className="text-slate-400 max-w-md">Este memorial no está publicado en este momento.</p>
             </div>
         );
     }
