@@ -236,6 +236,8 @@ def validate(db: Session, data: dict, photos: list[UploadFile], *, principal=Non
         surname = memorial_contracts.clean_family_name(data.get("garden_family"))
         if surname:
             out["diseno"][memorial_contracts.FAMILY_NAME_KEY] = surname
+            if data.get("garden_family_public") is True:  # leyó que se verá en el jardín
+                out["diseno"][memorial_contracts.FAMILY_PUBLIC_KEY] = True
 
     photos = [p for p in (photos or []) if p and p.filename]
     if not photos:
@@ -326,6 +328,8 @@ def create(db: Session, v: dict, *, source: str, activate: bool = False, invite=
     db.flush()
     diseno = dict(v["diseno"])
     diseno["origen"] = source  # web | invitacion | admin
+    if source == "admin":  # lo escribió Vinzer: la familia lo confirma en su gestión
+        diseno.pop(memorial_contracts.FAMILY_PUBLIC_KEY, None)
     memorial = mem_models.Memorial(
         id_mascota=pet.id,
         id_tenant=tid,

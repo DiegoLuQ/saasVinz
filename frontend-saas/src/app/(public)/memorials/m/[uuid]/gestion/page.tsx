@@ -28,6 +28,7 @@ import TimelineCard from '@/components/memorial/manage/TimelineCard';
 import MediaCard from '@/components/memorial/manage/MediaCard';
 import KeepsakesCard from '@/components/memorial/manage/KeepsakesCard';
 import PetsCard from '@/components/memorial/manage/PetsCard';
+import FamilyNameConsent from '@/components/memorial/manage/FamilyNameConsent';
 import GardenCard from '@/components/memorial/manage/GardenCard';
 import GardenGiftsCard from '@/components/memorial/manage/GardenGiftsCard';
 import { payPath } from '@/lib/memorialPayments';
@@ -520,6 +521,10 @@ export default function GestionMemorialPage() {
 
                     {/* Jardín Vinzer: aparece solo si el crematorio participa; lo decide la familia */}
                     <GardenCard uuid={uuid} accessKey={getPin()} petName={petName} locale={locale} onChange={() => setGardenChanges((n) => n + 1)} />
+                    {memorial.contract && (
+                        <FamilyNameConsent uuid={uuid} accessKey={getPin()} contract={memorial.contract} isDark={isDark} locale={locale}
+                            onChange={(patch) => setMemorial((prev: any) => ({ ...prev, contract: { ...prev.contract, ...patch } }))} />
+                    )}
 
                     {/* Línea de tiempo (Eterno, Infinito): momentos con foto propia */}
                     {memorial.plan_features?.timeline && (

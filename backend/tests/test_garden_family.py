@@ -72,7 +72,7 @@ def test_familia_con_nombre_en_infinito(client, db, on, family):  # noqa: F811
     # guardado desde una compañera: va al principal. Sin enlazar, nadie lo sabe
     n = len(on)
     r = _save(client, b, pin, family_name="  Familia   <b>Gómez</b> ")
-    assert r.status_code == 200 and r.json() == {"show_group": False, "family_name": "Gómez", "family_searchable": True, "family_garden_url": None}
+    assert r.status_code == 200 and r.json() == {"show_group": False, "family_name": "Gómez", "family_name_public": None, "family_searchable": True, "family_garden_url": None}
     assert len(on) == n + 1
     db.expire_all()
     assert a.diseno["nombre_familia"] == "Gómez" and "nombre_familia" not in b.diseno
@@ -138,6 +138,50 @@ def test_solo_se_nombra_a_las_que_se_ven(client, db, on, family):  # noqa: F811
     assert _families(client, pets) == [None, {"name": None, "members": [B], "claro": code}, None]
 
 
+def test_una_sola_a_la_vista_lleva_el_nombre_confirmado(client, db, on, family):  # noqa: F811
+    for plan in ("recuerdo", "eterno", "infinito"):
+        (m,), pin = family(plan, f"Sola{plan}")
+        one = {"name": "Familia Rojas", "members": [str(m.id_recuerdo)], "claro": None}
+        assert _families(client, [m]) == [None]
+        # escrito sin el aviso nuevo (antes, o con la página abierta desde antes): se pregunta y no se muestra
+        r = _save(client, m, pin, family_name="Rojas").json()
+        assert r["family_name_public"] is None and _families(client, [m]) == [None]
+        n = len(on)
+        assert _save(client, m, pin, family_name_public=True).json()["family_name_public"] is True
+        assert len(on) == n + 1 and _families(client, [m]) == [one]
+        r = _public(client, m)  # en la página del memorial sigue igual: solo con mascotas enlazadas
+        assert "Rojas" not in r.text and "nombre_familia" not in r.text
+        assert _save(client, m, pin, family_name_public=False).json()["family_name_public"] is False
+        assert _families(client, [m]) == [None] and _info(client, m, pin)["family_name"] == "Rojas"
+        _save(client, m, pin, family_name_public=True)
+        # otro nombre sin el aviso vuelve a quedar por confirmar; sin nombre no hay nada que confirmar
+        assert _save(client, m, pin, family_name="Lagos").json()["family_name_public"] is None
+        assert _families(client, [m]) == [None]
+        assert _save(client, m, pin, family_name="Rojas", family_name_public=True).status_code == 200
+        assert _families(client, [m]) == [one]
+        r = client.patch(f"/api/internal/memorials/{m.id_recuerdo}/manage", headers=pin, json={"diseno": {"nombre_familia_publico": False}})
+        assert r.status_code == 200 and _families(client, [m]) == [one]
+        assert _save(client, m, pin, family_name="", family_name_public=True).json()["family_name_public"] is None
+        assert _families(client, [m]) == [None]
+
+
+def test_nombre_confirmado_con_varias_mascotas(client, db, on, family):  # noqa: F811
+    pets, pin = family("infinito", "Moraluna", "Moratoby")
+    a, b = pets
+    A, B = (str(m.id_recuerdo) for m in pets)
+    _save(client, a, pin, family_name="Mora", family_name_public=True)
+    assert _families(client, pets) == [None, None]  # dos a la vista sin enlazar: nadie sabe que son familia
+    client.put(_url(a), headers=pin, json={"authorized": False})
+    assert _families(client, pets) == [None, {"name": "Familia Mora", "members": [B], "claro": None}]
+    _save(client, a, pin, show_group=True)
+    code = _code(db, a)
+    assert code and _families(client, pets) == [None, {"name": "Familia Mora", "members": [B], "claro": code}]
+    client.put(_url(a), headers=pin, json={"authorized": True})
+    assert _families(client, pets) == [{"name": "Familia Mora", "members": [A, B], "claro": code}] * 2
+    _save(client, b, pin, family_name_public=False)  # lo rechazó: siguen juntas, sin nombre
+    assert _families(client, pets) == [{"name": None, "members": [A, B], "claro": code}] * 2
+
+
 def test_nombre_opcional_y_reglas_del_texto(client, db, on, family):  # noqa: F811
     pets, pin = family("eterno", "Sol", "Mar")
     assert _save(client, pets[0], pin, show_group=True, family_name="").status_code == 200
@@ -198,9 +242,9 @@ def test_borrar_y_cambiar_de_plan_avisan(client, auth, db, on, family):  # noqa:
     assert r.status_code == 200 and len(r.json()["deleted"]) == 1 and len(on) == n + 2
 
 
-def test_nombre_al_crear_el_memorial(client, world, db, on, sent_emails):  # noqa: F811
-    def make(pet, plan, value):
-        r = client.post("/api/public/memorial-signup", files=[_photo()], data={"data": _data(pet, plan=plan, garden_family=value, design={"scenario": "normal"})})
+def test_nombre_al_crear_el_memorial(client, world, auth, db, on, sent_emails):  # noqa: F811
+    def make(pet, plan, value, **more):
+        r = client.post("/api/public/memorial-signup", files=[_photo()], data={"data": _data(pet, plan=plan, garden_family=value, design={"scenario": "normal"}, **more)})
         return r, db.query(mem.Memorial).filter(mem.Memorial.id_recuerdo == r.json()["id_recuerdo"]).one() if r.status_code == 200 else None
     r, m = make("Infi", "infinito", "Familia Lagos")
     assert m.diseno["nombre_familia"] == "Lagos" and not m.diseno.get("mostrar_companeros")
@@ -216,6 +260,15 @@ def test_nombre_al_crear_el_memorial(client, world, db, on, sent_emails):  # noq
     assert r.status_code == 200, r.text
     assert m.diseno["nombre_familia"] == "Pérez & Mendoza"
     assert "Mendoza" not in _public(client, m).text  # sola: guardado, no publicado
+    assert "nombre_familia_publico" not in m.diseno
+    r, m = make("Gratisjardin", "gratis", "Pérez & Mendoza", garden=True, garden_family_public=True)
+    assert _families(client, [m]) == [{"name": "Familia Pérez & Mendoza", "members": [str(m.id_recuerdo)], "claro": None}]
+    # si lo escribe Vinzer desde su panel, lo confirma la familia
+    r = client.post("/api/internal/creator/memorials/new", headers=auth("creator"), files=[_photo()],
+                    data={"data": _data("Delpanel", plan="infinito", garden_family="Vega", garden_family_public=True), "activate": "true"})
+    assert r.status_code == 200, r.text
+    m = db.query(mem.Memorial).filter(mem.Memorial.id_recuerdo == r.json()["id_recuerdo"]).one()
+    assert m.diseno["nombre_familia"] == "Vega" and "nombre_familia_publico" not in m.diseno
 
 
 def test_la_lista_no_consulta_por_mascota(client, db, on, family):  # noqa: F811

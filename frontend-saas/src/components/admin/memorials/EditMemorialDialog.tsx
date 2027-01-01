@@ -235,7 +235,15 @@ export default function EditMemorialDialog({ memorial, plans, onClose, onSaved, 
     const credit = target ? paidCredit(contract, target.currency) : 0;
     const targetPrice = target ? priceForMemorial(target, contract) : 0;
 
+    // Mejora regalada: no suma ingreso y conserva precio, vigencia y renovación. Un pendiente aún no paga su plan.
+    const [gift, setGift] = useState(false);
+    const canGift = !!target && memorial.status !== 'pending' && form.status === 'active';
+    const gifting = canGift && gift;
+    const keptRenewal = memorial.plan_billing === 'biennial' ? memorial.renewal_price : null;
+    const renewal = keptRenewal ?? (memorial.plan_billing === 'one_time' ? null : target?.renewal_price);
+
     const changePlan = (key: string) => {
+        setGift(false);
         const scenarios = scenariosOf(planFor(key)?.features);
         setForm((prev) => {
             // El diseño ya guardado se respeta; uno recién elegido que el plan nuevo no incluye se deshace
@@ -287,6 +295,7 @@ export default function EditMemorialDialog({ memorial, plans, onClose, onSaved, 
                 method: 'PATCH',
                 body: JSON.stringify({
                     plan: form.plan,
+                    ...(gifting ? { payment_amount: 0 } : {}),
                     valid_until: form.valid_until || null,
                     status: form.status,
                     pet_name: form.pet_name,
@@ -351,11 +360,27 @@ export default function EditMemorialDialog({ memorial, plans, onClose, onSaved, 
                                     </select>
                                 </Field>
                             </div>
-                            {target && (
+                            {target && !gifting && (
                                 <p className="rounded-lg bg-amber-400/10 px-3 py-2 text-sm text-amber-200">
                                     Cobrar <b>${formatPrice(Math.max(0, targetPrice - credit))} {target.currency}</b>
                                     {credit > 0 && ` (el plan vale $${formatPrice(targetPrice)} y ya pagó $${formatPrice(credit)})`}
                                 </p>
+                            )}
+                            {canGift && (
+                                <label className={`flex cursor-pointer items-start gap-3 rounded-lg border px-3 py-2.5 text-sm ${gifting ? 'border-emerald-400/40 bg-emerald-400/10' : 'border-white/10 bg-white/[0.03]'}`}>
+                                    <input type="checkbox" checked={gift} onChange={(e) => setGift(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 accent-emerald-500" />
+                                    <span>
+                                        <b>Regalar la mejora (no cobrar)</b>
+                                        <span className="mt-0.5 block text-xs text-white/60">
+                                            No se registra como ingreso.
+                                            {credit > 0 && ` Conserva el precio que pagó: $${formatPrice(credit)}.`}
+                                            {renewal != null && (keptRenewal != null
+                                                ? ` Su renovación sigue en $${formatPrice(renewal)} cada 2 años.`
+                                                : ` Después de 2 años renueva por $${formatPrice(renewal)}.`)}
+                                            {' '}La familia recibe un correo con su plan nuevo.
+                                        </span>
+                                    </span>
+                                </label>
                             )}
                         </Section>
 

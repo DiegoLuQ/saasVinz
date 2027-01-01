@@ -54,6 +54,7 @@ export const ADMIN_MENU: AdminMenuSection[] = [
                 label: 'Cobros',
                 subItems: [
                     { href: '/dashboard/suscripciones', label: 'Panel de cobros' },
+                    { href: '/dashboard/compras', label: 'Todas las compras' },
                     { href: '/dashboard/suscripciones/listado', label: 'Suscripciones' },
                     { href: '/dashboard/transacciones', label: 'Transacciones' },
                     { href: '/dashboard/recibos', label: 'Recibos' },

@@ -49,6 +49,8 @@ export interface ContractInfo {
     show_group: boolean;
     /** Lo que va después de «Familia» */
     family_name: string;
+    /** Aceptó (true) o no (false) que su nombre se vea en el jardín; null = no hay nombre o falta preguntarle */
+    family_name_public: boolean | null;
     /** Tiene claro familiar: el nombre se puede buscar en el jardín */
     family_searchable: boolean;
     /** Enlace a su claro; null si no hay o si se ven menos de dos de sus mascotas */
