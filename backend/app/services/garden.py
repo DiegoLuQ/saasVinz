@@ -354,13 +354,14 @@ def identity(m, place, plan) -> dict:
 
 
 def _families(db: Session, rows: list) -> dict[int, dict]:
-    """{memorial: {name, members}} de las mascotas del mismo contrato que se ven hoy y que su familia
-    enlazó. `rows` = las visibles; la principal va primero, y si no se ve no se menciona."""
+    """{memorial: {name, members, claro}} de las mascotas del mismo contrato que se ven hoy y que su familia
+    enlazó. `rows` = las visibles; la principal va primero, y si no se ve no se menciona. Con una sola a la
+    vista solo se envía el código, sin nombre: el enlace que la familia compartió lleva a ella."""
     from app.services import memorial_contracts
     groups: dict[int, list] = {}
     for m, _ in rows:
         groups.setdefault(m.principal_id or m.id, []).append(m)
-    groups = {root: sorted(pets, key=lambda m: (m.id != root, m.id)) for root, pets in groups.items() if len(pets) > 1}
+    groups = {root: sorted(pets, key=lambda m: (m.id != root, m.id)) for root, pets in groups.items()}
     heads = {pets[0].id: pets[0] for root, pets in groups.items() if pets[0].id == root}
     missing = groups.keys() - heads.keys()
     if missing:
@@ -368,8 +369,11 @@ def _families(db: Session, rows: list) -> dict[int, dict]:
                       .filter(mem.Memorial.id.in_(missing))})
     out = {}
     for root, pets in groups.items():
-        if memorial_contracts.is_linked(heads[root]):
-            family = {"name": memorial_contracts.family_name(heads[root]), "members": [str(m.id_recuerdo) for m in pets]}
+        head = heads[root]
+        code, alone = memorial_contracts.family_code(head), len(pets) == 1
+        if memorial_contracts.is_linked(head) and (code or not alone):
+            family = {"name": None if alone else memorial_contracts.family_name(head),
+                      "members": [str(m.id_recuerdo) for m in pets], "claro": code}
             out.update({m.id: family for m in pets})
     return out
 
@@ -382,6 +386,19 @@ def _family_of(db: Session, m) -> dict | None:
     direct_id = direct_tenant_id(db)
     rows = _query(db).filter(or_(mem.Memorial.id == root, mem.Memorial.principal_id == root)).all()
     return _families(db, [(x, place) for x, place in rows if _shown(x, direct_id)]).get(m.id)
+
+
+def family_garden_url(db: Session, group: list) -> str | None:
+    """Enlace al claro familiar; None si no hay o si se ven menos de dos. `group` = el contrato, el
+    principal primero. Requiere bypass de RLS."""
+    from app.services import memorial_contracts
+    code = memorial_contracts.family_code(group[0])
+    if not (enabled() and code and memorial_contracts.is_linked(group[0])):
+        return None
+    direct_id = direct_tenant_id(db)
+    rows = _query(db).filter(mem.Memorial.id.in_([m.id for m in group])).all()
+    seen = sum(_shown(m, direct_id) for m, _ in rows)
+    return f"{settings.GARDEN_URL.rstrip('/')}/familia/{code}" if seen > 1 else None
 
 
 def _base(db: Session, m, place, plan, gifts: dict | None, candles: dict | None, family: dict | None) -> dict:

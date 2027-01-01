@@ -8,7 +8,7 @@
  */
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, ImagePlus, Loader2, PawPrint, Plus, Trash2, X } from 'lucide-react';
+import { Check, Copy, ExternalLink, ImagePlus, Loader2, PawPrint, Plus, Trash2, X } from 'lucide-react';
 import type { Locale } from '@/lib/translations';
 import PhotoCropModal from '@/components/memorial/create/PhotoCropModal';
 import type { ContractInfo } from '@/components/memorial/MemorialPlanUpgrade';
@@ -122,7 +122,8 @@ export default function PetsCard({ uuid, accessKey, contract, isDark, locale, on
                     </span>
                 </label>
             )}
-            <FamilyName saved={contract.family_name} alone={pets.length < 2} linked={shown} saving={saving} isDark={isDark} en={en}
+            {shown && contract.family_garden_url && <FamilyGarden url={contract.family_garden_url} isDark={isDark} en={en} />}
+            <FamilyName saved={contract.family_name} searchable={contract.family_searchable} alone={pets.length < 2} linked={shown} saving={saving} isDark={isDark} en={en}
                 onSave={(family_name) => save({ family_name })} />
             {error && <p role="alert" className="mt-2 text-sm font-semibold text-rose-500">{error}</p>}
             {open && createPortal(<AddPet uuid={uuid} accessKey={accessKey} until={contract.valid_until} linked={shown} isDark={isDark} en={en} onLeave={onLeave} onClose={() => setOpen(false)} />, document.body)}
@@ -130,19 +131,53 @@ export default function PetsCard({ uuid, accessKey, contract, isDark, locale, on
     );
 }
 
-function FamilyName({ saved, alone, linked, saving, isDark, en, onSave }: {
-    saved: string; alone: boolean; linked: boolean; saving: boolean; isDark: boolean; en: boolean; onSave: (name: string) => Promise<{ family_name: string } | null>;
+/** «Su claro familiar»: el lugar del jardín donde sus mascotas están juntas (plan Infinito). */
+function FamilyGarden({ url, isDark, en }: { url: string; isDark: boolean; en: boolean }) {
+    const [copied, setCopied] = useState(false);
+    const copy = async () => {
+        try {
+            await navigator.clipboard.writeText(url);
+            setCopied(true);
+            setTimeout(() => setCopied(false), 2500);
+        } catch {
+            window.prompt(en ? 'Copy the link:' : 'Copia el enlace:', url);
+        }
+    };
+    return (
+        <div className={`mt-4 rounded-2xl border p-4 ${isDark ? 'border-emerald-700/60 bg-emerald-900/20' : 'border-emerald-200 bg-emerald-50'}`}>
+            <h3 className={`text-sm font-bold ${isDark ? 'text-emerald-100' : 'text-emerald-950'}`}>{en ? 'Your family clearing' : 'Su claro familiar'}</h3>
+            <p className={`mt-0.5 text-xs ${isDark ? 'text-emerald-200/80' : 'text-emerald-900'}`}>
+                {en ? 'A place in the Vinzer Garden where your pets are together.' : 'Un lugar del Jardín Vinzer donde tus mascotas están juntas.'}
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+                <a href={url} target="_blank" rel="noopener noreferrer" className={`${secondaryBtn(isDark)} min-h-[44px]`}>
+                    <ExternalLink size={16} aria-hidden /> {en ? 'Visit it' : 'Visitarlo'}
+                </a>
+                <button type="button" onClick={copy} className={`${secondaryBtn(isDark)} min-h-[44px]`}>
+                    {copied ? <Check size={16} aria-hidden /> : <Copy size={16} aria-hidden />}
+                    <span aria-live="polite">{copied ? (en ? 'Copied' : 'Copiado') : (en ? 'Copy link' : 'Copiar enlace')}</span>
+                </button>
+            </div>
+        </div>
+    );
+}
+
+function FamilyName({ saved, searchable, alone, linked, saving, isDark, en, onSave }: {
+    saved: string; searchable: boolean; alone: boolean; linked: boolean; saving: boolean; isDark: boolean; en: boolean; onSave: (name: string) => Promise<{ family_name: string } | null>;
 }) {
     const [name, setName] = useState(saved);
     const locked = !alone && !linked;
     const dirty = name.trim() !== saved;
+    const reach = searchable
+        ? (alone ? (en ? 'Anyone will be able to read it and search for it in the garden.' : 'Cualquier persona podrá leerlo y buscarlo en el jardín.')
+            : (en ? 'Anyone can read it and search for it in the garden.' : 'Cualquier persona podrá leerlo y buscarlo en el jardín.'))
+        : (alone && en ? 'Anyone will be able to read it.' : en ? 'Anyone can read it.' : 'Cualquier persona podrá leerlo.');
     return (
         <form className="mt-4" onSubmit={async (e) => { e.preventDefault(); const r = await onSave(name); if (r) setName(r.family_name); }}>
             <FamilyNameField value={name} onChange={setName} disabled={locked} isDark={isDark} en={en}
-                hint={alone ? (en ? 'It will be shown when you add another pet and link them. Anyone will be able to read it.' : 'Se mostrará cuando agregues otra mascota y las enlaces. Cualquier persona podrá leerlo.')
+                hint={alone ? `${en ? 'It will be shown when you add another pet and link them.' : 'Se mostrará cuando agregues otra mascota y las enlaces.'} ${reach}`
                     : locked ? (en ? 'Turn it on to show the name.' : 'Actívalo para mostrar el nombre.')
-                    : en ? 'It will appear on their memorials and in the Vinzer Garden. Anyone can read it.'
-                        : 'Se verá en sus memoriales y en el Jardín Vinzer. Cualquier persona podrá leerlo.'}>
+                    : `${en ? 'It will appear on their memorials and in the Vinzer Garden.' : 'Se verá en sus memoriales y en el Jardín Vinzer.'} ${reach}`}>
                 {!locked && dirty && (
                     <button type="submit" disabled={saving} className={`${primaryBtn} min-h-[44px] disabled:opacity-60`}>
                         {saving && <Loader2 size={16} className="animate-spin" />} {en ? 'Save' : 'Guardar'}

@@ -16,6 +16,7 @@ from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from app.api.internal.memorials import models as mem_models
+from app.core.config import settings
 
 KIND_VINZER = "vinzer"
 KIND_PARTNER = "partner"
@@ -48,6 +49,10 @@ SCENARIO_NAMES = {"normal": "Santuario Sereno", "altar": "Altar de Luz", "cielo"
                   "constelacion": "Constelación Eterna"}
 DEFAULT_SCENARIOS = ["normal"]
 
+# Planes con «claro familiar» en el Jardín Vinzer (docs/JARDIN_CLARO_FAMILIAR.md). Para abrirlo a otro, basta agregarlo aquí.
+FAMILY_GARDEN_PLANS = ("infinito",)
+FAMILY_GARDEN = "family_garden"  # en `features_of`: se calcula, no se edita ni se guarda en el plan
+
 INT_FEATURES = {k for k, v in FEATURE_DEFAULTS.items() if isinstance(v, int) and not isinstance(v, bool)}
 BOOL_FEATURES = {k for k, v in FEATURE_DEFAULTS.items() if isinstance(v, bool)}
 FEATURE_MAX = {
@@ -72,6 +77,10 @@ def clean_scenarios(value) -> list[str]:
     return out or list(DEFAULT_SCENARIOS)
 
 
+def has_family_garden(plan: mem_models.MemorialPlan | None) -> bool:
+    return bool(plan is not None and plan.kind == KIND_VINZER and plan.name_db in FAMILY_GARDEN_PLANS)
+
+
 def features_of(plan: mem_models.MemorialPlan | None) -> dict:
     raw = (plan.features or {}) if plan else {}
     out = dict(FEATURE_DEFAULTS)
@@ -88,6 +97,8 @@ def features_of(plan: mem_models.MemorialPlan | None) -> dict:
     for k in BOOL_FEATURES:
         if k in raw:
             out[k] = bool(raw[k])
+    # No se ofrece mientras el jardín no esté publicado
+    out[FAMILY_GARDEN] = bool(settings.GARDEN_KEY) and has_family_garden(plan)
     return out
 
 
@@ -106,6 +117,7 @@ def clean_features(data: dict | None, base: dict | None = None) -> dict:
             out[k] = clean_scenarios(v)
     out["scenarios"] = clean_scenarios(out.get("scenarios"))
     out.pop("velas", None)
+    out.pop(FAMILY_GARDEN, None)
     return {k: out[k] for k in FEATURE_DEFAULTS} | {k: v for k, v in out.items() if k not in FEATURE_DEFAULTS}
 
 

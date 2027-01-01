@@ -49,6 +49,10 @@ export interface ContractInfo {
     show_group: boolean;
     /** Lo que va después de «Familia» */
     family_name: string;
+    /** Tiene claro familiar: el nombre se puede buscar en el jardín */
+    family_searchable: boolean;
+    /** Enlace a su claro; null si no hay o si se ven menos de dos de sus mascotas */
+    family_garden_url: string | null;
     can_renew: boolean;
     offers: Record<string, { amount: number; normal: number; credit: number; founder: boolean; renewal_price: number | null }>;
 }
@@ -162,6 +166,7 @@ export default function MemorialPlanUpgrade({
         if (f.max_melodies > c.max_melodies) out.push({ label: en ? 'Melodies to choose' : 'Melodías a elegir', from: String(c.max_melodies), to: String(f.max_melodies) });
         const morePets = (f.max_pets ?? 1) - (c.max_pets ?? 1);
         if (morePets > 0) out.push({ label: en ? `${morePets} more ${morePets === 1 ? 'pet' : 'pets'}, with a complete memorial each` : `${morePets} mascota${morePets === 1 ? '' : 's'} más, con memorial completo cada una` });
+        if (f.family_garden && !c.family_garden) out.push({ label: en ? 'A clearing for your family in the Vinzer Garden' : 'Un claro para tu familia en el Jardín Vinzer' });
         if (f.qr && !c.qr) out.push({ label: en ? 'Printable QR code' : 'Código QR para imprimir' });
         if (f.max_videos > c.max_videos) out.push({ label: en ? 'A 30-second video' : 'Un video de 30 segundos' });
         if (f.max_voice > c.max_voice) out.push({ label: en ? 'Their voice, 30 seconds' : 'Su voz, 30 segundos' });

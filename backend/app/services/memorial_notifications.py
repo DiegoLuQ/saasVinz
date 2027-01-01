@@ -121,7 +121,7 @@ def memorial_link_cards(db: Session, memorial: mem_models.Memorial, urls: dict[s
     """
     from urllib.parse import quote
 
-    from app.services import garden
+    from app.services import garden, memorial_contracts, memorial_plans
     name, url = memorial.pet.name, urls["public_url"]
     images = f"{settings.FRONTEND_URL.rstrip('/')}/images/memorial-guia"
     how = f"{_memorial_base_url()}/como-funciona"
@@ -141,6 +141,13 @@ def memorial_link_cards(db: Session, memorial: mem_models.Memorial, urls: dict[s
     st = garden.family_status(db, memorial)
     if st["available"] and not st["hidden"] and (st["visible"] or not st["is_private"]):
         visible = st["visible"]
+        # Claro familiar: qué falta para abrirlo
+        claro = []
+        if memorial_plans.features_of(memorial_plans.plan_of(db, memorial))[memorial_plans.FAMILY_GARDEN]:
+            group = memorial_contracts.group_of(db, memorial)
+            if len(group) < 2 or not memorial_contracts.is_linked(group[0]):
+                claro = ["Tu plan incluye un claro para tu familia, donde tus mascotas están juntas. "
+                         + ("Se abre cuando agregas a la segunda." if len(group) < 2 else "Ábrelo enlazando sus memoriales con tu PIN.")]
         cards.append({
             "title": f"{name} tiene un lugar en el Jardín Vinzer" if visible else "¿Qué es el Jardín Vinzer?",
             "text": f"Un jardín en 3D donde {name} {'tiene' if visible else 'puede tener'} su propio lugar, con su foto y un árbol. "
@@ -151,6 +158,7 @@ def memorial_link_cards(db: Session, memorial: mem_models.Memorial, urls: dict[s
                 else f"Entra con tu PIN y activa «Un lugar para {name} en el jardín».",
                 "Elige su árbol desde el mismo jardín, con tu PIN.",
                 "Visítalo cuando quieras. Otras personas pueden encenderle una vela o dejarle un regalo.",
+                *claro,
             ],
             "buttons": [{"label": "Visitar su lugar", "url": st["url"], "bg": "#047857"} if visible
                         else {"label": "Darle un lugar en el jardín", "url": urls["portal_url"], "bg": "#047857"}],
