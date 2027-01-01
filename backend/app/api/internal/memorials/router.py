@@ -896,10 +896,11 @@ def family_link_pets(recuerdo_uuid: UUID, body: mem_schemas.PetGroupUpdate, requ
     """Enlazar sus memoriales (páginas públicas y jardín) y el nombre de la familia."""
     from app.services import memorial_contracts
     memorial = _family_memorial(db, recuerdo_uuid, request)
-    memorial_contracts.update_group(db, memorial, show=body.show_group, name=body.family_name)
+    memorial_contracts.update_group(db, memorial, show=body.show_group, name=body.family_name,
+                                    name_public=body.family_name_public)
     _notify_garden(memorial)
     info = memorial_contracts.family_info(db, memorial)
-    return {k: info[k] for k in ("show_group", "family_name", "family_searchable", "family_garden_url")}
+    return {k: info[k] for k in ("show_group", "family_name", "family_name_public", "family_searchable", "family_garden_url")}
 
 
 # ---------------- Video y voz (Infinito) ----------------

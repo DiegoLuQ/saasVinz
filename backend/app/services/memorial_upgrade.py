@@ -161,7 +161,7 @@ async def send_upgraded_email(memorial_id: int, from_plan: str, charge: float | 
                 "Conserva todo lo que ya tenía: fotos, mensajes, diseño y el mismo enlace. Entra con tu PIN para aprovecharlo.",
             ],
             rows=[("Mascota", m.pet.name), ("Plan", plan.name if plan else "—"),
-                  ("Pago por la mejora", memorial_plans.price_text(m.plan_price if charge is None else charge, m.plan_currency)
+                  ("Pago por la mejora", "Sin costo" if charge == 0 else memorial_plans.price_text(m.plan_price if charge is None else charge, m.plan_currency)
                    if m.plan_price else "—"),
                   ("Vigente hasta", until)],
             button_label="Entrar a mi memorial", button_url=gestion,

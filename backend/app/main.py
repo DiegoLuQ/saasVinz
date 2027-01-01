@@ -284,6 +284,8 @@ from app.api.internal.creator.market.router import router as creator_market_rout
 app.include_router(creator_market_router, prefix="/api/internal/creator/market", tags=["Creator - Estudio de mercado"])
 from app.api.internal.creator.expenses.router import router as creator_expenses_router
 app.include_router(creator_expenses_router, prefix="/api/internal/creator/expenses", tags=["Creator - Centro de costos"])
+from app.api.internal.creator.purchases.router import router as creator_purchases_router
+app.include_router(creator_purchases_router, prefix="/api/internal/creator/purchases", tags=["Creator - Compras"])
 app.include_router(creator_plans_router, prefix="/api/internal/creator/subscription-plans", tags=["Creator - Planes"])
 app.include_router(creator_subscriptions_router, prefix="/api/internal/creator", tags=["Creator - Subscriptions"])
 app.include_router(creator_notifications_router, prefix="/api/internal/creator/notifications", tags=["Creator - Notificaciones"])

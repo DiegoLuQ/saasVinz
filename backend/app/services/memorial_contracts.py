@@ -154,8 +154,11 @@ def companions(db: Session, principal) -> list:
 
 SHOW_GROUP_KEY = "mostrar_companeros"  # diseno del principal: enlazar las mascotas en sus páginas públicas
 FAMILY_NAME_KEY = "nombre_familia"     # diseno del principal: «Gómez» (se muestra «Familia Gómez»)
+# diseno del principal: la familia aceptó (True) o no (False) que su nombre se vea en el jardín aunque haya una
+# sola mascota. Sin la clave = lo escribió con el texto anterior, que no lo decía: se le pregunta.
+FAMILY_PUBLIC_KEY = "nombre_familia_publico"
 FAMILY_CODE_KEY = "codigo_familia"     # diseno del principal: enlace de su claro en el jardín; no cambia nunca
-GROUP_KEYS = (SHOW_GROUP_KEY, FAMILY_NAME_KEY, FAMILY_CODE_KEY)  # solo se guardan con update_group, nunca con el resto del diseño
+GROUP_KEYS = (SHOW_GROUP_KEY, FAMILY_NAME_KEY, FAMILY_PUBLIC_KEY, FAMILY_CODE_KEY)  # solo se guardan con update_group, nunca con el resto del diseño
 MAX_FAMILY_NAME = 40
 _FAMILY_PREFIX = re.compile(r"^(?:(?:familia|family)(?:[\s:–-]+|$))+", re.IGNORECASE)
 
@@ -215,6 +218,20 @@ def family_name(principal) -> str | None:
     return f"Familia {name}" if name else None
 
 
+def family_name_public(principal) -> bool | None:
+    """True aceptó, False no quiso, None falta preguntarle (o no hay nombre)."""
+    diseno = principal.diseno or {}
+    value = diseno.get(FAMILY_PUBLIC_KEY)
+    return value if diseno.get(FAMILY_NAME_KEY) and isinstance(value, bool) else None
+
+
+def garden_family_name(principal, alone: bool) -> str | None:
+    """Nombre para el jardín. Con una sola a la vista exige su confirmación; con varias enlazadas basta
+    con que no lo haya rechazado (el texto de siempre ya lo decía)."""
+    public = family_name_public(principal)
+    return family_name(principal) if public or (public is None and not alone) else None
+
+
 def clean_family_name(value) -> str:
     """Lo que va después de «Familia», en una línea. Es público: lo escribe la familia para eso y nunca
     se toma del nombre del cliente."""
@@ -254,8 +271,10 @@ def ensure_family_code(db: Session, principal) -> bool:
     return True
 
 
-def update_group(db: Session, memorial, *, show: bool | None = None, name: str | None = None) -> None:
-    """Enlace y nombre de la familia; solo cambia lo que venga. Siempre se guarda en el principal."""
+def update_group(db: Session, memorial, *, show: bool | None = None, name: str | None = None,
+                 name_public: bool | None = None) -> None:
+    """Enlace y nombre de la familia; solo cambia lo que venga. Siempre se guarda en el principal.
+    Un nombre nuevo sin `name_public` (página abierta desde antes) queda por confirmar."""
     p = principal_of(db, memorial)
     lock_design(db, p)
     diseno = dict(p.diseno or {})
@@ -264,8 +283,11 @@ def update_group(db: Session, memorial, *, show: bool | None = None, name: str |
     if name is not None:
         name = clean_family_name(name)
         diseno.pop(FAMILY_NAME_KEY, None)
+        diseno.pop(FAMILY_PUBLIC_KEY, None)
         if name:
             diseno[FAMILY_NAME_KEY] = name
+    if name_public is not None and diseno.get(FAMILY_NAME_KEY):
+        diseno[FAMILY_PUBLIC_KEY] = name_public
     p.diseno = diseno
     ensure_family_code(db, p)
     db.commit()
@@ -384,6 +406,7 @@ def public_price(plan: dict, camp: dict) -> dict:
 def confirm_purchase(db: Session, memorial, target, *, amount: float | None = None,
                      founder: bool | None = None) -> dict | None:
     """Pago confirmado de una compra o mejora: cupo, plan, precio y vigencia. No hace commit.
+    `amount` 0 = regalo del SuperAdmin: conserva lo pagado, la vigencia y el precio de renovación.
     `founder`: True exige cupo (None si ya no quedan), False no lo usa, None = el que corresponda.
     Devuelve {charge, founder}."""
     forever, ordered = keeps_forever(memorial), _ordered(memorial, target)
@@ -399,8 +422,9 @@ def confirm_purchase(db: Session, memorial, target, *, amount: float | None = No
     until, renewal = memorial.valid_until, memorial.renewal_price
     plans.assign(memorial, target, start_period=True)
     memorial.plan_price = quote["credit"] + charge  # lo realmente pagado
-    if ordered:
-        memorial.renewal_price = renewal  # la que se le informó al pedirlo
+    gift = paid_before and charge == 0 and renewal is not None
+    if ordered or gift:  # la que se le informó al pedirlo; una mejora regalada tampoco la sube
+        memorial.renewal_price = renewal
     memorial.is_founder = bool(memorial.is_founder or wants)
     if forever and (paid_before or ordered):
         memorial.plan_billing, memorial.renewal_price, memorial.valid_until = plans.BILLING_ONE_TIME, None, None
@@ -492,6 +516,7 @@ def family_info(db: Session, memorial) -> dict:
         "can_add_pet": can_add_pet(db, p), "next_pet": next_pet_offer(db, p, rows[rank + 1:]),
         "show_group": is_linked(p),
         "family_name": (p.diseno or {}).get(FAMILY_NAME_KEY) or "",
+        "family_name_public": family_name_public(p),  # null con nombre = falta su confirmación
         # El nombre se puede buscar en el jardín (también si bajó de plan: conserva su claro)
         "family_searchable": bool(family_code(p)) or plans.has_family_garden(current),
         "family_garden_url": _as_group(db, memorial, lambda group: garden.family_garden_url(db, group)),

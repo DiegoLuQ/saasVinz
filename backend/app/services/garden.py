@@ -354,9 +354,10 @@ def identity(m, place, plan) -> dict:
 
 
 def _families(db: Session, rows: list) -> dict[int, dict]:
-    """{memorial: {name, members, claro}} de las mascotas del mismo contrato que se ven hoy y que su familia
-    enlazó. `rows` = las visibles; la principal va primero, y si no se ve no se menciona. Con una sola a la
-    vista solo se envía el código, sin nombre: el enlace que la familia compartió lleva a ella."""
+    """{memorial: {name, members, claro}} de las mascotas del mismo contrato que se ven hoy. `rows` = las
+    visibles; la principal va primero, y si no se ve no se menciona. Varias a la vista: solo si la familia las
+    enlazó. Una sola: el nombre si la familia confirmó que se vea, y el código del claro si están enlazadas
+    (el enlace que compartió lleva a ella)."""
     from app.services import memorial_contracts
     groups: dict[int, list] = {}
     for m, _ in rows:
@@ -370,9 +371,11 @@ def _families(db: Session, rows: list) -> dict[int, dict]:
     out = {}
     for root, pets in groups.items():
         head = heads[root]
-        code, alone = memorial_contracts.family_code(head), len(pets) == 1
-        if memorial_contracts.is_linked(head) and (code or not alone):
-            family = {"name": None if alone else memorial_contracts.family_name(head),
+        linked, alone = memorial_contracts.is_linked(head), len(pets) == 1
+        code = memorial_contracts.family_code(head) if linked else None
+        name = memorial_contracts.garden_family_name(head, alone)
+        if (code or name) if alone else linked:
+            family = {"name": name,
                       "members": [str(m.id_recuerdo) for m in pets], "claro": code}
             out.update({m.id: family for m in pets})
     return out
@@ -380,7 +383,7 @@ def _families(db: Session, rows: list) -> dict[int, dict]:
 
 def _family_of(db: Session, m) -> dict | None:
     from app.services import memorial_contracts
-    if not m.principal_id and not memorial_contracts.is_linked(m):
+    if not m.principal_id and not memorial_contracts.is_linked(m) and not memorial_contracts.family_name(m):
         return None
     root = m.principal_id or m.id
     direct_id = direct_tenant_id(db)

@@ -241,6 +241,7 @@ export default function MemorialCreateForm({ options, initialPlan, onSubmit, sub
                 plan,
                 garden: Boolean(options.garden) && inGarden,
                 garden_family: gardenFamily.trim(),
+                garden_family_public: true, // el texto del campo avisa que se verá en el jardín
                 design: { scenario, theme, effect, melody_id: melodyId, melody_on: melodyOn },
             }));
             photos.forEach((p, i) => fd.append("photos", p.file, p.file.name || `foto-${i + 1}.webp`));
@@ -501,7 +502,7 @@ export default function MemorialCreateForm({ options, initialPlan, onSubmit, sub
                         </div>
                     </div>
                     <FamilyNameField value={gardenFamily} onChange={setGardenFamily}
-                        hint={`Ejemplos: Familia Gómez & Pérez, Familia Chávez. Si agregas a otra de tus mascotas, podrán aparecer juntas como familia.${selectedPlan?.features?.family_garden ? " Cualquier persona podrá leerlo y buscarlo en el jardín." : ""}`} />
+                        hint={`Ejemplos: Familia Gómez & Pérez, Familia Chávez. Si tu mascota está en el Jardín Vinzer, este nombre se verá junto a ella y cualquier persona podrá leerlo${selectedPlan?.features?.family_garden ? " y buscarlo" : ""}. Puedes cambiarlo o quitarlo después con tu PIN.`} />
                     {options.garden && (
                         <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-emerald-300 bg-emerald-50 p-4 text-sm text-emerald-950">
                             <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-emerald-700" checked={inGarden} onChange={(e) => setInGarden(e.target.checked)} />

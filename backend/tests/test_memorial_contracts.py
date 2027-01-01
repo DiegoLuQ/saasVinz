@@ -181,6 +181,38 @@ def test_fundador_mejora_pagando_la_diferencia_sin_otro_cupo(client, world, auth
     assert mc.campaign(db)["used"] == used and _payments(db, m)[-1].amount == 49990 - 17490
 
 
+def test_mejora_regalada_conserva_precio_y_renovacion(client, world, auth, db, slots, sent_emails):
+    slots(1)
+    h = auth("creator")
+    m, pin = _vinzer_memorial(client, auth, db, plan="recuerdo", pet="Regalada")
+    m.valid_until = until = datetime.now() + timedelta(days=100)
+    db.commit()
+    before, used = len(_payments(db, m)), mc.campaign(db)["used"]
+    r = client.patch(f"/api/internal/creator/memorials/{m.id}", json={"plan": "infinito", "payment_amount": 0}, headers=h)
+    assert r.status_code == 200, r.text
+    m = _memorial(db, m.id_recuerdo)
+    assert (m.plan, m.plan_price, m.renewal_price, m.valid_until, m.is_founder) == ("infinito", 17490, 5990, until, True)
+    assert len(_payments(db, m)) == before and mc.campaign(db)["used"] == used
+    assert "Sin costo" in str(sent_emails[-1])
+    # al renovar paga lo mismo de antes y sigue en Infinito
+    m.valid_until = datetime.now() + timedelta(days=10)
+    db.commit()
+    r = client.post(f"/api/internal/creator/memorials/{m.id}/renew", headers=h)
+    assert r.status_code == 200 and r.json()["renewal_price"] == 5990
+    m = _memorial(db, m.id_recuerdo)
+    assert m.plan == "infinito" and _payments(db, m)[-1].amount == 5990
+    # regalar un plan a una cortesía: 2 años y la renovación normal del plan (no tenía otra)
+    m, _ = _vinzer_memorial(client, auth, db, plan="recuerdo", pet="Cortesia")
+    memorial_plans.assign(m, memorial_plans.partner_plan(db), start_period=False)
+    db.query(mem_models.MemorialPayment).filter(mem_models.MemorialPayment.id_recuerdo == m.id).delete()
+    db.query(mem_models.FounderSlot).filter(mem_models.FounderSlot.id_recuerdo == m.id).delete()
+    m.is_founder = False
+    db.commit()
+    assert client.patch(f"/api/internal/creator/memorials/{m.id}", json={"plan": "infinito", "payment_amount": 0}, headers=h).status_code == 200
+    m = _memorial(db, m.id_recuerdo)
+    assert (m.plan_price, m.renewal_price) == (0, 14990) and m.valid_until and not _payments(db, m)
+
+
 def test_quien_compro_sin_vencimiento_lo_conserva(client, world, auth, db, slots):
     slots(0)
     m, _ = _vinzer_memorial(client, auth, db, plan="recuerdo", pet="Antiguo")

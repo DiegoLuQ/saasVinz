@@ -99,6 +99,7 @@ class PetGroupUpdate(BaseModel):
     """Mascotas del mismo contrato: enlazar sus memoriales y nombre de la familia. Solo cambia lo que venga."""
     show_group: Optional[bool] = None
     family_name: Optional[str] = None
+    family_name_public: Optional[bool] = None  # acepta (o no) que se vea en el jardín
 
 
 class FamilyMelodyUpdate(BaseModel):
@@ -173,7 +174,7 @@ class MemorialPublicResponse(BaseModel):
     @classmethod
     def hide_family_name(cls, v):
         """El nombre de la familia solo sale en `family_name`, cuando ella lo muestra; el código de su claro, nunca."""
-        return {k: x for k, x in v.items() if k not in ("nombre_familia", "codigo_familia", "sin_aniversario")}
+        return {k: x for k, x in v.items() if k not in ("nombre_familia", "nombre_familia_publico", "codigo_familia", "sin_aniversario")}
 
     @field_validator('dedicatorias', mode='before')
     @classmethod

@@ -16,6 +16,7 @@ import FamilyNameField from '@/components/memorial/FamilyNameField';
 import PartialDateInput from '@/components/public/PartialDateInput';
 import { formatPrice } from '@/lib/memorialPlans';
 import { isFuturePartialDate, partialAfter } from '@/lib/petDates';
+import { saveGroup } from './FamilyNameConsent';
 import { cardClass, mutedClass, primaryBtn, secondaryBtn, titleClass } from './ui';
 
 const SPECIES: [string, string][] = [['Perro', 'Dog'], ['Gato', 'Cat'], ['Conejo', 'Rabbit'], ['Ave', 'Bird'], ['Hámster', 'Hamster'], ['Tortuga', 'Turtle'], ['Hurón', 'Ferret'], ['Otro', 'Other']];
@@ -46,19 +47,13 @@ export default function PetsCard({ uuid, accessKey, contract, isDark, locale, on
     if (pets.length < 2 && !canAdd && !next && !contract.family_name) return null;
     const left = max - pets.length;
 
-    const save = async (body: { show_group?: boolean; family_name?: string }) => {
+    const save = async (body: Parameters<typeof saveGroup>[2]) => {
         setSaving(true);
         setError(null);
         try {
-            const r = await fetch(`/api/internal/memorials/${uuid}/manage/pets`, {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json', 'access-key': accessKey },
-                body: JSON.stringify(body),
-            });
-            const j = await r.json().catch(() => ({}));
-            if (!r.ok) throw new Error(typeof j.detail === 'string' ? j.detail : '');
+            const j = await saveGroup(uuid, accessKey, body);
             onChange(j);
-            return j as { family_name: string };
+            return j;
         } catch (err) {
             setError((err instanceof Error && err.message) || (en ? 'Could not save. Please try again.' : 'No se pudo guardar. Inténtalo de nuevo.'));
             return null;
@@ -107,8 +102,9 @@ export default function PetsCard({ uuid, accessKey, contract, isDark, locale, on
                 </label>
             )}
             {shown && contract.family_garden_url && <FamilyGarden url={contract.family_garden_url} isDark={isDark} en={en} />}
-            <FamilyName saved={contract.family_name} searchable={contract.family_searchable} alone={pets.length < 2} linked={shown} saving={saving} isDark={isDark} en={en}
-                onSave={(family_name) => save({ family_name })} />
+            <FamilyName saved={contract.family_name} isPublic={contract.family_name_public} searchable={contract.family_searchable} alone={pets.length < 2} linked={shown} saving={saving} isDark={isDark} en={en}
+                onSave={(family_name) => save({ family_name, family_name_public: contract.family_name_public !== false })}
+                onPublic={(family_name_public) => save({ family_name_public })} />
             {error && <p role="alert" className="mt-2 text-sm font-semibold text-rose-500">{error}</p>}
             {open && createPortal(<AddPet uuid={uuid} accessKey={accessKey} until={contract.valid_until} linked={shown} isDark={isDark} en={en} onLeave={onLeave} onClose={() => setOpen(false)} />, document.body)}
         </section>
@@ -192,28 +188,36 @@ function FamilyGarden({ url, isDark, en }: { url: string; isDark: boolean; en: b
     );
 }
 
-function FamilyName({ saved, searchable, alone, linked, saving, isDark, en, onSave }: {
-    saved: string; searchable: boolean; alone: boolean; linked: boolean; saving: boolean; isDark: boolean; en: boolean; onSave: (name: string) => Promise<{ family_name: string } | null>;
+function FamilyName({ saved, isPublic, searchable, alone, linked, saving, isDark, en, onSave, onPublic }: {
+    saved: string; isPublic: boolean | null; searchable: boolean; alone: boolean; linked: boolean; saving: boolean; isDark: boolean; en: boolean; onSave: (name: string) => Promise<{ family_name: string } | null>;
+    onPublic: (show: boolean) => void;
 }) {
     const [name, setName] = useState(saved);
-    const locked = !alone && !linked;
     const dirty = name.trim() !== saved;
+    // El aviso de que será público va siempre, en todos los planes: con él, guardar cuenta como aceptación
+    const where = linked && !alone
+        ? (en ? 'It appears on their memorials and in the Vinzer Garden, even if only one of them is there.' : 'Se verá en sus memoriales y en el Jardín Vinzer, aunque allí haya una sola de tus mascotas.')
+        : alone
+        ? (en ? 'If your pet is in the Vinzer Garden, this name will appear next to them.' : 'Si tu mascota está en el Jardín Vinzer, este nombre se verá junto a ella.')
+        : (en ? 'It will appear in the Vinzer Garden when only one of your pets is there; with more than one, only if you link their memorials.' : 'Se verá en el Jardín Vinzer cuando haya una sola de tus mascotas; si hay más, solo si enlazas sus memoriales.');
     const reach = searchable
-        ? (alone ? (en ? 'Anyone will be able to read it and search for it in the garden.' : 'Cualquier persona podrá leerlo y buscarlo en el jardín.')
-            : (en ? 'Anyone can read it and search for it in the garden.' : 'Cualquier persona podrá leerlo y buscarlo en el jardín.'))
-        : (alone && en ? 'Anyone will be able to read it.' : en ? 'Anyone can read it.' : 'Cualquier persona podrá leerlo.');
+        ? (en ? 'Anyone will be able to read it and search for it.' : 'Cualquier persona podrá leerlo y buscarlo.')
+        : (en ? 'Anyone will be able to read it.' : 'Cualquier persona podrá leerlo.');
     return (
         <form className="mt-4" onSubmit={async (e) => { e.preventDefault(); const r = await onSave(name); if (r) setName(r.family_name); }}>
-            <FamilyNameField value={name} onChange={setName} disabled={locked} isDark={isDark} en={en}
-                hint={alone ? `${en ? 'It will be shown when you add another pet and link them.' : 'Se mostrará cuando agregues otra mascota y las enlaces.'} ${reach}`
-                    : locked ? (en ? 'Turn it on to show the name.' : 'Actívalo para mostrar el nombre.')
-                    : `${en ? 'It will appear on their memorials and in the Vinzer Garden.' : 'Se verá en sus memoriales y en el Jardín Vinzer.'} ${reach}`}>
-                {!locked && dirty && (
+            <FamilyNameField value={name} onChange={setName} isDark={isDark} en={en} hint={`${where} ${reach}`}>
+                {dirty && (
                     <button type="submit" disabled={saving} className={`${primaryBtn} min-h-[44px] disabled:opacity-60`}>
                         {saving && <Loader2 size={16} className="animate-spin" />} {en ? 'Save' : 'Guardar'}
                     </button>
                 )}
             </FamilyNameField>
+            {saved && isPublic !== null && (
+                <label className={`mt-2 flex min-h-[44px] cursor-pointer items-center gap-3 text-sm ${isDark ? 'text-slate-200' : 'text-slate-700'}`}>
+                    <input type="checkbox" className="h-5 w-5 accent-amber-500" checked={isPublic} disabled={saving} onChange={(e) => onPublic(e.target.checked)} />
+                    {en ? 'Show this name in the Vinzer Garden' : 'Mostrar este nombre en el Jardín Vinzer'}
+                </label>
+            )}
         </form>
     );
 }
