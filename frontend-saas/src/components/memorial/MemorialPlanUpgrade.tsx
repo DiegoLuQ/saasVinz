@@ -4,7 +4,9 @@ import React from 'react';
 import { motion } from 'framer-motion';
 import { ArrowRight, Check, Crown, Heart, Infinity as InfinityIcon, MessageCircle, Sparkles, Clock, AlertTriangle, ShieldCheck, Lock } from 'lucide-react';
 import { whatsappLink } from '@/lib/memorialLanding';
-import { formatPrice, paidCredit, planPeriod, useMemorialPlansState, type MemorialPlanFeatures, type MemorialPlanInfo } from '@/lib/memorialPlans';
+import PayButton from '@/components/memorial/payment/PayButton';
+import { payFromManage } from '@/lib/memorialPayments';
+import { formatPrice, paidCredit, planPeriod, priceForMemorial, renewalText, useMemorialPlansState, type MemorialPlanFeatures, type MemorialPlanInfo } from '@/lib/memorialPlans';
 
 /**
  * Plan del memorial en la gestión familiar: estado (vigencia y uso) y mejoras reales
@@ -12,7 +14,7 @@ import { formatPrice, paidCredit, planPeriod, useMemorialPlansState, type Memori
  * renovación del plan actual se ofrece al precio congelado del memorial. Venta por WhatsApp.
  * Memoriales de cortesía de un crematorio (Partner): se ofrecen los planes Vinzer comparados con
  * sus límites actuales (`currentFeatures`); elegir uno avisa al SuperAdmin
- * (POST /memorials/{uuid}/manage/upgrade-request) y abre WhatsApp. Conserva crematorio y enlace.
+ * (POST /memorials/{uuid}/manage/upgrade-request) y abre WhatsApp. Con `onlinePayment` se paga en Mercado Pago. Conserva crematorio y enlace.
  */
 
 const PLAN_STYLE: Record<string, { Icon: typeof Heart; gradient: string }> = {
@@ -28,12 +30,34 @@ export interface MemorialContract {
     billing?: string | null;
     /** Estado del memorial: pendiente = todavía no se ha pagado */
     status?: string | null;
+    is_founder?: boolean;
+}
+
+/** `contract` de GET /manage (backend memorial_contracts.family_info): lo que se cobra lo decide el servidor */
+export interface ContractInfo {
+    is_companion: boolean;
+    is_founder: boolean;
+    renewal_price: number | null;
+    grace_until: string | null;
+    in_grace: boolean;
+    valid_until: string | null;
+    max_pets: number;
+    pets: { uuid: string; name: string; image: string | null; current: boolean }[];
+    can_add_pet: boolean;
+    /** Sin espacio: el plan que incluye otra mascota y lo que se pagaría hoy; null en Infinito completo */
+    next_pet: { plan: string; name: string; max_pets: number; amount: number; currency: string } | null;
+    show_group: boolean;
+    /** Lo que va después de «Familia» */
+    family_name: string;
+    can_renew: boolean;
+    offers: Record<string, { amount: number; normal: number; credit: number; founder: boolean; renewal_price: number | null }>;
 }
 
 interface MemorialPlanUpgradeProps {
     plan: string | null | undefined;
     validUntil: string | null | undefined;
     contract?: MemorialContract;
+    contractInfo?: ContractInfo | null;
     photosUsed: number;
     photoLimit: number;
     dedicationsUsed: number;
@@ -51,11 +75,13 @@ interface MemorialPlanUpgradeProps {
     crematoriumName?: string | null;
     /** PIN de la gestión: registra la solicitud de mejora */
     accessKey?: string;
+    /** Mercado Pago configurado: se paga en línea (si no, WhatsApp) */
+    onlinePayment?: boolean;
 }
 
 export default function MemorialPlanUpgrade({
-    plan, validUntil, contract, photosUsed, photoLimit, dedicationsUsed, dedicationLimit,
-    gestures, petName, uuid, locale, isDark, isFromCrematorium, currentFeatures, currentPlanName, crematoriumName, accessKey,
+    plan, validUntil, contract, contractInfo, photosUsed, photoLimit, dedicationsUsed, dedicationLimit,
+    gestures, petName, uuid, locale, isDark, isFromCrematorium, currentFeatures, currentPlanName, crematoriumName, accessKey, onlinePayment = false,
 }: MemorialPlanUpgradeProps) {
     const en = locale === 'en';
     // Solo los planes configurados en Admin (no se muestran los valores por defecto mientras cargan)
@@ -84,35 +110,35 @@ export default function MemorialPlanUpgrade({
     const isExpiringSoon = !isForever && daysLeft !== null && daysLeft >= 0 && daysLeft <= 30;
     const dateFmt = new Intl.DateTimeFormat(en ? 'en-US' : 'es-CL', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
     const expiryLabel = expiry && !isNaN(expiry.getTime()) ? dateFmt.format(expiry) : null;
+    const biennial = contract?.billing === 'biennial';
+    const inGrace = !!contractInfo?.in_grace;
+    const graceLabel = contractInfo?.grace_until ? dateFmt.format(new Date(contractInfo.grace_until)) : null;
     const extendedLabel = expiry && !isNaN(expiry.getTime())
-        ? dateFmt.format(new Date(Date.UTC(expiry.getUTCFullYear() + 1, expiry.getUTCMonth(), expiry.getUTCDate())))
+        ? dateFmt.format(new Date(Date.UTC(expiry.getUTCFullYear() + (biennial ? 2 : 1), expiry.getUTCMonth(), expiry.getUTCDate())))
         : null;
 
-    // ── Qué ofrecer: renovar el actual (anual, a su precio) + planes superiores ──
+    // ── Qué ofrecer: renovar el actual (a su precio, cuando corresponde) + planes superiores ──
     // `price` = lo que se paga ahora; `credit` = lo ya pagado por el plan actual (se cobra solo la diferencia)
     type Offer = { plan: MemorialPlanInfo; renewal: boolean; price: number; credit: number; currency: string };
     const offers: Offer[] = [];
-    if (!isForever && !courtesy) {
+    const canRenew = biennial ? !!contractInfo?.can_renew : !isForever && !courtesy;
+    if (canRenew) {
         offers.push({
             plan: current, renewal: true, credit: 0,
-            price: contract?.price ?? current.price,
+            price: (biennial ? contractInfo?.renewal_price ?? current.renewal_price : contract?.price) ?? current.price,
             currency: contract?.currency || current.currency,
         });
     }
-    plans.slice(currentIdx + 1).forEach((p) => {
-        const credit = paidCredit(contract, p.currency);
-        offers.push({ plan: p, renewal: false, price: Math.max(0, p.price - credit), credit, currency: p.currency });
+    // Vencido sin renovar: primero se renueva
+    if (!(biennial && isExpired && !inGrace)) plans.slice(currentIdx + 1).forEach((p) => {
+        const info = contractInfo?.offers[p.key];
+        const credit = info?.credit ?? paidCredit(contract, p.currency);
+        const price = info?.amount ?? Math.max(0, priceForMemorial(p, contract || {}) - credit);
+        offers.push({ plan: p, renewal: false, price, credit, currency: p.currency });
     });
     const stacked = offers.length >= 3;
-    const promoOffer = offers.find((o) => (o.plan.discount_percent || 0) > 0);
-    const currentBasePrice = current.original_price ?? current.price;
-    const currentContractPrice = contract?.price ?? current.price;
-    const currentAppliedDiscount =
-        (current.discount_percent || 0) > 0
-            ? Number(current.discount_percent)
-            : currentBasePrice > 0 && currentContractPrice > 0 && currentContractPrice < currentBasePrice
-                ? Math.round((1 - currentContractPrice / currentBasePrice) * 100)
-                : 0;
+    // Solo se anuncia un descuento a quien de verdad lo recibe
+    const promoOffer = offers.find((o) => !o.renewal && contractInfo?.offers[o.plan.key]?.founder && (o.plan.founder_price ?? Infinity) < (o.plan.normal_price ?? 0));
 
     type Gain = { label: string; from?: string; to?: string };
     const gainsFor = (o: Offer): Gain[] => {
@@ -120,7 +146,7 @@ export default function MemorialPlanUpgrade({
         const c = current.features;
         const out: Gain[] = [];
         if (o.renewal) {
-            out.push({ label: en ? '12 more months for their altar' : '12 meses más para su altar' });
+            out.push({ label: biennial ? (en ? '2 more years for their altar' : '2 años más para su altar') : (en ? '12 more months for their altar' : '12 meses más para su altar') });
             out.push({ label: en ? 'Same price you signed up for' : 'El mismo precio que contrataste' });
             return out;
         }
@@ -134,6 +160,8 @@ export default function MemorialPlanUpgrade({
                 : { label: en ? `Life timeline (${f.max_timeline} moments)` : `Línea de tiempo de su vida (${f.max_timeline} momentos)` });
         }
         if (f.max_melodies > c.max_melodies) out.push({ label: en ? 'Melodies to choose' : 'Melodías a elegir', from: String(c.max_melodies), to: String(f.max_melodies) });
+        const morePets = (f.max_pets ?? 1) - (c.max_pets ?? 1);
+        if (morePets > 0) out.push({ label: en ? `${morePets} more ${morePets === 1 ? 'pet' : 'pets'}, with a complete memorial each` : `${morePets} mascota${morePets === 1 ? '' : 's'} más, con memorial completo cada una` });
         if (f.qr && !c.qr) out.push({ label: en ? 'Printable QR code' : 'Código QR para imprimir' });
         if (f.max_videos > c.max_videos) out.push({ label: en ? 'A 30-second video' : 'Un video de 30 segundos' });
         if (f.max_voice > c.max_voice) out.push({ label: en ? 'Their voice, 30 seconds' : 'Su voz, 30 segundos' });
@@ -142,9 +170,9 @@ export default function MemorialPlanUpgrade({
 
     const waText = (o: Offer) => {
         const action = o.renewal
-            ? (en ? (isExpired ? 'renew' : 'extend by one year') : (isExpired ? 'renovar' : 'extender por un año'))
+            ? (en ? (isExpired || biennial ? 'renew' : 'extend by one year') : (isExpired || biennial ? 'renovar' : 'extender por un año'))
             : (en ? 'move to' : 'pasar al');
-        const discNote = (o.plan.discount_percent || 0) > 0 ? (en ? `, -${o.plan.discount_percent}% OFF applied` : `, con -${o.plan.discount_percent}% dcto aplicado`) : '';
+        const discNote = !o.renewal && contractInfo?.offers[o.plan.key]?.founder ? (en ? ', founder price' : ', precio fundador') : '';
         const price = `$${formatPrice(o.price, en)} ${o.currency} ${o.credit > 0 ? (en ? 'as the difference' : 'de diferencia') : planPeriod(o.plan.billing, en)}${discNote}`;
         if (courtesy && !isFromCrematorium) {
             return en
@@ -172,6 +200,9 @@ export default function MemorialPlanUpgrade({
         }).catch(() => undefined);
     };
 
+    const paysOnline = (o: Offer) => onlinePayment && !!accessKey && o.price > 0 && o.currency === 'CLP' && (o.renewal ? biennial : o.plan.billing === 'one_time' || o.plan.billing === 'biennial');
+    const anyOnline = offers.some(paysOnline);
+
     // ── Estilos según el tema de la gestión ──
     const card = isDark ? 'bg-slate-800/40 border-slate-700/50' : 'bg-white/70 border-white shadow-sky-100/60';
     const muted = isDark ? 'text-slate-400' : 'text-slate-500';
@@ -191,8 +222,7 @@ export default function MemorialPlanUpgrade({
                     <Sparkles size={14} /> {en ? 'Their space in heaven' : 'Su espacio en el cielo'}
                     {promoOffer && (
                         <span className="ml-2 rounded-full bg-emerald-500/15 border border-emerald-500/35 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-emerald-500">
-                            -{promoOffer.plan.discount_percent}% {en ? 'OFF' : 'DCTO'}
-                            {promoOffer.plan.discount_label ? ` · ${promoOffer.plan.discount_label}` : ''}
+                            {en ? 'Founder price' : 'Precio fundador'}
                         </span>
                     )}
                 </span>
@@ -227,9 +257,9 @@ export default function MemorialPlanUpgrade({
                         </div>
                         <div className="flex flex-wrap items-center gap-2">
                             <p className={`text-xl font-sans font-bold tracking-tight ${strong}`}>{en ? `${current.name} plan` : `Plan ${current.name}`}</p>
-                            {!courtesy && currentAppliedDiscount > 0 && (
+                            {contractInfo?.is_founder && (
                                 <span className="rounded-md bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-emerald-400">
-                                    -{currentAppliedDiscount}%
+                                    {en ? 'Founder' : 'Fundador'}
                                 </span>
                             )}
                         </div>
@@ -258,7 +288,9 @@ export default function MemorialPlanUpgrade({
                         }`}>
                             {isExpired || isExpiringSoon ? <AlertTriangle size={16} className="mt-0.5 shrink-0" /> : <Clock size={16} className="mt-0.5 shrink-0" />}
                             <span>
-                                {isExpired
+                                {inGrace
+                                    ? (en ? `Its period ended on ${expiryLabel}. It stays complete until ${graceLabel}; renew before then.` : `Su periodo terminó el ${expiryLabel}. Sigue completo hasta el ${graceLabel}; renueva antes de esa fecha.`)
+                                    : isExpired
                                     ? (en ? `Expired on ${expiryLabel}. Visitors only see part of it until you renew.` : `Venció el ${expiryLabel}. Quienes lo visitan ven solo una parte hasta que renueves.`)
                                     : (en
                                         ? `Active until ${expiryLabel} · ${daysLeft} ${daysLeft === 1 ? 'day' : 'days'} left`
@@ -334,7 +366,7 @@ export default function MemorialPlanUpgrade({
                             const gains = gainsFor(o);
                             return (
                                 <motion.div
-                                    key={`${o.plan.key}-${o.renewal}`}
+                                    key={`${o.plan.key}-${o.renewal}`} id={o.renewal ? undefined : `mejorar-${o.plan.key}`}
                                     initial={{ opacity: 0, y: 16 }}
                                     whileInView={{ opacity: 1, y: 0 }}
                                     viewport={{ once: true }}
@@ -357,26 +389,24 @@ export default function MemorialPlanUpgrade({
                                         </div>
                                         <h3 className={`text-lg font-sans font-bold tracking-tight ${strong}`}>
                                             {o.renewal
-                                                ? (isExpired ? (en ? `Renew ${o.plan.name}` : `Renovar ${o.plan.name}`) : (en ? 'Extend 1 year' : 'Extender 1 año'))
+                                                ? (isExpired ? (en ? `Renew ${o.plan.name}` : `Renovar ${o.plan.name}`) : biennial ? (en ? 'Renew for 2 years' : 'Renovar por 2 años') : (en ? 'Extend 1 year' : 'Extender 1 año'))
                                                 : (en ? `${o.plan.name} plan` : `Plan ${o.plan.name}`)}
                                         </h3>
                                     </div>
 
                                     {(o.renewal || o.plan.description) && (
                                         <p className={`text-xs leading-relaxed mb-4 ${muted}`}>
-                                            {o.renewal ? (en ? 'Add 12 months to their current validity.' : 'Suma 12 meses a su vigencia actual.') : o.plan.description}
+                                            {o.renewal ? biennial ? (en ? 'Same plan, with everything you have saved.' : 'El mismo plan, con todo lo que han guardado.') : (en ? 'Add 12 months to their current validity.' : 'Suma 12 meses a su vigencia actual.') : o.plan.description}
                                         </p>
                                     )}
 
                                     {(() => {
-                                        const baseOrig = o.plan.original_price ?? o.plan.price;
+                                        const baseOrig = contractInfo?.offers[o.plan.key]?.normal ?? o.plan.original_price ?? o.plan.price;
                                         const planPrice = o.price + o.credit; // sin restar lo ya pagado: no es un descuento
-                                        const discPct =
-                                            (o.plan.discount_percent || 0) > 0
-                                                ? Number(o.plan.discount_percent)
-                                                : baseOrig > 0 && planPrice > 0 && planPrice < baseOrig
-                                                    ? Math.round((1 - planPrice / baseOrig) * 100)
-                                                    : 0;
+                                        if (o.renewal) return null;
+                                        const discPct = baseOrig > 0 && planPrice > 0 && planPrice < baseOrig
+                                            ? Math.round((1 - planPrice / baseOrig) * 100)
+                                            : 0;
                                         return discPct > 0 ? (
                                             <div className="mb-1.5 space-y-1">
                                                 <div className="flex flex-wrap items-center gap-2">
@@ -402,8 +432,11 @@ export default function MemorialPlanUpgrade({
                                             ${formatPrice(o.price, en)} <span className={`text-xs font-bold uppercase tracking-wider ${muted}`}>{o.currency}</span>
                                         </span>
 
-                                        <span className={`text-xs font-medium ${muted}`}>{planPeriod(o.plan.billing, en)}</span>
+                                        <span className={`text-xs font-medium ${muted}`}>{o.renewal || !isForever ? planPeriod(o.plan.billing, en) : planPeriod('one_time', en)}</span>
                                     </div>
+                                    {!o.renewal && !!contractInfo?.offers[o.plan.key]?.renewal_price && (
+                                        <p className={`text-xs ${muted}`}>{en ? 'Renewal:' : 'Renovación:'} {renewalText(contractInfo.offers[o.plan.key].renewal_price!, o.currency, en)}</p>
+                                    )}
                                     {o.credit > 0 && (
                                         <p className={`text-xs ${muted}`}>
                                             {en
@@ -437,21 +470,32 @@ export default function MemorialPlanUpgrade({
                                         </ul>
                                     )}
 
+                                    {paysOnline(o) && (
+                                        <div className="mt-auto">
+                                            <PayButton
+                                                onPay={() => payFromManage(uuid, accessKey!, o.renewal ? { renew: true } : { plan: o.plan.key }, Math.round(o.price))}
+                                                label={en ? 'Pay with Mercado Pago' : 'Pagar con Mercado Pago'}
+                                                errorClassName={isDark ? 'text-rose-300' : 'text-rose-600'}
+                                            />
+                                        </div>
+                                    )}
                                     <a
                                         href={whatsappLink(waText(o))}
                                         target="_blank"
                                         rel="noopener noreferrer"
                                         onClick={() => { if (!o.renewal) requestUpgrade(o.plan.key); }}
-                                        className={`mt-auto w-full inline-flex items-center justify-center gap-2 min-h-[48px] py-3.5 rounded-xl text-sm font-bold transition-all hover:-translate-y-0.5 ${
+                                        className={paysOnline(o) ? `mt-3 inline-flex min-h-[44px] w-full items-center justify-center gap-2 text-sm font-semibold underline-offset-4 hover:underline ${muted}` : `mt-auto w-full inline-flex items-center justify-center gap-2 min-h-[48px] py-3.5 rounded-xl text-sm font-bold transition-all hover:-translate-y-0.5 ${
                                             highlight
                                                 ? 'bg-gradient-to-r from-amber-400 to-orange-400 text-amber-950 shadow-lg shadow-amber-500/20 hover:shadow-amber-500/30'
                                                 : (isDark ? 'bg-slate-700/70 text-white hover:bg-slate-700' : 'bg-sky-50 text-sky-800 hover:bg-sky-100')
                                         }`}
                                     >
                                         <MessageCircle size={16} />
-                                        {o.renewal
-                                            ? (isExpired ? (en ? 'Renew by WhatsApp' : 'Renovar por WhatsApp') : (en ? 'Extend by WhatsApp' : 'Extender por WhatsApp'))
-                                            : (en ? `Choose ${o.plan.name}` : `Elegir ${o.plan.name}`)}
+                                        {o.renewal && !paysOnline(o)
+                                            ? (isExpired || biennial ? (en ? 'Renew by WhatsApp' : 'Renovar por WhatsApp') : (en ? 'Extend by WhatsApp' : 'Extender por WhatsApp'))
+                                            : paysOnline(o)
+                                                ? (en ? 'Or pay another way' : 'O pagar de otra forma')
+                                                : (en ? `Choose ${o.plan.name}` : `Elegir ${o.plan.name}`)}
                                     </a>
                                 </motion.div>
                             );
@@ -463,11 +507,11 @@ export default function MemorialPlanUpgrade({
             {offers.length > 0 && (
                 <div className={`mt-10 max-w-4xl mx-auto grid gap-3 sm:grid-cols-3 text-xs sm:text-sm ${muted}`}>
                     {[
-                        { Icon: MessageCircle, text: en ? 'A real person helps you by WhatsApp' : 'Te atiende una persona real por WhatsApp' },
+                        anyOnline ? { Icon: ShieldCheck, text: en ? 'You pay on Mercado Pago’s secure page' : 'Pagas en la página segura de Mercado Pago' } : { Icon: MessageCircle, text: en ? 'A real person helps you by WhatsApp' : 'Te atiende una persona real por WhatsApp' },
                         { Icon: Lock, text: en ? 'No automatic charges or hidden fees' : 'Sin cobros automáticos ni costos ocultos' },
                         offers.some((o) => o.renewal)
                             ? { Icon: ShieldCheck, text: en ? 'Your price stays the same when you renew' : 'Tu precio se mantiene al renovar' }
-                            : { Icon: ShieldCheck, text: en ? 'One single payment, no renewals' : 'Un solo pago, sin renovaciones' },
+                            : { Icon: ShieldCheck, text: isForever ? (en ? 'No expiration date' : 'Sin fecha de vencimiento') : (en ? 'You decide whether to renew' : 'Tú decides si renuevas') },
                     ].map(({ Icon, text }) => (
                         <div key={text} className={`flex items-center justify-center gap-2 rounded-2xl px-4 py-3 border ${isDark ? 'border-slate-700/50 bg-slate-800/30' : 'border-white bg-white/50'}`}>
                             <Icon size={15} className="shrink-0" />

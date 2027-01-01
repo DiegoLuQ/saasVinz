@@ -182,27 +182,16 @@ export default function MemorialClientPage({ initialData, uuid: uuidProp }: { in
             // Normalize status if needed (e.g. 'expirado' -> 'expired')
             const status = rawStatus === 'expirado' ? 'expired' : rawStatus;
 
-            // `expired` lo calcula el backend (los de pago único nunca vencen)
+            // `expired` lo calcula el backend (incluye los 90 días de gracia)
             const isExpired = memorial.expired === true || status === 'expired';
             const isPending = status === 'pending';
             const isArchived = status === 'archived';
 
-            let isValidityPast = false;
-            if (memorial.valid_until && memorial.plan_billing !== 'one_time') {
-                const validUntilDate = new Date(memorial.valid_until);
-                const now = new Date();
-                isValidityPast = validUntilDate < now;
-            }
-
             // La vista previa del admin (iframe con preview_*) no debe quedar tapada
             const isAdminPreview = searchParams.has('preview_layout');
 
-            if (!isAdminPreview && (isExpired || isPending || isArchived || isValidityPast)) {
-                let finalStatus = status;
-                if (isValidityPast && status === 'active') {
-                    finalStatus = 'expired';
-                }
-                setExpirationStatus(finalStatus);
+            if (!isAdminPreview && (isExpired || isPending || isArchived)) {
+                setExpirationStatus(status);
                 setShowExpirationModal(true);
             }
         }
@@ -1363,6 +1352,7 @@ export default function MemorialClientPage({ initialData, uuid: uuidProp }: { in
                 planPrice={memorial?.plan_price}
                 planCurrency={memorial?.plan_currency}
                 planBilling={memorial?.plan_billing}
+                renewalPrice={memorial?.renewal_price}
                 validUntil={memorial?.valid_until}
                 onClose={() => setShowExpirationModal(false)}
             />

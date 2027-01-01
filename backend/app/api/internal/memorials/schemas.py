@@ -88,12 +88,27 @@ class UpgradeRequest(BaseModel):
     plan: str = Field(..., min_length=2, max_length=30)
 
 
+class CheckoutRequest(BaseModel):
+    """Pago en línea desde la gestión: `plan` para mejorar o `renew` para renovar. `amount` = precio que vio."""
+    plan: Optional[str] = Field(None, min_length=2, max_length=30)
+    renew: bool = False
+    amount: Optional[int] = Field(None, ge=0)
+
+
+class PetGroupUpdate(BaseModel):
+    """Mascotas del mismo contrato: enlazar sus memoriales y nombre de la familia. Solo cambia lo que venga."""
+    show_group: Optional[bool] = None
+    family_name: Optional[str] = None
+
+
 class FamilyMelodyUpdate(BaseModel):
     """Melodías de la familia (planes Vinzer): hasta `max_melodies` guardadas y cuál suena."""
     favorites: List[int] = Field(default_factory=list, max_length=10)
     media_id: Optional[int] = None
     activa: bool = True
 class MemorialPublicResponse(BaseModel):
+    companions: List[dict] = []  # otras mascotas del contrato, si la familia las enlazó
+    family_name: Optional[str] = None  # «Familia Gómez» (Infinito), solo si están enlazadas
     id_recuerdo: UUID
     short_code: Optional[str] = None
     id_mascota: int
@@ -116,6 +131,7 @@ class MemorialPublicResponse(BaseModel):
     plan_price: Optional[float] = None
     plan_currency: Optional[str] = None
     plan_billing: Optional[str] = None
+    renewal_price: Optional[float] = None  # cada 2 años, congelado
     dedication_limit: int = 0
     img_limit: int = 0
     ritual_counts: dict = {}
@@ -153,6 +169,12 @@ class MemorialPublicResponse(BaseModel):
             return True
         return False
     
+    @field_validator('diseno')
+    @classmethod
+    def hide_family_name(cls, v):
+        """El nombre de la familia solo sale en `family_name`, cuando ella lo muestra."""
+        return {k: x for k, x in v.items() if k not in ("nombre_familia", "sin_aniversario")}
+
     @field_validator('dedicatorias', mode='before')
     @classmethod
     def filter_approved_dedications(cls, v):
@@ -182,6 +204,7 @@ class MemorialManageResponse(BaseModel):
     fecha: datetime
     valid_until: Optional[datetime] = None
     access_key: Optional[str] = None
+    credentials_sent: bool = True  # False = «Falta enviar los datos a la familia» en el panel
     owner_dedication: Optional[str] = None
 
     @computed_field
@@ -209,6 +232,7 @@ class MemorialManageResponse(BaseModel):
     plan_price: Optional[float] = None
     plan_currency: Optional[str] = None
     plan_billing: Optional[str] = None
+    renewal_price: Optional[float] = None  # cada 2 años, congelado
     dedication_limit: int = 0
     img_limit: int = 0
     ritual_counts: dict = {}
@@ -225,6 +249,8 @@ class MemorialManageResponse(BaseModel):
     is_vinzer_plan: bool = False
     plan_name: Optional[str] = None
     # Vencido (plan anual sin renovar): vista reducida, sin mensajes nuevos
+    online_payment: bool = False  # Mercado Pago configurado (solo en GET /manage)
+    contract: Optional[dict] = None  # vigencia, renovación y precio de cada mejora (memorial_contracts.family_info)
     expired: bool = False
     valid_until: Optional[datetime] = None
     # Línea de tiempo (planes con `timeline`): [{id, fecha, titulo, texto, image_url}]
@@ -241,7 +267,13 @@ class MemorialManageResponse(BaseModel):
         populate_by_name = True
 
 class GardenAuthorization(BaseModel):
-    authorized: bool
+    """`digest` = resumen diario por correo; cada uno se envía por separado."""
+    authorized: Optional[bool] = None
+    digest: Optional[bool] = None
+
+
+class GardenWishCreate(BaseModel):
+    text: Optional[str] = None
 
 
 class GardenGiftCreate(BaseModel):

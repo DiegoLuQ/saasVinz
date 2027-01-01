@@ -5,7 +5,7 @@ import { motion } from 'framer-motion';
 import { Check, Crown, Heart, Infinity as InfinityIcon, MessageCircle, Minus, Sparkles } from 'lucide-react';
 import type { Locale } from '@/lib/translations';
 import { getLandingContent, whatsappLink } from '@/lib/memorialLanding';
-import { compareRows, formatPrice, planHighlights, planPeriod, useMemorialPlans, type CompareValue } from '@/lib/memorialPlans';
+import { compareRows, formatPrice, planHighlights, planPeriod, renewalText, useMemorialPlans, type CompareValue } from '@/lib/memorialPlans';
 
 /** Planes de memorial de Vinzer (precio y límites desde Admin): tarjetas + comparación. */
 export function MemorialLandingPlans({ locale, isDark = false }: { locale: Locale; isDark?: boolean }) {
@@ -14,6 +14,7 @@ export function MemorialLandingPlans({ locale, isDark = false }: { locale: Local
     const en = locale === 'en';
     const plans = useMemorialPlans();
     const rows = compareRows(plans, en);
+    const founder = plans.find((x) => x.founder?.available)?.founder;
 
     const renderValue = (v: CompareValue, highlight: boolean) =>
         v === true
@@ -40,6 +41,13 @@ export function MemorialLandingPlans({ locale, isDark = false }: { locale: Local
                         {p.title}
                     </h2>
                     <p className={`font-sans text-sm sm:text-base max-w-2xl mx-auto ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>{p.subtitle}</p>
+                    {founder?.available && (
+                        <p className={`mx-auto inline-block rounded-full px-4 py-1.5 text-xs sm:text-sm font-bold ${isDark ? 'bg-emerald-500/15 text-emerald-300' : 'bg-emerald-50 text-emerald-800'}`}>
+                            {en
+                                ? `Founder price for the first ${founder.limit} memorials · ${founder.remaining} left`
+                                : `Precio fundador para los primeros ${founder.limit} memoriales · quedan ${founder.remaining}`}
+                        </p>
+                    )}
                 </div>
 
                 {/* Tarjetas */}
@@ -100,6 +108,11 @@ export function MemorialLandingPlans({ locale, isDark = false }: { locale: Local
                                 <span className={`text-3xl sm:text-4xl font-sans font-extrabold tracking-tight tabular-nums ${plan.highlight ? (isDark ? 'text-amber-300' : 'text-amber-700') : (isDark ? 'text-white' : 'text-slate-900')}`}>${formatPrice(plan.price, en)}</span>
                                 <span className={`ml-1.5 text-xs font-bold ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>{plan.currency}</span>
                                 <div className={`text-xs mt-1 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>{planPeriod(plan.billing, en)}</div>
+                                {plan.billing === 'biennial' && !!plan.renewal_price && (
+                                    <div className={`text-xs mt-0.5 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                        {en ? 'Then' : 'Después'} {renewalText(plan.renewal_price, plan.currency, en)}
+                                    </div>
+                                )}
                             </div>
                             {plan.description && <p className={`text-center text-xs mb-6 font-light ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>{plan.description}</p>}
 

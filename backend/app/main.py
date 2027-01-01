@@ -146,6 +146,13 @@ async def _start_memorial_anniversary_scheduler():
     from app.services.memorial_notifications import memorial_anniversary_scheduler_loop
     asyncio.create_task(memorial_anniversary_scheduler_loop())
 
+# Resumen diario del Jardín Vinzer a las familias (ver services/memorial_emails.py).
+@app.on_event("startup")
+async def _start_memorial_emails():
+    import asyncio
+    from app.services.memorial_emails import scheduler_loop
+    asyncio.create_task(scheduler_loop())
+
 # Invitación a reseña de Google 1-2 días después de entregar (ver services/google_review.py).
 @app.on_event("startup")
 async def _start_google_review_scheduler():
@@ -158,6 +165,13 @@ async def _start_google_review_scheduler():
 async def _start_evoapi_recovery():
     import asyncio
     from app.services.evoapi_webhooks import recovery_loop
+    asyncio.create_task(recovery_loop())
+
+# Mercado Pago: cada 15 min revisa los pagos de memoriales cuyo aviso no llegó (services/memorial_payments.py).
+@app.on_event("startup")
+async def _start_memorial_payments_recovery():
+    import asyncio
+    from app.services.memorial_payments import recovery_loop
     asyncio.create_task(recovery_loop())
 
 # WhatsApp EvoAPI: cada 5 min revisa si el gateway responde y avisa al SuperAdmin si se cae (services/evoapi_health.py).
@@ -417,6 +431,10 @@ from app.api.public.diagnostic.router import router as public_diagnostic_router
 app.include_router(public_diagnostic_router, prefix="/api/public/diagnostic", tags=["Público - Diagnóstico 360"])
 from app.api.public.memorial_signup.router import router as public_memorial_signup_router
 app.include_router(public_memorial_signup_router, prefix="/api/public", tags=["Público - Crear memorial"])
+from app.api.public.memorial_payments.router import router as public_memorial_payments_router
+app.include_router(public_memorial_payments_router, prefix="/api/public/memorial-payments", tags=["Público - Pago de memorial"])
+from app.api.public.memorial_notices.router import router as public_memorial_notices_router
+app.include_router(public_memorial_notices_router, prefix="/api/public/memorial-notices", tags=["Público - Avisos de memoriales"])
 from app.api.public.garden.router import router as public_garden_router
 app.include_router(public_garden_router, prefix="/api/public/garden", tags=["Público - Jardín Vinzer"])
 from app.api.public.webhooks.router import router as public_webhooks_router

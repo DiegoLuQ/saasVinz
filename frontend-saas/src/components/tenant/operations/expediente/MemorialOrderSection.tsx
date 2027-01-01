@@ -257,6 +257,18 @@ export default function MemorialOrderSection({
                 </div>
             ) : activeUuid ? (
                 <div className="space-y-3.5">
+                    {memorial?.credentials_sent === false && (
+                        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-3">
+                            <p className="min-w-0 flex-1 text-xs text-amber-900 dark:text-amber-100">
+                                <strong className="block">Falta enviar los datos a la familia</strong>
+                                Revisa la foto y las palabras, y envíale el correo con el enlace y el PIN.
+                            </p>
+                            <button type="button" onClick={() => setIsSetupOpen(true)}
+                                className="min-h-[36px] shrink-0 rounded-lg bg-amber-500 px-3.5 text-xs font-bold text-slate-950 hover:bg-amber-400">
+                                Revisar y enviar
+                            </button>
+                        </div>
+                    )}
                     {/* Altar / Escenario Activo y Plan */}
                     <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-white/[0.02] border border-slate-200 dark:border-white/10 text-xs">
                         <div className="flex items-center gap-2 min-w-0">

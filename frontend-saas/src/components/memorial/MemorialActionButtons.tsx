@@ -111,6 +111,24 @@ export default function MemorialActionButtons({
             />
             </div>
 
+            {/* Otras mascotas de la familia, si eligió enlazarlas */}
+            {memorial?.companions?.length > 0 && (
+                <div className="basis-full flex flex-wrap items-center justify-center gap-2.5 pt-1">
+                    {memorial.family_name && (
+                        <p className="basis-full text-center">
+                            <span className="inline-block max-w-full break-words rounded-full bg-white/90 px-5 py-1.5 text-base font-bold text-slate-900 shadow-sm">{memorial.family_name}</span>
+                        </p>
+                    )}
+                    {memorial.companions.map((c: { name: string; image: string | null; url: string }) => (
+                        <a key={c.url} href={c.url}
+                            className="inline-flex min-h-12 items-center gap-2.5 rounded-full border border-slate-300 bg-white py-1.5 pl-1.5 pr-5 text-[13px] sm:text-sm font-bold !text-slate-900 shadow-md hover:shadow-lg hover:-translate-y-0.5 transition-all">
+                            {c.image && <img src={c.image} alt="" loading="lazy" className="h-9 w-9 rounded-full object-cover" />}
+                            {locale === 'en' ? `Visit ${c.name} too` : `Visitar también a ${c.name}`}
+                        </a>
+                    ))}
+                </div>
+            )}
+
             {/* Solo llega si hoy se ve en el jardín: la familia lo activó y el crematorio participa */}
             {memorial?.garden_url && (
                 <div className="basis-full flex justify-center pt-1">

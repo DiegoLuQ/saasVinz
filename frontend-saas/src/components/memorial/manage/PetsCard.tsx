@@ -1,0 +1,279 @@
+"use client";
+
+/**
+ * Mascotas del mismo contrato en la gestión familiar (Eterno 2, Infinito 3): cambiar de una a otra con el
+ * mismo PIN, agregar otra, enlazarlas (páginas públicas y jardín) y ponerles nombre de familia.
+ * Backend: services/memorial_contracts.py,
+ * POST/PUT /memorials/{uuid}/manage/pets. Sin espacio para otra mascota y con una sola, no se muestra.
+ */
+import { useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Check, ImagePlus, Loader2, PawPrint, Plus, Trash2, X } from 'lucide-react';
+import type { Locale } from '@/lib/translations';
+import PhotoCropModal from '@/components/memorial/create/PhotoCropModal';
+import type { ContractInfo } from '@/components/memorial/MemorialPlanUpgrade';
+import FamilyNameField from '@/components/memorial/FamilyNameField';
+import PartialDateInput from '@/components/public/PartialDateInput';
+import { formatPrice } from '@/lib/memorialPlans';
+import { isFuturePartialDate, partialAfter } from '@/lib/petDates';
+import { cardClass, mutedClass, primaryBtn, secondaryBtn, titleClass } from './ui';
+
+const SPECIES: [string, string][] = [['Perro', 'Dog'], ['Gato', 'Cat'], ['Conejo', 'Rabbit'], ['Ave', 'Bird'], ['Hámster', 'Hamster'], ['Tortuga', 'Turtle'], ['Hurón', 'Ferret'], ['Otro', 'Other']];
+const MAX_PHOTOS = 3; // igual que el servidor (memorial_signup.MAX_PHOTOS)
+
+type Props = {
+    uuid: string;
+    accessKey: string;
+    contract: ContractInfo;
+    isDark: boolean;
+    locale: Locale;
+    /** Guarda lo pendiente antes de salir a otra mascota */
+    onLeave: () => void | Promise<void>;
+    onChange: (patch: Partial<ContractInfo>) => void;
+};
+
+const goTo = (uuid: string, pin: string) => {
+    localStorage.setItem(`memorial_pin_${uuid}`, pin); // un solo PIN para todas
+    window.location.href = `/memorials/m/${uuid}/gestion`;
+};
+
+export default function PetsCard({ uuid, accessKey, contract, isDark, locale, onLeave, onChange }: Props) {
+    const en = locale === 'en';
+    const [open, setOpen] = useState(false);
+    const [saving, setSaving] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+    const { pets, max_pets: max, can_add_pet: canAdd, next_pet: next, show_group: shown } = contract;
+    if (pets.length < 2 && !canAdd && !next && !contract.family_name) return null;
+    const left = max - pets.length;
+
+    const save = async (body: { show_group?: boolean; family_name?: string }) => {
+        setSaving(true);
+        setError(null);
+        try {
+            const r = await fetch(`/api/internal/memorials/${uuid}/manage/pets`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json', 'access-key': accessKey },
+                body: JSON.stringify(body),
+            });
+            const j = await r.json().catch(() => ({}));
+            if (!r.ok) throw new Error(typeof j.detail === 'string' ? j.detail : '');
+            onChange(j);
+            return j as { family_name: string };
+        } catch (err) {
+            setError((err instanceof Error && err.message) || (en ? 'Could not save. Please try again.' : 'No se pudo guardar. Inténtalo de nuevo.'));
+            return null;
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    return (
+        <section className={cardClass(isDark)} aria-label={en ? 'Your pets' : 'Tus mascotas'}>
+            <h2 className={`${titleClass(isDark)} flex items-center gap-2`}>
+                <PawPrint size={18} className="text-amber-500" aria-hidden /> {en ? 'Your pets' : 'Tus mascotas'}
+            </h2>
+            <p className={`mt-1 text-sm ${mutedClass(isDark)}`}>
+                {canAdd
+                    ? (en
+                        ? `Your plan includes ${left} more ${left === 1 ? 'pet' : 'pets'}, each with a complete memorial, at no extra cost.`
+                        : `Tu plan incluye ${left} ${left === 1 ? 'mascota' : 'mascotas'} más, cada una con su memorial completo y sin costo adicional.`)
+                    : pets.length < 2 ? (en ? 'Your family, on their memorials.' : 'Tu familia, en sus memoriales.')
+                    : (en ? 'Choose which memorial you want to look after. The PIN is the same.' : 'Elige qué memorial quieres cuidar. El PIN es el mismo.')}
+            </p>
+            <div className="mt-4 flex flex-wrap gap-2">
+                {pets.length > 1 && pets.map((p) => (
+                    <button key={p.uuid} type="button" aria-current={p.current || undefined} disabled={p.current}
+                        onClick={async () => { await onLeave(); goTo(p.uuid, accessKey); }}
+                        className={`inline-flex min-h-[44px] items-center gap-2 rounded-full border py-1 pl-1 pr-4 text-sm font-semibold transition-colors ${p.current
+                            ? (isDark ? 'border-amber-400 bg-amber-400/15 text-amber-100' : 'border-amber-500 bg-amber-50 text-amber-900')
+                            : (isDark ? 'border-slate-600 text-slate-200 hover:bg-slate-700' : 'border-slate-300 text-slate-700 hover:bg-slate-50')}`}>
+                        {p.image
+                            ? <img src={p.image} alt="" className="h-9 w-9 rounded-full object-cover" />
+                            : <span className="flex h-9 w-9 items-center justify-center rounded-full bg-amber-500/20"><PawPrint size={16} aria-hidden /></span>}
+                        {p.name} {p.current && <Check size={15} aria-hidden />}
+                    </button>
+                ))}
+                {canAdd && (
+                    <button type="button" onClick={() => setOpen(true)} className={`${primaryBtn} min-h-[44px]`}>
+                        <Plus size={16} aria-hidden /> {en ? 'Add another pet' : 'Agregar otra mascota'}
+                    </button>
+                )}
+                {next && (
+                    <div>
+                        <button type="button" className={`${primaryBtn} min-h-[44px]`}
+                            onClick={() => document.getElementById(`mejorar-${next.plan}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })}>
+                            <Plus size={16} aria-hidden /> {en ? 'Add another pet for' : 'Agrega otra mascota por'} ${formatPrice(next.amount, en)} {next.currency}
+                        </button>
+                        <p className={`mt-1.5 text-xs ${mutedClass(isDark)}`}>
+                            {en ? `You move to the ${next.name} plan, which includes up to ${next.max_pets} pets.`
+                                : `Pasas al plan ${next.name}, que incluye hasta ${next.max_pets} mascotas.`}
+                        </p>
+                    </div>
+                )}
+            </div>
+            {pets.length > 1 && (
+                <label className={`mt-4 flex cursor-pointer items-start gap-3 text-sm ${isDark ? 'text-slate-200' : 'text-slate-700'}`}>
+                    <input type="checkbox" className="mt-0.5 h-5 w-5 accent-amber-500" checked={shown} disabled={saving} onChange={(e) => save({ show_group: e.target.checked })} />
+                    <span>
+                        {en ? 'Link their memorials' : 'Enlazar sus memoriales'}
+                        <span className={`block text-xs ${mutedClass(isDark)}`}>
+                            {en ? 'Visitors of each one will be able to go to the others, also in the Vinzer Garden.' : 'Quien visite a uno podrá pasar a los demás, también en el Jardín Vinzer.'}
+                        </span>
+                    </span>
+                </label>
+            )}
+            <FamilyName saved={contract.family_name} alone={pets.length < 2} linked={shown} saving={saving} isDark={isDark} en={en}
+                onSave={(family_name) => save({ family_name })} />
+            {error && <p role="alert" className="mt-2 text-sm font-semibold text-rose-500">{error}</p>}
+            {open && createPortal(<AddPet uuid={uuid} accessKey={accessKey} until={contract.valid_until} linked={shown} isDark={isDark} en={en} onLeave={onLeave} onClose={() => setOpen(false)} />, document.body)}
+        </section>
+    );
+}
+
+function FamilyName({ saved, alone, linked, saving, isDark, en, onSave }: {
+    saved: string; alone: boolean; linked: boolean; saving: boolean; isDark: boolean; en: boolean; onSave: (name: string) => Promise<{ family_name: string } | null>;
+}) {
+    const [name, setName] = useState(saved);
+    const locked = !alone && !linked;
+    const dirty = name.trim() !== saved;
+    return (
+        <form className="mt-4" onSubmit={async (e) => { e.preventDefault(); const r = await onSave(name); if (r) setName(r.family_name); }}>
+            <FamilyNameField value={name} onChange={setName} disabled={locked} isDark={isDark} en={en}
+                hint={alone ? (en ? 'It will be shown when you add another pet and link them. Anyone will be able to read it.' : 'Se mostrará cuando agregues otra mascota y las enlaces. Cualquier persona podrá leerlo.')
+                    : locked ? (en ? 'Turn it on to show the name.' : 'Actívalo para mostrar el nombre.')
+                    : en ? 'It will appear on their memorials and in the Vinzer Garden. Anyone can read it.'
+                        : 'Se verá en sus memoriales y en el Jardín Vinzer. Cualquier persona podrá leerlo.'}>
+                {!locked && dirty && (
+                    <button type="submit" disabled={saving} className={`${primaryBtn} min-h-[44px] disabled:opacity-60`}>
+                        {saving && <Loader2 size={16} className="animate-spin" />} {en ? 'Save' : 'Guardar'}
+                    </button>
+                )}
+            </FamilyNameField>
+        </form>
+    );
+}
+
+function AddPet({ uuid, accessKey, until, linked, isDark, en, onLeave, onClose }: {
+    uuid: string; accessKey: string; until: string | null; linked: boolean; isDark: boolean; en: boolean; onLeave: Props['onLeave']; onClose: () => void;
+}) {
+    const [pet, setPet] = useState({ name: '', species: 'Perro', other: '', birth: '', death: '' });
+    const [message, setMessage] = useState('');
+    const [garden, setGarden] = useState(true);
+    const [sameFamily, setSameFamily] = useState(linked);
+    const [photos, setPhotos] = useState<{ file: File; url: string }[]>([]);
+    const [queue, setQueue] = useState<File[]>([]);
+    const [sending, setSending] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+    const field = `mt-1 w-full rounded-xl border px-3 py-2.5 text-base outline-none focus:border-amber-500 ${isDark ? 'border-slate-600 bg-slate-900 text-slate-100' : 'border-slate-300 bg-white text-slate-800'}`;
+    const lab = `block text-sm font-semibold ${isDark ? 'text-slate-200' : 'text-slate-700'}`;
+
+    const submit = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if ([pet.birth, pet.death].some((d) => d && isFuturePartialDate(d)) || partialAfter(pet.birth, pet.death)) {
+            setError(en ? 'Check the dates.' : 'Revisa las fechas.');
+            return;
+        }
+        if (!photos.length) { setError(en ? 'Add at least one photo.' : 'Agrega al menos una foto.'); return; }
+        setSending(true);
+        setError(null);
+        try {
+            await onLeave();
+            const fd = new FormData();
+            fd.append('data', JSON.stringify({
+                pet: { name: pet.name.trim(), species: pet.species === 'Otro' ? pet.other.trim() || 'Mascota' : pet.species, birth_date: pet.birth || null, death_date: pet.death || null },
+                message, garden, show_group: sameFamily,
+            }));
+            photos.forEach((p) => fd.append('photos', p.file));
+            const r = await fetch(`/api/internal/memorials/${uuid}/manage/pets`, { method: 'POST', headers: { 'access-key': accessKey }, body: fd });
+            const j = await r.json().catch(() => ({}));
+            if (!r.ok) throw new Error(typeof j.detail === 'string' ? j.detail : '');
+            goTo(j.uuid, accessKey);
+        } catch (err) {
+            setError((err instanceof Error && err.message) || (en ? 'Could not create it. Please try again.' : 'No se pudo crear. Inténtalo de nuevo.'));
+            setSending(false);
+        }
+    };
+
+    return (
+        <div className="fixed inset-0 z-[90] flex items-end justify-center overflow-y-auto bg-black/60 p-0 backdrop-blur-sm sm:items-center sm:p-4">
+            <form onSubmit={submit} role="dialog" aria-modal="true" aria-labelledby="add-pet-title"
+                className={`max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl p-5 shadow-2xl sm:rounded-3xl sm:p-7 ${isDark ? 'bg-slate-800 text-slate-100 [color-scheme:dark]' : 'bg-white text-slate-800'}`}>
+                <div className="flex items-start justify-between gap-3">
+                    <h2 id="add-pet-title" className="text-xl font-bold">{en ? 'Add another pet' : 'Agregar otra mascota'}</h2>
+                    <button type="button" onClick={onClose} disabled={sending} aria-label={en ? 'Close' : 'Cerrar'} className="rounded-full p-2 hover:bg-slate-500/20"><X size={18} /></button>
+                </div>
+                <p className={`mt-1 text-sm ${mutedClass(isDark)}`}>
+                    {en ? 'Their own memorial, with the same PIN' : 'Tendrá su propio memorial, con el mismo PIN'}
+                    {until ? (en ? ' and the same renewal date.' : ' y la misma fecha de renovación.') : '.'}
+                    {' '}{en ? 'Check the name: once created it cannot be swapped for another pet.' : 'Revisa el nombre: una vez creado no se cambia por otra mascota.'}
+                </p>
+                <div className="mt-5 space-y-4">
+                    <label className={lab}>{en ? 'Name' : 'Nombre'}
+                        <input required maxLength={50} value={pet.name} onChange={(e) => setPet({ ...pet, name: e.target.value })} className={field} />
+                    </label>
+                    <label className={lab}>{en ? 'Species' : 'Especie'}
+                        <select value={pet.species} onChange={(e) => setPet({ ...pet, species: e.target.value })} className={field}>
+                            {SPECIES.map(([es, eng]) => <option key={es} value={es}>{en ? eng : es}</option>)}
+                        </select>
+                    </label>
+                    {pet.species === 'Otro' && (
+                        <label className={lab}>{en ? 'Which species?' : '¿Qué especie?'}
+                            <input maxLength={40} value={pet.other} onChange={(e) => setPet({ ...pet, other: e.target.value })} className={field} />
+                        </label>
+                    )}
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                        {([['birth', en ? 'Birth (optional)' : 'Nacimiento (opcional)'], ['death', en ? 'Passing (optional)' : 'Partida (opcional)']] as const).map(([key, text]) => (
+                            <div key={key}>
+                                <span className={`${lab} mb-1.5`}>{text}</span>
+                                <PartialDateInput tone={isDark ? 'dark' : 'light'} en={en} ariaLabel={text} className={field} value={pet[key]}
+                                    onChange={(v) => setPet((p) => ({ ...p, [key]: v }))} />
+                            </div>
+                        ))}
+                    </div>
+                    <div>
+                        <span className={lab}>{en ? `Photos (up to ${MAX_PHOTOS}; you can add more later)` : `Fotos (hasta ${MAX_PHOTOS}; después puedes agregar más)`}</span>
+                        <div className="mt-2 grid grid-cols-3 gap-2">
+                            {photos.map((p, i) => (
+                                <div key={p.url} className="relative aspect-square overflow-hidden rounded-xl">
+                                    <img src={p.url} alt="" className="h-full w-full object-cover" />
+                                    <button type="button" aria-label={en ? 'Remove photo' : 'Quitar foto'} onClick={() => setPhotos(photos.filter((_, x) => x !== i))}
+                                        className="absolute right-1 top-1 rounded-full bg-white/90 p-1.5 text-rose-600"><Trash2 size={13} /></button>
+                                </div>
+                            ))}
+                            {photos.length < MAX_PHOTOS && (
+                                <label className={`flex aspect-square cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed text-xs font-semibold ${isDark ? 'border-slate-600 text-slate-300' : 'border-slate-300 text-slate-500'}`}>
+                                    <ImagePlus size={22} aria-hidden /> {en ? 'Add photo' : 'Agregar foto'}
+                                    <input type="file" accept="image/*" multiple className="hidden"
+                                        onChange={(e) => { setQueue(Array.from(e.target.files || []).slice(0, MAX_PHOTOS - photos.length)); e.target.value = ''; }} />
+                                </label>
+                            )}
+                        </div>
+                    </div>
+                    <label className={lab}>{en ? 'Some words (optional)' : 'Unas palabras (opcional)'}
+                        <textarea maxLength={500} rows={3} value={message} onChange={(e) => setMessage(e.target.value)} className={field} />
+                    </label>
+                    <label className="flex cursor-pointer items-start gap-3 text-sm">
+                        <input type="checkbox" className="mt-0.5 h-5 w-5 accent-emerald-600" checked={garden} onChange={(e) => setGarden(e.target.checked)} />
+                        {en ? 'A place in the Vinzer Garden. You can remove it at any time.' : 'Un lugar en el Jardín Vinzer. Puedes retirarlo cuando quieras.'}
+                    </label>
+                    <label className="flex cursor-pointer items-start gap-3 text-sm">
+                        <input type="checkbox" className="mt-0.5 h-5 w-5 accent-amber-500" checked={sameFamily} onChange={(e) => setSameFamily(e.target.checked)} />
+                        {en ? 'Show that they belong to the same family' : 'Mostrar que son de la misma familia'}
+                    </label>
+                </div>
+                {error && <p role="alert" className="mt-4 text-sm font-semibold text-rose-500">{error}</p>}
+                <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                    <button type="button" onClick={onClose} disabled={sending} className={secondaryBtn(isDark)}>{en ? 'Cancel' : 'Cancelar'}</button>
+                    <button type="submit" disabled={sending} className={`${primaryBtn} disabled:opacity-60`}>
+                        {sending && <Loader2 size={16} className="animate-spin" />} {en ? 'Create their memorial' : 'Crear su memorial'}
+                    </button>
+                </div>
+            </form>
+            {queue[0] && (
+                <PhotoCropModal key={`${photos.length}-${queue.length}`} file={queue[0]}
+                    onDone={(file) => { setPhotos((p) => [...p, { file, url: URL.createObjectURL(file) }]); setQueue((q) => q.slice(1)); }}
+                    onSkip={() => setQueue((q) => q.slice(1))} />
+            )}
+        </div>
+    );
+}

@@ -17,6 +17,8 @@ import {
 import MemorialCreateForm, { type MemorialCreateResult, type MemorialSignupOptions } from '@/components/memorial/create/MemorialCreateForm';
 import { PublicHeader } from '@/components/public/PublicHeader';
 import { whatsappLink } from '@/lib/memorialLanding';
+import PayButton from '@/components/memorial/payment/PayButton';
+import { payPending } from '@/lib/memorialPayments';
 
 const THEME_STORAGE_KEY = 'memorial_landing_theme';
 const LOAD_FALLBACK = 'No pudimos cargar los planes y opciones en este momento. Intenta nuevamente.';
@@ -171,9 +173,16 @@ export default function CrearMemorialClient() {
                                 <p className="mx-auto mt-5 max-w-md text-sm leading-relaxed text-slate-600">
                                     {done.status === 'active'
                                         ? 'Te lo enviamos también por correo. Con él apruebas los mensajes de cariño y cambias sus fotos y colores. Ya puedes compartir su enlace.'
-                                        : 'Te lo enviamos también por correo. El memorial se publicará en cuanto confirmemos el pago del plan elegido; te escribiremos por WhatsApp para coordinarlo.'}
+                                        : done.online_payment
+                                            ? 'Te lo enviamos también por correo. Falta un paso: el memorial se publica solo en cuanto se confirme el pago. Puedes hacerlo ahora o más tarde desde tu correo.'
+                                            : 'Te lo enviamos también por correo. El memorial se publicará en cuanto confirmemos el pago del plan elegido; te escribiremos por WhatsApp para coordinarlo.'}
                                 </p>
-                                <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:justify-center">
+                                {done.status !== 'active' && done.online_payment && (
+                                    <div className="mx-auto mt-6 max-w-sm">
+                                        <PayButton onPay={() => payPending(done.id_recuerdo)} />
+                                    </div>
+                                )}
+                                <div className={`${done.online_payment && done.status !== 'active' ? 'mt-3' : 'mt-6'} flex flex-col gap-3 sm:flex-row sm:justify-center`}>
                                     {done.status === 'active' && done.url ? (
                                     <a
                                         href={done.url}
@@ -186,9 +195,11 @@ export default function CrearMemorialClient() {
                                         href={whatsappLink(`Hola, creé el memorial de ${done.petName} (plan ${done.plan}) y quiero coordinar el pago.`)}
                                         target="_blank"
                                         rel="noopener noreferrer"
-                                        className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-3 text-sm font-bold text-white transition-colors hover:bg-emerald-700"
+                                        className={`inline-flex items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-bold transition-colors ${done.online_payment
+                                            ? 'border border-stone-200 text-slate-700 hover:bg-stone-50'
+                                            : 'bg-emerald-600 text-white hover:bg-emerald-700'}`}
                                     >
-                                        <MessageCircle size={16} /> Coordinar el pago
+                                        <MessageCircle size={16} /> {done.online_payment ? 'Pagar de otra forma' : 'Coordinar el pago'}
                                     </a>
                                     )}
                                     <a

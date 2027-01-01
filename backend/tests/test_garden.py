@@ -123,7 +123,241 @@ def test_crematorio_y_familia_deben_aceptar(client, auth, db, world, on):
     db.commit()
     assert two in _ids(client)
     client.put(cfg, headers=h, json={"accepted": False})
-    assert two not in _ids(client)
+    assert two in _ids(client)  # el lugar es perpetuo
+
+
+def test_lugar_perpetuo_si_el_crematorio_se_va(client, auth, db, world, shown, care):
+    cfg, h = "/api/internal/maintenance/garden", auth("a")
+    m, pin, one = shown("Perpetua")
+    late, late_pin, _ = _memorial(client, h, db, "Tarde")
+    mine, base = str(m.id_recuerdo), f"/api/internal/memorials/{m.id_recuerdo}/manage"
+    gift = client.post(f"{one}/gifts", headers=G, json={"kind": "hueso", "from": "Ana", "text": "Hola"}).json()["gifts"][0]["id"]
+    t = db.query(models.Tenant).filter(models.Tenant.id == world["tenant_a"]).one()
+    plan = db.query(models.SubscriptionPlan).filter(models.SubscriptionPlan.id == world["pro_plan_id"]).one()
+    before = (t.logo_url, t.region, t.address, t.phone)
+    t.logo_url, t.region, t.address, t.phone = "https://cdn.test/logo.webp", "Biobío", "Calle 1", "912345678"
+    db.commit()
+    contact = ("logo_url", "region", "address", "whatsapp", "instagram", "website")
+
+    def space():
+        rows = client.get("/api/public/garden", headers=G).json()["spaces"]
+        assert len(rows) == 1
+        return rows[0]
+
+    def gone():
+        s = space()
+        assert mine in _ids(client) and client.get(one, headers=G).status_code == 200
+        assert s["participating"] is False and s["slug"] == "crematorio-a" and s["weather_city"] == t.city
+        # Su nombre deja paso al de un lago, siempre el mismo
+        assert s["name"] == "Jardín Lago Ranco" and s["city"] is None
+        assert all(s[k] is None for k in contact)
+        # Una familia nueva no puede sumarse
+        assert client.get(_url(late), headers=late_pin).json()["available"] is False
+        assert client.put(_url(late), headers=late_pin, json={"authorized": True}).status_code == 409
+
+    try:
+        assert space()["participating"] is True and space()["whatsapp"] == "56912345678"
+        plot = _ids(client)[mine]["plot"]
+
+        t.status = models.TenantStatus.suspended
+        db.commit()
+        gone()
+        t.status = models.TenantStatus.active
+        plan.features = {**plan.features, garden.FEATURE_KEY: False}
+        db.commit()
+        gone()
+        plan.features = {**plan.features, garden.FEATURE_KEY: True}
+        db.commit()
+        client.put(cfg, headers=h, json={"accepted": False})
+        gone()
+
+        # Quien ya está conserva todo: regalos, aspecto, retirarse y volver al mismo lugar
+        assert client.get(f"{base}/gifts", headers=pin).json()["total"] == 1
+        assert client.patch(f"{base}/gifts/{gift}", headers=pin, json={"approved": True}).status_code == 200
+        fam = care.family(one, pin)
+        assert client.patch(f"{one}/place", headers=fam, json={"tree": "aromo"}).status_code == 200
+        assert client.put(_url(m), headers=pin, json={"authorized": False}).json()["available"] is True
+        assert client.get("/api/public/garden", headers=G).json() == {"spaces": [], "memorials": []}
+        assert client.put(_url(m), headers=pin, json={"authorized": True}).json()["visible"] is True
+        assert _ids(client)[mine]["plot"] == plot
+
+        # Si vuelve a aceptar recupera su nombre; si se va otra vez, es el mismo lago
+        client.put(cfg, headers=h, json={"accepted": True})
+        assert space()["name"] == t.name and space()["city"] == t.city
+        client.put(cfg, headers=h, json={"accepted": False})
+        gone()
+
+        t.environment = "demo"
+        db.commit()
+        assert mine not in _ids(client) and client.get(_url(m), headers=pin).json()["available"] is False
+    finally:
+        db.rollback()
+        t.status = models.TenantStatus.active
+        t.logo_url, t.region, t.address, t.phone = before
+        t.garden_lake = None
+        db.commit()
+
+
+def test_lagos_distintos_y_fijos(db, world):
+    from app.services import garden_lakes
+    ids = [world["tenant_a"], world["tenant_b"]]
+    try:
+        first = garden_lakes.assign(ids[1:])
+        both = garden_lakes.assign(ids)
+        assert both[ids[1]] == first[ids[1]] and len(set(both.values())) == 2
+        assert garden_lakes._free(set(garden_lakes.LAKES)) == "Ranco 2"
+        assert len(set(garden_lakes.LAKES)) == len(garden_lakes.LAKES)
+    finally:
+        db.rollback()
+        db.query(models.Tenant).update({"garden_lake": None})
+        db.commit()
+
+
+def test_velas_compartidas(client, db, on, shown):
+    from datetime import timedelta
+
+    from sqlalchemy import event
+
+    from app.database import engine
+    from app.utils import tz
+    m, pin, one = shown("Velas")
+    mine, url = str(m.id_recuerdo), f"{one}/candles"
+    ana, beto = {**G, "X-Garden-Client-IP": "1.2.3.4"}, {**G, "X-Garden-Client-IP": "5.6.7.8"}
+    count = lambda c: (c["today"], c["total"])
+    assert _ids(client)[mine]["candles"] == {"today": 0, "total": 0, "last_at": None}
+    assert client.post(url).status_code == 401
+
+    on.clear()
+    r = client.post(url, headers=ana)
+    assert r.status_code == 201 and count(r.json()["candles"]) == (1, 1) and r.json()["candles"]["last_at"]
+    r = client.post(url, headers=ana)  # la misma persona: ni suma ni falla
+    assert r.status_code == 200 and count(r.json()["candles"]) == (1, 1)
+    assert client.post(url, headers=beto).status_code == 201 and not on
+
+    # La del memorial es la misma vela; una flor no cuenta
+    page = f"/api/internal/memorials/{mine}"
+    for kind in ("vela", "flor"):
+        r = client.post(f"{page}/rituals", json={"kind": kind})
+        assert r.status_code == 200 and r.json()["counts"]["vela"] == 3
+    assert count(_ids(client)[mine]["candles"]) == count(client.get(one, headers=G).json()["candles"]) == (3, 3)
+
+    # A las 24 horas se apaga, sigue en el total y se puede encender otra
+    db.query(mem.Ritual).filter(mem.Ritual.id_recuerdo == m.id).update({"created_at": tz.get_now() - timedelta(hours=25)})
+    db.commit()
+    assert count(_ids(client)[mine]["candles"]) == (0, 3)
+    assert client.post(url, headers=ana).status_code == 201
+
+    # Vencido también recibe; retirado, no
+    m.status = mem.MemorialStatus.expired
+    db.commit()
+    assert count(client.post(url, headers=beto).json()["candles"]) == (2, 5)
+    m.status = mem.MemorialStatus.active
+    db.commit()
+
+    # Más mascotas no suman consultas de velas
+    shown("Velas dos")
+    seen = []
+    listen = lambda conn, cur, statement, *a: seen.append(statement) if "rec_rituals" in statement else None
+    event.listen(engine, "before_cursor_execute", listen)
+    try:
+        _ids(client)
+    finally:
+        event.remove(engine, "before_cursor_execute", listen)
+    assert len(seen) == 1
+    client.put(_url(m), headers=pin, json={"authorized": False})
+    assert client.post(url, headers=ana).status_code == 404
+
+
+def test_recuerdos_desde_el_jardin(client, db, on, shown, care, monkeypatch):
+    import io
+    from types import SimpleNamespace
+
+    from PIL import Image
+
+    from app.api.internal.common.media_service import MediaService
+    from app.services import memorial_timeline
+    m, pin, one = shown("Con historia")
+    _, pin2, two = shown("Ajena")
+    url, fam, guard = f"{one}/moments", care.family(one, pin), care.guardian()
+    buf = io.BytesIO()
+    Image.new("RGB", (32, 32), (90, 120, 200)).save(buf, "PNG")
+    uploads = []
+    monkeypatch.setattr(MediaService, "upload_media", lambda **k: uploads.append(k) or SimpleNamespace(url="https://cdn.test/m.webp"))
+    good = {"title": "Su travesura", "text": "Escondía calcetines", "date": "2020-03-05"}
+
+    # Sin sesión, de otro memorial, o plan sin línea de tiempo
+    assert client.post(url, headers=G, data=good).status_code == 401
+    assert client.post(url, headers=care.family(two, pin2), data=good).status_code == 401
+    assert client.get(f"{one}/place", headers=fam).json()["moments"] is None
+    assert client.post(url, headers=fam, data=good).status_code == 403
+
+    real = memorial_plans.features_of
+    monkeypatch.setattr(memorial_plans, "features_of", lambda plan: {**real(plan), "timeline": True, "max_timeline": 2})
+    assert client.get(f"{one}/place", headers=fam).json()["moments"] == {"used": 0, "max": 2}
+    assert client.get(f"{one}/place", headers=guard).json()["moments"] is None
+    assert client.post(url, headers=guard, data=good).status_code == 403
+
+    for bad in ({}, {**good, "title": "x" * 81}, {**good, "text": "x" * 501}, {**good, "date": "2999-01-01"}, {**good, "date": "ayer"}):
+        r = client.post(url, headers=fam, data=bad)
+        assert r.status_code == 400 and isinstance(r.json()["detail"], str), r.text
+    fake = {"photo": ("foto.png", b"<svg onload=alert(1)>", "image/png")}
+    heavy = {"photo": ("foto.png", buf.getvalue() + b"0" * (4 * 1024 * 1024), "image/png")}
+    assert [client.post(url, headers=fam, data=good, files=f).status_code for f in (fake, heavy)] == [400, 400]
+    assert not uploads and memorial_timeline.used(db, m) == 0
+
+    on.clear()
+    r = client.post(url, headers=fam, data=good, files={"photo": ("foto.png", buf.getvalue(), "image/png")})
+    assert r.status_code == 201 and r.json() == {"moments": {"used": 1, "max": 2}} and len(on) == 1
+    card = client.get(one, headers=G).json()["timeline"]
+    assert card == [{"date": "5 mar 2020", "title": "Su travesura", "text": "Escondía calcetines", "image_url": "https://cdn.test/m.webp"}]
+    assert client.get(f"/api/internal/memorials/{m.id_recuerdo}").json()["timeline"][0]["titulo"] == "Su travesura"
+    assert client.post(url, headers=fam, data={"title": "Solo título"}).json()["moments"]["used"] == 2
+    r = client.post(url, headers=fam, data=good)
+    assert r.status_code == 400 and "máximo" in r.json()["detail"]
+
+
+def test_cada_cambio_de_la_familia_avisa_al_jardin(client, auth, db, on, shown, monkeypatch):
+    """docs/JARDIN_VISITAS.md, parte 1: avisa si el lugar está autorizado y calla si no."""
+    from types import SimpleNamespace
+
+    from app.api.internal.memorials import router
+    from app.services import memorial_media, memorial_timeline
+    from app.api.internal.common.media_service import MediaService
+    m, pin, _ = shown("Avisa")
+    base, h = f"/api/internal/memorials/{m.id_recuerdo}", auth("a")
+    photo = {"file": ("a.png", b"x", "image/png")}
+    monkeypatch.setattr(MediaService, "upload_media", lambda **k: SimpleNamespace(url="https://cdn.test/nueva.webp"))
+    monkeypatch.setattr(MediaService, "delete_media_by_url", lambda *a, **k: None)
+    monkeypatch.setattr(memorial_timeline, "check_can_add", lambda *a: None)
+    monkeypatch.setattr(memorial_media, "add", lambda *a: None)
+    monkeypatch.setattr(memorial_media, "remove", lambda *a: None)
+    monkeypatch.setattr(router, "_media_out", lambda *a: {})
+    monkeypatch.setattr(memorial_plans, "is_vinzer", lambda *a: True)
+    media = mem.MemorialMedia(id_recuerdo=m.id, kind="voice", url="https://cdn.test/v.m4a", duration=5)
+    db.add(media)
+    db.commit()
+
+    def moment():
+        return db.query(mem.TimelineMoment.id).filter(mem.TimelineMoment.id_recuerdo == m.id).scalar()
+    changes = [
+        lambda: client.patch(f"{base}/manage", headers=pin, json={"msg_despedida": "Nuevo"}),
+        lambda: client.post(f"{base}/images", headers=pin, files=photo),
+        lambda: client.delete(f"{base}/images", headers=pin, params={"url": "https://cdn.test/nueva.webp"}),
+        lambda: client.put(f"{base}/melody", headers=h, json={"media_id": None, "activa": False}),
+        lambda: client.put(f"{base}/manage/melody", headers=pin, json={"media_id": None, "activa": False, "favorites": []}),
+        lambda: client.post(f"{base}/manage/timeline", headers=pin, data={"titulo": "Llegó"}),
+        lambda: client.patch(f"{base}/manage/timeline/{moment()}", headers=pin, data={"titulo": "Llegó a casa"}),
+        lambda: client.delete(f"{base}/manage/timeline/{moment()}", headers=pin),
+        lambda: client.post(f"{base}/manage/media", headers=pin, data={"kind": "voice"}, files=photo),
+        lambda: client.delete(f"{base}/manage/media/{media.id}", headers=pin),
+    ]
+    for authorized in (True, False):
+        client.put(_url(m), headers=pin, json={"authorized": authorized})
+        for i, change in enumerate(changes):
+            on.clear()
+            r = change()
+            assert r.status_code < 300, (i, r.text)
+            assert len(on) == int(authorized), i
 
 
 def test_ficha_segun_plan_y_mensajes_aprobados(client, auth, db, world, on):
@@ -210,7 +444,7 @@ def test_regalos_exigen_clave_y_mascota_visible(client, auth, db, shown):
     m.status = mem.MemorialStatus.active
     db.commit()
     client.put("/api/internal/maintenance/garden", headers=auth("a"), json={"accepted": False})
-    rejected(404)  # el crematorio dejó de participar
+    assert client.post(f"{one}/gifts", headers=G, json=GIFT).status_code == 201  # su lugar es perpetuo
 
 
 def test_textos_del_regalo_esperan_a_la_familia(client, db, on, shown):
@@ -239,7 +473,7 @@ def test_textos_del_regalo_esperan_a_la_familia(client, db, on, shown):
     # Otra familia no los ve, aprueba ni quita
     m2, pin2, _ = shown("Vecina")
     other = f"/api/internal/memorials/{m2.id_recuerdo}/manage/gifts"
-    assert client.get(other, headers=pin2).json() == {"total": 0, "gifts": []}
+    assert client.get(other, headers=pin2).json() == {"total": 0, "in_garden": True, "gifts": []}
     for url, pin_used, code in ((f"{other}/{gid}", pin2, 404), (f"{base}/{gid}", pin2, 401)):
         assert client.patch(url, headers=pin_used, json={"approved": True}).status_code == code
         assert client.delete(url, headers=pin_used).status_code == code
@@ -268,6 +502,67 @@ def test_publicacion_automatica_y_memorial_vencido(client, db, shown):
     assert client.post(f"{one}/tributes", headers=G, json=TRIBUTE).status_code == 400
 
 
+def test_textos_de_regalos_sin_aprobar(client, db, shown):
+    m, pin, one = shown("Abierta")
+    mine, manage = str(m.id_recuerdo), f"/api/internal/memorials/{m.id_recuerdo}/manage"
+    signed = {"kind": "ramo", "from": "Ana", "text": "Te queremos"}
+
+    def choose(**keys):  # parte de cero: solo las claves indicadas
+        db.refresh(m)
+        m.diseno = {k: v for k, v in (m.diseno or {}).items() if not k.startswith("auto_publicar")}
+        db.commit()
+        if keys:
+            assert client.patch(manage, headers=pin, json={"diseno": keys}).status_code == 200
+        db.query(mem.GardenGift).filter(mem.GardenGift.id_recuerdo == m.id).delete()
+        db.commit()
+
+    GIFTS, MSGS = "auto_publicar_regalos", "auto_publicar_mensajes"
+    for keys, gifts_open, messages_open in (({}, False, False), ({GIFTS: True}, True, False), ({MSGS: True}, True, True),
+                                            ({MSGS: True, GIFTS: False}, False, True), ({GIFTS: "si"}, False, False)):
+        choose(**keys)
+        r = client.post(f"{one}/gifts", headers={**G, "X-Garden-Client-IP": f"9.9.9.{len(str(keys))}"}, json=signed).json()
+        assert r["pending"] is not gifts_open, keys
+        card = client.get(one, headers=G).json()
+        assert card["gift_texts_open"] is gifts_open
+        seen = "Te queremos" if gifts_open else None
+        assert [x["gifts"][0]["text"] for x in (r, card, _ids(client)[mine])] == [seen] * 3
+        assert client.post(f"{one}/tributes", headers=G, json=TRIBUTE).json() == {"pending": not messages_open}
+
+    # Encender no aprueba lo pendiente; apagar no oculta lo publicado; otro cambio no mueve los interruptores
+    choose()
+    client.post(f"{one}/gifts", headers=G, json=signed)
+    client.patch(manage, headers=pin, json={"diseno": {GIFTS: True}})
+    client.post(f"{one}/gifts", headers=G, json={**signed, "text": "Segundo"})
+    texts = lambda: [x["text"] for x in client.get(one, headers=G).json()["gifts"]]
+    assert texts() == ["Segundo", None]
+    client.patch(manage, headers=pin, json={"diseno": {"tema": "oscuro"}})
+    assert client.get(one, headers=G).json()["gift_texts_open"] is True
+    client.patch(manage, headers=pin, json={"diseno": {GIFTS: False}})
+    assert texts() == ["Segundo", None]
+
+
+def test_tarjeta_de_regalos_antes_del_primero(client, shown):
+    m, pin, one = shown("Sin regalos")
+    url = f"/api/internal/memorials/{m.id_recuerdo}/manage/gifts"
+    assert client.get(url, headers=pin).json() == {"total": 0, "in_garden": True, "gifts": []}
+    client.post(f"{one}/gifts", headers=G, json=GIFT)
+    gift = client.get(url, headers=pin).json()["gifts"][0]["id"]
+    assert client.delete(f"{url}/{gift}", headers=pin).json()["in_garden"] is True
+    client.put(_url(m), headers=pin, json={"authorized": False})
+    assert client.get(url, headers=pin).json()["in_garden"] is False
+
+
+def test_el_crematorio_no_abre_los_mensajes(client, auth, db):
+    h = auth("a")
+    c = client.post("/api/internal/customers", headers=h, json={"name": "Familia Cerrada"}).json()
+    p = client.post("/api/internal/pets", headers=h, json={"name": "Nube", "species": "Gato", "customer_id": c["id"]}).json()
+    r = client.post("/api/internal/memorials", headers=h, json={"id_mascota": p["id"], "msg_despedida": "Te queremos",
+                    "diseno": {"tema": "claro", "auto_publicar_regalos": True, "auto_publicar_mensajes": True}})
+    m = db.query(mem.Memorial).filter(mem.Memorial.id_recuerdo == r.json()["id_recuerdo"]).one()
+    assert m.diseno["tema"] == "claro" and not any(k.startswith("auto_publicar") for k in m.diseno)
+    client.delete(f"/api/internal/pets/{p['id']}", headers=h)
+
+
 def test_regalos_invalidos_y_limpieza(client, db, shown):
     m, _, one = shown("Limpia")
     for bad in ({"kind": "auto"}, {}, {"kind": "hueso", "from": "a" * 41}, {"kind": "hueso", "text": "a" * 141}):
@@ -280,7 +575,8 @@ def test_regalos_invalidos_y_limpieza(client, db, shown):
     assert client.post(f"{one}/gifts", headers=G, json={"kind": "hueso", "from": "a" * 40, "text": "b" * 140}).status_code == 201
 
 
-def test_nueve_regalos_en_orden_y_limite_por_visitante(client, db, shown):
+def test_nueve_regalos_en_orden_y_limite_por_visitante(client, db, shown, monkeypatch):
+    from types import SimpleNamespace
     m, _, one = shown("Popular")
     ana, beto = {**G, "X-Garden-Client-IP": "1.2.3.4"}, {**G, "X-Garden-Client-IP": "5.6.7.8"}
     ids = [client.post(f"{one}/gifts", headers=ana, json=GIFT).json()["gifts"][0]["id"] for _ in range(9)]
@@ -297,8 +593,17 @@ def test_nueve_regalos_en_orden_y_limite_por_visitante(client, db, shown):
 
     for _ in range(10):
         assert client.post(f"{one}/tributes", headers=ana, json=TRIBUTE).status_code == 201
-    assert client.post(f"{one}/tributes", headers=ana, json=TRIBUTE).status_code == 429
+    r = client.post(f"{one}/tributes", headers=ana, json=TRIBUTE)
+    assert r.status_code == 429 and "10 dedicatorias hoy" in r.json()["detail"]
     assert client.post(f"{one}/tributes", headers=beto, json=TRIBUTE).status_code == 201
+    assert client.post(f"{shown('Otra más')[2]}/tributes", headers=ana, json=TRIBUTE).status_code == 201
+
+    # Son 24 horas corridas: a los 16 minutos sigue el tope; al día siguiente, no
+    from app.core import window_limiter
+    real = window_limiter.time.time
+    for later, status in ((16 * 60, 429), (24 * 3600 + 60, 201)):
+        monkeypatch.setattr(window_limiter, "time", SimpleNamespace(time=lambda: real() + later))
+        assert client.post(f"{one}/tributes", headers=ana, json=TRIBUTE).status_code == status
 
 
 def test_dedicatoria_del_jardin_es_la_del_memorial(client, db, shown):
@@ -442,7 +747,7 @@ def test_arbol_y_flores_segun_el_plan(client, db, on, shown, care):
     m, pin, one = shown("Florida")
     fam = care.family(one, pin)
     r = client.get(f"{one}/place", headers=fam).json()
-    assert r == {"plan": "partner", "guardian": False, "look": {},
+    assert r == {"plan": "partner", "guardian": False, "look": {}, "moments": None,
                  "options": {"trees": ["cerezo", "aromo", "arrayan"], "flowers": []}}
     for bad in ({"tree": "magnolia"}, {"flowers": "lilas"}, {"tree": "aromo", "flowers": "blancas"}, {"tree": ["aromo"]}):
         r = client.patch(f"{one}/place", headers=fam, json=bad)
@@ -603,10 +908,8 @@ def test_boton_del_jardin_en_el_memorial(client, auth, db, world, shown, care, m
     def link():
         return client.get(page).json()["garden_url"]
     assert link().endswith(f"/?memorial={m.id_recuerdo}")
-    # Lo apaga el crematorio, el SuperAdmin, la familia o el servidor
+    # Lo apaga el SuperAdmin, la familia o el servidor; el crematorio no (el lugar es perpetuo)
     client.put("/api/internal/maintenance/garden", headers=auth("a"), json={"accepted": False})
-    assert link() is None
-    client.put("/api/internal/maintenance/garden", headers=auth("a"), json={"accepted": True})
     assert link()
     guard = care.guardian()
     client.put(f"{one}/place/visibility", headers=guard, json={"visible": False})
@@ -621,17 +924,18 @@ def test_boton_del_jardin_en_el_memorial(client, auth, db, world, shown, care, m
 
 
 def test_sin_crematorio_la_gestion_no_muestra_el_jardin(client, auth, db, shown):
-    """El crematorio se retira: la familia no ve la tarjeta ni los regalos, y todo vuelve si acepta otra vez."""
-    m, h, _ = shown("Pausada")
+    """Crematorio que no participa y mascota sin lugar: la familia no ve la tarjeta ni los regalos."""
+    shown("Otra")
+    m, h, _ = _memorial(client, auth("a"), db, "Pausada")
     base = f"/api/internal/memorials/{m.id_recuerdo}/manage"
     db.add(mem.GardenGift(id_recuerdo=m.id, kind="hueso", approved=True))
     db.commit()
     accept = lambda v: client.put("/api/internal/maintenance/garden", headers=auth("a"), json={"accepted": v})
     seen = lambda: (client.get(f"{base}/garden", headers=h).json()["available"], client.get(f"{base}/gifts", headers=h).json()["total"],
                     bool(client.get(f"/api/internal/memorials/{m.id_recuerdo}").json()["garden_url"]))
-    assert seen() == (True, 1, True)
+    assert seen() == (True, 1, False)
     assert accept(False).status_code == 200 and seen() == (False, 0, False)
-    assert accept(True).status_code == 200 and seen() == (True, 1, True)
+    assert accept(True).status_code == 200 and seen() == (True, 1, False)
 
 
 def test_memorial_creado_en_la_web_nace_en_el_jardin(client, auth, db, world, on, monkeypatch, sent_emails):
@@ -680,7 +984,7 @@ def test_memorial_creado_en_la_web_nace_en_el_jardin(client, auth, db, world, on
     db.expire_all()
     urls = build_memorial_urls(free, free.tenant)
     links = [b["url"] for c in memorial_link_cards(db, free, urls) for b in c["buttons"]]
-    assert len(links) == 5 and links[0].startswith("https://wa.me/?text=") and links[3] == g.place_url(free) and links[4] == urls["portal_url"]
+    assert len(links) == 5 and links[0] == urls["portal_url"] and links[1] == g.place_url(free) and links[2].startswith("https://wa.me/?text=")
 
 
 def test_cartel_del_crematorio(client, auth, db, world, on):

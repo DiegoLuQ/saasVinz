@@ -29,7 +29,7 @@ export default function GardenConsentCard({ onViewPlans }: { onViewPlans: () => 
         try {
             setSt(await apiRequest(URL_API, { method: 'PUT', body: { accepted } }));
             setConfirming(false);
-            showToast(accepted ? 'Tu crematorio ya aparece en el Jardín Vinzer' : 'Tu crematorio ya no aparece en el Jardín Vinzer', 'success');
+            showToast(accepted ? 'Tu crematorio ya aparece en el Jardín Vinzer' : 'Tu crematorio ya no participa en el Jardín Vinzer', 'success');
         } catch (e) {
             showToast((e as Error)?.message || 'No se pudo guardar', 'error');
         } finally {
@@ -56,6 +56,11 @@ export default function GardenConsentCard({ onViewPlans }: { onViewPlans: () => 
                         <p className="mt-3 rounded-xl border border-emerald-600/25 bg-emerald-500/[0.07] px-3.5 py-2.5 text-sm text-slate-700 dark:text-slate-200">
                             En tu jardín se mostrarán tu <b>logo, dirección, WhatsApp, Instagram y página web</b>, junto a tu nombre, ciudad y región.
                             Si no tienes WhatsApp en tus redes, se usa tu teléfono. Lo que dejes vacío no se muestra.
+                            <span className="mt-2 block">
+                                <b>El lugar de cada mascota es para siempre.</b> Si más adelante dejas de participar o cambias de plan, se quitan tu
+                                logo y tus datos de contacto, tu jardín pasa a llevar el nombre de un lago de Chile y no entran familias
+                                nuevas, pero las mascotas que ya están siguen ahí. Si vuelves, recuperas tu nombre.
+                            </span>
                         </p>
                     )}
                     {!st.available ? (
@@ -70,11 +75,11 @@ export default function GardenConsentCard({ onViewPlans }: { onViewPlans: () => 
                     ) : confirming ? (
                         <div className="mt-4 rounded-2xl border border-amber-500/30 bg-amber-500/[0.07] p-4 text-sm">
                             <p>{st.families > 0
-                                ? `También dejarán de verse ${st.families === 1 ? 'la mascota de 1 familia' : `las mascotas de ${st.families} familias`}. Si vuelves a aceptar, recuperan su mismo lugar.`
+                                ? `Tu jardín pasará a llevar el nombre de un lago de Chile, sin tu nombre, logo ni contacto, y no podrán sumarse familias nuevas. ${st.families === 1 ? 'La mascota que ya está seguirá' : `Las ${st.families} mascotas que ya están seguirán`} en su mismo lugar. Si vuelves a aceptar, recuperas tu nombre.`
                                 : 'Tu jardín dejará de verse. Puedes volver a aceptar cuando quieras.'}</p>
                             <div className="mt-3 flex flex-wrap gap-2">
                                 <button type="button" disabled={saving} onClick={() => save(false)} className={`${btn} bg-amber-600 text-white hover:bg-amber-700`}>
-                                    {saving && <Loader2 size={15} className="animate-spin" aria-hidden />} Dejar de aparecer
+                                    {saving && <Loader2 size={15} className="animate-spin" aria-hidden />} Dejar de participar
                                 </button>
                                 <button type="button" onClick={() => setConfirming(false)} className={line}>Cancelar</button>
                             </div>
@@ -82,7 +87,7 @@ export default function GardenConsentCard({ onViewPlans }: { onViewPlans: () => 
                     ) : (
                         <div className="mt-4 flex flex-wrap items-center gap-2">
                             <a href={st.url} target="_blank" rel="noopener noreferrer" className={line}><ExternalLink size={15} aria-hidden /> Ver mi jardín</a>
-                            <button type="button" onClick={() => setConfirming(true)} className={line}>Dejar de aparecer</button>
+                            <button type="button" onClick={() => setConfirming(true)} className={line}>Dejar de participar</button>
                             <span className="text-sm text-slate-500">{st.families === 1 ? '1 familia activó su lugar' : `${st.families} familias activaron su lugar`}</span>
                         </div>
                     )}

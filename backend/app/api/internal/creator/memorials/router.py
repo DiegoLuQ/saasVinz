@@ -8,7 +8,7 @@ from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, contains_eager, joinedload
 from app.database import get_db
 from app.api.internal.memorials.models import Memorial, MemorialPlan, MemorialInvite, MemorialStatus
-from app.services import garden, memorial_pin, memorial_plans, memorial_signup
+from app.services import garden, memorial_contracts, memorial_pin, memorial_plans, memorial_signup
 from app.services.memorial_notifications import _memorial_base_url
 from app.api.internal.memorials.services import merge_diseno
 from app.api.internal.crm.models import Pet, Customer
@@ -43,6 +43,8 @@ class PlanCatalogUpdate(BaseModel):
     features: Optional[dict] = None
     discount_percent: Optional[float] = Field(None, ge=0, le=95)
     discount_label: Optional[str] = Field(None, max_length=40)
+    founder_price: Optional[float] = Field(None, ge=0, le=10_000_000)  # null explícito = sin precio fundador
+    renewal_price: Optional[float] = Field(None, ge=0, le=10_000_000)
 
 
 class GlobalDiscountUpdate(BaseModel):
@@ -86,8 +88,9 @@ def update_plan_catalog(
         if body.currency is not None:
             plan.currency = body.currency.upper()
         if body.billing is not None:
-            if body.billing not in (memorial_plans.BILLING_YEARLY, memorial_plans.BILLING_ONE_TIME):
-                raise HTTPException(400, "Cobro no válido: anual o pago único.")
+            if body.billing not in (memorial_plans.BILLING_BIENNIAL, memorial_plans.BILLING_YEARLY,
+                                    memorial_plans.BILLING_ONE_TIME):
+                raise HTTPException(400, "Cobro no válido: cada 2 años, anual o pago único.")
             plan.billing = body.billing
         if body.highlight is not None:
             plan.highlight = body.highlight
@@ -97,6 +100,14 @@ def update_plan_catalog(
             plan.is_active = body.is_active
         if body.discount_percent is not None or body.discount_label is not None:
             memorial_plans.set_discount(plan, body.discount_percent, body.discount_label)
+        if "founder_price" in body.model_fields_set:
+            plan.founder_price = body.founder_price
+        if "renewal_price" in body.model_fields_set:
+            plan.renewal_price = body.renewal_price
+        if plan.founder_price is not None and plan.founder_price > (plan.price or 0):
+            raise HTTPException(400, "El precio fundador no puede ser mayor que el normal.")
+        if plan.billing == memorial_plans.BILLING_BIENNIAL and not plan.renewal_price:
+            raise HTTPException(400, "Indica el precio de renovación cada 2 años.")
     if body.features is not None:
         plan.features = memorial_plans.clean_features(body.features, base=memorial_plans.features_of(plan))
     db.commit()
@@ -187,6 +198,8 @@ def list_all_memorials(
             plan_price=m.plan_price,
             plan_currency=m.plan_currency,
             plan_billing=m.plan_billing,
+            renewal_price=m.renewal_price, is_founder=m.is_founder, principal_id=m.principal_id,
+            renewable=memorial_contracts.renewal_open(m),
             tenant_id=m.tenant.id if m.tenant else 0,
             plan=m.plan,
             status=m.status,
@@ -238,6 +251,14 @@ def delete_memorial(
         raise HTTPException(status_code=409, detail=f"No se puede eliminar: {reason.lower()}. Los mensajes de la familia se conservan.")
     return res
 
+
+def _is_upgrade(db: Session, old_plan, new_plan) -> bool:
+    if new_plan.kind != memorial_plans.KIND_VINZER or new_plan.billing not in memorial_plans.PAID_BILLINGS:
+        return False
+    order = [p.id for p in memorial_plans.vinzer_plans(db, only_active=False)]
+    return old_plan is None or old_plan.id not in order or order.index(new_plan.id) > order.index(old_plan.id)
+
+
 @router.patch("/{memorial_id}", response_model=schemas.AdminMemorialResponse)
 def update_memorial_admin(
     memorial_id: int,
@@ -249,11 +270,16 @@ def update_memorial_admin(
     memorial = db.query(Memorial).options(
         joinedload(Memorial.pet).joinedload(Pet.customer),
         joinedload(Memorial.tenant)
-    ).filter(Memorial.id == memorial_id).first()
+    ).filter(Memorial.id == memorial_id).with_for_update(of=Memorial).first()  # doble clic: un solo pago
 
     if not memorial:
         raise HTTPException(status_code=404, detail="Memorial not found")
     was_pending = memorial.status == MemorialStatus.pending
+    if memorial.principal_id:  # plan y vigencia son del memorial principal del contrato
+        if update_data.plan and update_data.plan.strip().lower() != (memorial.plan or "").strip().lower():
+            raise HTTPException(409, "Esta mascota comparte el contrato de otro memorial: cambia el plan en ese.")
+        update_data.model_fields_set.discard("valid_until")
+        update_data.valid_until = None
 
     if "valid_until" in update_data.model_fields_set:  # null explícito = sin vencimiento
         memorial.valid_until = update_data.valid_until
@@ -262,6 +288,9 @@ def update_memorial_admin(
     # Cambio de plan = contrato nuevo: se congela el precio actual de ese plan
     new_key = (update_data.plan or "").strip().lower()
     upgrade_charge = None
+    # Compra o mejora pagada: precio, cupo fundador, vigencia e historial (memorial_contracts)
+    paid_kind = None
+    active_after = (update_data.status or memorial.status) == MemorialStatus.active
     upgraded_from = None  # Partner/otro → plan Vinzer: correo «tu memorial ahora es Plan X»
     if new_key and new_key != (memorial.plan or "").strip().lower():
         new_plan = (memorial_plans.get_vinzer_plan(db, new_key)
@@ -271,9 +300,19 @@ def update_memorial_admin(
             if (new_plan.kind == memorial_plans.KIND_VINZER and memorial.status == MemorialStatus.active
                     and not was_pending):
                 upgraded_from = old_plan.name if old_plan else (memorial.plan or "Partner")
-            upgrade_charge = memorial_plans.upgrade_price(memorial, new_plan)  # antes de congelar el precio nuevo
-            memorial_plans.assign(memorial, new_plan, start_period=memorial.status == MemorialStatus.active
-                                  and update_data.valid_until is None)
+            until = memorial.valid_until
+            if active_after and not was_pending and _is_upgrade(db, old_plan, new_plan):
+                from app.services import memorial_expiry
+                if memorial.plan_billing == memorial_plans.BILLING_BIENNIAL and memorial_expiry.is_expired(memorial):
+                    raise HTTPException(409, "Primero renueva el memorial y después cambia el plan.")
+                paid_kind = "upgrade"
+                done = memorial_contracts.confirm_purchase(db, memorial, new_plan, amount=update_data.payment_amount,
+                                                           founder=False if update_data.payment_amount == 0 else None)
+                upgrade_charge = done["charge"]
+            else:  # pendiente, corrección o baja de plan: no es un pago
+                memorial_plans.assign(memorial, new_plan, start_period=active_after and until is None)
+                if new_plan.billing == memorial_plans.BILLING_BIENNIAL and until is not None:
+                    memorial.valid_until = until
         else:
             memorial.plan = update_data.plan
         
@@ -298,14 +337,28 @@ def update_memorial_admin(
         memorial.diseno = merge_diseno(memorial.diseno, update_data.diseno)
 
     if update_data.access_key is not None:
-        memorial_pin.set_pin(memorial, update_data.access_key)
+        for m in memorial_contracts.group_of(db, memorial):  # un solo PIN por contrato
+            memorial_pin.set_pin(m, update_data.access_key)
 
     # Pago confirmado (pendiente → activo): vigencia según el plan y correo con enlace + PIN
     # Solo memoriales vendidos por Vinzer (creados con este flujo: diseno.origen); los de crematorios no cambian.
     activated = (was_pending and memorial.status == MemorialStatus.active
                  and bool((memorial.diseno or {}).get("origen")))
-    if activated and update_data.valid_until is None:
+    if activated and memorial.plan_billing in memorial_plans.PAID_BILLINGS:
+        paid_kind, old_plan = "new", None
+        memorial.status = MemorialStatus.pending  # el contrato parte de un memorial sin pagar
+        done = memorial_contracts.confirm_purchase(db, memorial, memorial_plans.plan_of(db, memorial),
+                                                   amount=update_data.payment_amount,
+                                                   founder=False if update_data.payment_amount == 0 else None)
+    elif activated and update_data.valid_until is None:
         memorial_signup.activate_memorial(memorial)
+    if paid_kind:
+        if update_data.valid_until is not None:  # fecha puesta a mano
+            memorial.valid_until = update_data.valid_until
+        memorial_contracts.record_manual(db, memorial, kind=paid_kind, amount=done["charge"], founder=done["founder"],
+                                         from_plan=old_plan.name if old_plan else None)
+    if not memorial.principal_id:
+        memorial_contracts.sync_group(db, memorial)
 
     db.commit()
     db.refresh(memorial)
@@ -327,6 +380,8 @@ def update_memorial_admin(
         plan_price=memorial.plan_price,
         plan_currency=memorial.plan_currency,
         plan_billing=memorial.plan_billing,
+        renewal_price=memorial.renewal_price, is_founder=memorial.is_founder, principal_id=memorial.principal_id,
+        renewable=memorial_contracts.renewal_open(memorial),
         tenant_id=memorial.tenant.id if memorial.tenant else 0,
         plan=memorial.plan,
         status=memorial.status,
@@ -342,6 +397,63 @@ def update_memorial_admin(
 
 
 # ------------------- Memoriales de Vinzer (creados por el SuperAdmin o por la familia) -------------------
+
+@router.get("/payments")
+def online_payments(db: Session = Depends(get_db), current_creator: models.User = Depends(auth.get_current_creator)):
+    """Últimos pagos: en línea (sin los abandonados) y confirmados a mano."""
+    from app.services import memorial_payments as mp
+    rows = db.query(mp.Payment).filter(mp.Payment.status != "created").order_by(mp.Payment.created_at.desc()).limit(100)
+    return {"enabled": mp.enabled(), "items": [mp.admin_row(r) for r in rows]}
+
+
+class CampaignUpdate(BaseModel):
+    enabled: bool
+    limit: int
+
+
+@router.get("/contracts")
+def contracts_overview(db: Session = Depends(get_db), current_creator: models.User = Depends(auth.get_current_creator)):
+    """Campaña fundadora, cupos, vencimientos y renovaciones."""
+    from app.core.tenant_context import apply_bypass_rls
+    from app.services import memorial_contracts_admin
+    apply_bypass_rls(db)
+    return memorial_contracts_admin.overview(db)
+
+
+@router.put("/contracts/campaign")
+def update_campaign(body: CampaignUpdate, db: Session = Depends(get_db), current_creator: models.User = Depends(auth.get_current_creator)):
+    from app.services import memorial_contracts_admin
+    return memorial_contracts_admin.set_campaign(db, body.enabled, body.limit)
+
+
+class TimedEmail(BaseModel):
+    enabled: bool
+    hour: int
+
+
+class FamilyEmails(BaseModel):
+    anniversary: TimedEmail
+    digest: TimedEmail
+
+
+@router.get("/emails")
+def family_emails(db: Session = Depends(get_db), current_creator: models.User = Depends(auth.get_current_creator)):
+    """«Correos a familias»: aniversario y resumen diario."""
+    from app.core.tenant_context import apply_bypass_rls
+    from app.services import memorial_emails
+    apply_bypass_rls(db)
+    return memorial_emails.overview(db)
+
+
+@router.put("/emails")
+def update_family_emails(body: FamilyEmails, db: Session = Depends(get_db),
+                         current_creator: models.User = Depends(auth.get_current_creator)):
+    from app.core.tenant_context import apply_bypass_rls
+    from app.services import memorial_emails
+    apply_bypass_rls(db)
+    memorial_emails.save_config(db, body.model_dump())
+    return memorial_emails.overview(db)
+
 
 @router.get("/signup-options")
 def signup_options(db: Session = Depends(get_db), current_creator: models.User = Depends(auth.get_current_creator)):
@@ -435,21 +547,32 @@ def renew_memorial(
     db: Session = Depends(get_db),
     current_creator: models.User = Depends(auth.get_current_creator),
 ):
-    """Renueva 1 año al precio congelado (pago confirmado por el SuperAdmin)."""
+    """Renueva 2 años (1 si el contrato es anual) al precio congelado: pago confirmado por el SuperAdmin."""
     from app.services import memorial_expiry
-    memorial = db.query(Memorial).filter(Memorial.id == memorial_id).first()
+    memorial = db.query(Memorial).filter(Memorial.id == memorial_id).with_for_update().first()
     if not memorial:
         raise HTTPException(404, "Memorial no encontrado.")
-    if memorial.plan_billing != memorial_plans.BILLING_YEARLY:
-        raise HTTPException(400, "Solo se renuevan los planes anuales.")
+    if memorial.principal_id:
+        raise HTTPException(409, "Esta mascota comparte el contrato de otro memorial: renueva ese.")
+    biennial = memorial.plan_billing == memorial_plans.BILLING_BIENNIAL
+    if not biennial and memorial.plan_billing != memorial_plans.BILLING_YEARLY:
+        raise HTTPException(400, "Este memorial no tiene vencimiento.")
     if memorial.status == MemorialStatus.archived:
         raise HTTPException(400, "El memorial está archivado.")
-    valid_until = memorial_expiry.renew(memorial)
+    price = memorial.renewal_price if biennial else memorial.plan_price
+    if biennial and price is None:
+        plan = memorial_plans.plan_of(db, memorial)
+        price = plan.renewal_price if plan else 0
+    if biennial and not memorial_contracts.renewal_open(memorial):
+        raise HTTPException(409, f"Se puede renovar desde {memorial_contracts.RENEW_WINDOW_DAYS} días antes del vencimiento.")
+    valid_until = memorial_contracts.renew(db, memorial) if biennial else memorial_expiry.renew(memorial)
+    memorial_contracts.record_manual(db, memorial, kind="renewal", amount=price or 0)
     db.commit()
+    garden.notify(memorial)
     if notify:
         background_tasks.add_task(memorial_expiry.send_renewed_email, memorial.id)
     return {"ok": True, "valid_until": valid_until.isoformat(), "status": "active",
-            "plan_price": memorial.plan_price, "plan_currency": memorial.plan_currency}
+            "plan_price": memorial.plan_price, "renewal_price": price, "plan_currency": memorial.plan_currency}
 
 
 @router.delete("/invites/{invite_id}")

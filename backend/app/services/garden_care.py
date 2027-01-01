@@ -14,13 +14,15 @@ import hashlib
 import hmac
 import json
 import unicodedata
+import warnings
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
-from fastapi import HTTPException, Request
+from fastapi import HTTPException, Request, UploadFile
 from jose import JWTError, jwt
+from PIL import Image
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
@@ -30,13 +32,14 @@ from app.core.client_ip import get_client_ip
 from app.core.config import settings
 from app.core.tenant_context import apply_bypass_rls, clear_rls
 from app.core.window_limiter import WindowLimiter
-from app.services import garden, garden_gifts, memorial_dedications, memorial_pin, memorial_plans
+from app.services import garden, garden_gifts, memorial_dedications, memorial_pin, memorial_plans, memorial_timeline
 from app.utils import tz
 
 FAMILY, GUARDIAN = "garden_family", "garden_guardian"
 TTL = {FAMILY: 2 * 3600, GUARDIAN: 4 * 3600}
 GUARDIAN_PER_IP, GUARDIAN_TOTAL = 5, 40
 PAGE = 60
+PHOTO_FORMATS, PHOTO_MAX = ("JPEG", "PNG", "WEBP"), 4 * 1024 * 1024
 
 _guardian_errors = WindowLimiter(15 * 60)
 reset_attempts = _guardian_errors.reset
@@ -171,10 +174,17 @@ def _editable(db: Session, token: str, recuerdo_uuid: UUID):
 
 
 # --------------------------------------------------------------------------- lugar
+def _moments_out(db: Session, m) -> dict | None:
+    """Recuerdos usados y tope; None si su plan no los incluye (el jardín no ofrece la opción)."""
+    included, cap = memorial_timeline.settings(db, m)
+    return {"used": memorial_timeline.used(db, m), "max": cap} if included and cap > 0 else None
+
+
 def _place_out(db: Session, actor: Actor, m, place) -> dict:
     plan = memorial_plans.plan_of(db, m)
     return {"plan": garden.plan_key(plan), "guardian": actor.guardian,
-            "look": garden.allowed_look(plan, place.look), "options": garden.look_options(plan)}
+            "look": garden.allowed_look(plan, place.look), "options": garden.look_options(plan),
+            "moments": None if actor.guardian else _moments_out(db, m)}
 
 
 def read_place(db: Session, token: str, recuerdo_uuid: UUID) -> dict:
@@ -217,6 +227,42 @@ def set_visible(db: Session, token: str, recuerdo_uuid: UUID, request: Request, 
             garden.refresh_garden()
         # Lo que se ve de verdad: un memorial privado sigue sin verse aunque se deje de ocultar
         return {"visible": garden.place_status(db, m, place) == "visible"}
+
+
+# --------------------------------------------------------------------------- recuerdos
+def _check_photo(photo: UploadFile) -> None:
+    """Se revisa el contenido, no lo que dice el navegador."""
+    photo.file.seek(0, 2)
+    if photo.file.tell() > PHOTO_MAX:
+        raise HTTPException(400, "La foto puede pesar hasta 4 MB.")
+    photo.file.seek(0)
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", Image.DecompressionBombWarning)
+            with Image.open(photo.file, formats=PHOTO_FORMATS) as img:
+                img.verify()
+    except Exception:
+        raise HTTPException(400, "La foto debe ser una imagen JPG, PNG o WebP.")
+    photo.file.seek(0)
+
+
+def add_moment(db: Session, token: str, recuerdo_uuid: UUID, title: str, body: str | None, when: str | None,
+               photo: UploadFile | None) -> dict:
+    """Un momento de la línea de tiempo del memorial. Solo la familia; editar y borrar, en su gestión."""
+    with _bypass(db):
+        actor, m, _ = _editable(db, token, recuerdo_uuid)
+        if actor.guardian:
+            raise HTTPException(403, "Los recuerdos solo los agrega la familia.")
+        memorial_timeline.check_can_add(db, m)
+        data = memorial_timeline.clean(title, body, when)
+        image_url = None
+        if photo and photo.filename:
+            _check_photo(photo)
+            image_url = memorial_timeline.upload_photo(db, m, photo)
+        db.add(mem.TimelineMoment(id_recuerdo=m.id, image_url=image_url, **data))
+        db.commit()
+        garden.notify(m)
+        return {"moments": _moments_out(db, m)}
 
 
 # --------------------------------------------------------------------------- mensajes

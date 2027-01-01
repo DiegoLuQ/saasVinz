@@ -285,7 +285,7 @@ export default function MemorialSetupModal({
                     customer_email: customerEmail.trim() || undefined,
                     death_date: deathDate ? `${deathDate}T00:00:00` : undefined,
                     diseno: {
-                        ...(memorial.diseno || {}),
+                        // El servidor combina las claves: aquí no se reenvían las de la familia
                         tipo_diseno: scenarioId,
                         particulas,
                         tema,
@@ -380,6 +380,8 @@ export default function MemorialSetupModal({
                 body: { email: target },
             });
             setEmailSentSuccess(true);
+            setMemorial((prev: any) => ({ ...prev, credentials_sent: true }));
+            if (onSuccess) onSuccess();
             setTimeout(() => setEmailSentSuccess(false), 4000);
         } catch (err: any) {
             alert(err.message || "Error al enviar el correo con las credenciales.");
@@ -411,7 +413,7 @@ export default function MemorialSetupModal({
                     customer_email: target,
                     death_date: deathDate ? `${deathDate}T00:00:00` : undefined,
                     diseno: {
-                        ...(memorial.diseno || {}),
+                        // El servidor combina las claves: aquí no se reenvían las de la familia
                         tipo_diseno: scenarioId,
                         particulas,
                         tema,
@@ -450,6 +452,8 @@ export default function MemorialSetupModal({
                 body: { email: target },
             });
             setEmailSentSuccess(true);
+            setMemorial((prev: any) => ({ ...prev, credentials_sent: true }));
+            if (onSuccess) onSuccess();
             setTimeout(() => setEmailSentSuccess(false), 5000);
         } catch (err: any) {
             alert(err.message || "Error al enviar el memorial al dueño.");
@@ -602,6 +606,11 @@ export default function MemorialSetupModal({
                     BODY DE CONTENIDO SEGÚN LA PESTAÑA ACTIVA
                 ═══════════════════════════════════════════════════════ */}
                 <div className="p-5 sm:p-7 overflow-y-auto flex-1">
+                    {!loading && !notCreated && !planBlockedMessage && memorial?.credentials_sent === false && (
+                        <p role="status" className="mb-5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs text-amber-900 dark:text-amber-100">
+                            <strong>Falta enviar los datos a la familia.</strong> Revisa la foto, las palabras y el correo, y pulsa «Enviar al Dueño»: recibirá el enlace, el PIN y cómo funciona.
+                        </p>
+                    )}
                     {loading ? (
                         <div className="py-24 flex flex-col items-center justify-center gap-4">
                             <RefreshCw className="animate-spin text-amber-500" size={32} />
@@ -971,7 +980,7 @@ export default function MemorialSetupModal({
                                                 <span>Notificaciones Familiares y Recordatorios</span>
                                             </h4>
                                             <p className="text-xs text-slate-500 dark:text-slate-400">
-                                                Configura el correo para recibir credenciales y avisos de condolencias, y la fecha de partida para el aniversario.
+                                                El correo donde la familia recibe el enlace y el PIN, y la fecha de partida para el aniversario.
                                             </p>
                                         </div>
                                     </div>
@@ -1021,7 +1030,7 @@ export default function MemorialSetupModal({
                                             className="w-full bg-white dark:bg-black/30 border border-slate-200 dark:border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 dark:text-white outline-none focus:border-primary transition-all font-medium"
                                         />
                                         <p className="text-[10px] text-muted-foreground">
-                                            Recibirá el PIN, aviso cuando enciendan velas y el recordatorio de aniversario.
+                                            Recibirá el enlace, el PIN, cómo funciona y el recordatorio de aniversario.
                                         </p>
                                     </div>
 

@@ -25,6 +25,10 @@ class AdminMemorialResponse(BaseModel):
     plan_price: Optional[float] = None
     plan_currency: Optional[str] = None
     plan_billing: Optional[str] = None
+    renewal_price: Optional[float] = None
+    is_founder: bool = False
+    principal_id: Optional[int] = None  # comparte el contrato de ese memorial
+    renewable: bool = False  # contrato de 2 años dentro del plazo para renovar
     plan: Optional[str] = None
     status: MemorialStatus
     valid_until: Optional[datetime] = None
@@ -53,6 +57,7 @@ class AdminMemorialUpdate(BaseModel):
     dedicatoria: Optional[str] = None
     diseno: Optional[dict] = None
     access_key: Optional[str] = None
+    payment_amount: Optional[float] = Field(None, ge=0)  # lo recibido al activar o mejorar; null = el precio que corresponde, 0 = cortesía
 
 
 class AdminMemorialPage(BaseModel):

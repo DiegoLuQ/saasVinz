@@ -169,6 +169,8 @@ class Tenant(Base):
     evoapi_account_code = Column(String(64), nullable=True)
     # Cuándo aceptó aparecer en el Jardín Vinzer (services/garden.py); NULL = no aparece
     garden_accepted_at = Column(DateTime(timezone=True), nullable=True)
+    # Lago que da nombre a su jardín cuando deja de participar (services/garden_lakes.py); fijo desde entonces
+    garden_lake = Column(String(40), nullable=True)
     evoapi_config = Column(JSON, nullable=True)
 
     # --- Columnas heredadas de Polar.sh (retirado 2026-12-09; vacías, sin uso salvo polar_cancel_at_period_end = renovación cancelada) ---
@@ -372,6 +374,11 @@ class SaaSConfig(Base):
     evoapi_state = Column(JSON, nullable=True)
     # Conexión con EvoAPI (URL + claves cifradas), editada en Admin → Configuración → WhatsApp automático
     evoapi_connection = Column(JSON, nullable=True)
+
+    # --- Memoriales: campaña de precio fundador {enabled, limit}; NULL = activa, 100 cupos (services/memorial_contracts.py) ---
+    memorial_founders = Column(JSON, nullable=True)
+    # Correos a familias {invitation, anniversary, digest}; NULL = memorial_emails.DEFAULTS
+    memorial_emails = Column(JSON, nullable=True)
 
     updated_at = Column(DateTime(timezone=True), default=tz.get_now, onupdate=tz.get_now)
 

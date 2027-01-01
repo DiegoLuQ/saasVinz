@@ -43,6 +43,9 @@ def delete_memorials(db: Session, ids: list[int]) -> dict:
     counts = dedication_counts(db, [m.id for m in memorials])
     found = {m.id for m in memorials}
 
+    from app.services import garden
+    from app.services.memorial_contracts import companions
+    in_garden = any(garden.group_in_garden(db, m) for m in memorials)
     deleted, skipped, files = [], [], []
     for m in memorials:
         name = (m.pet.name if m.pet else None) or f"Memorial #{m.id}"
@@ -50,12 +53,17 @@ def delete_memorials(db: Session, ids: list[int]) -> dict:
         if n:
             skipped.append({"id": m.id, "name": name, "reason": f"Tiene {n} mensaje{'s' if n != 1 else ''}"})
             continue
+        if any(c.id not in found or counts.get(c.id) for c in companions(db, m)):
+            skipped.append({"id": m.id, "name": name, "reason": "Otras mascotas comparten su contrato"})
+            continue
         files += _files_of(db, m)
         deleted.append({"id": m.id, "name": name})
         db.delete(m)
     for missing in [i for i in ids if i not in found]:
         skipped.append({"id": missing, "name": f"Memorial #{missing}", "reason": "No existe"})
     db.commit()  # primero la base; los archivos después (si fallan, no revierten nada)
+    if deleted and in_garden:
+        garden.refresh_garden()
 
     result = delete_unused_files(db, files, label="memorials") if files else {"deleted": 0, "kept_shared": 0, "failed": 0}
     return {"deleted": deleted, "skipped": skipped, "files": result}

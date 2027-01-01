@@ -27,8 +27,10 @@ import QrCard from '@/components/memorial/manage/QrCard';
 import TimelineCard from '@/components/memorial/manage/TimelineCard';
 import MediaCard from '@/components/memorial/manage/MediaCard';
 import KeepsakesCard from '@/components/memorial/manage/KeepsakesCard';
+import PetsCard from '@/components/memorial/manage/PetsCard';
 import GardenCard from '@/components/memorial/manage/GardenCard';
 import GardenGiftsCard from '@/components/memorial/manage/GardenGiftsCard';
+import { payPath } from '@/lib/memorialPayments';
 import AppearanceSheet from '@/components/memorial/manage/AppearanceSheet';
 import {
     cardClass,
@@ -40,6 +42,9 @@ import {
 } from '@/components/memorial/manage/ui';
 
 const AUTOSAVE_DELAY_MS = 900;
+
+/** Solo GET /manage trae el contrato y el pago en línea: las demás respuestas no deben borrarlos. */
+const keepContract = (data: any) => (prev: any) => ({ ...data, contract: prev?.contract, online_payment: prev?.online_payment });
 
 const publicApiRequest = async (path: string, options: any = {}) => {
     const isServer = typeof window === 'undefined';
@@ -123,6 +128,7 @@ export default function GestionMemorialPage() {
     const [memorial, setMemorial] = useState<any>(null);
     const [dedicatorias, setDedicatorias] = useState<Dedication[]>([]);
     const [showLimitModal, setShowLimitModal] = useState(false);
+    const [gardenChanges, setGardenChanges] = useState(0);
     const [appearanceOpen, setAppearanceOpen] = useState(false);
     const [imageToCrop, setImageToCrop] = useState<string | null>(null);
     const [uiBackgrounds, setUiBackgrounds] = useState<any[]>([]);
@@ -191,7 +197,7 @@ export default function GestionMemorialPage() {
                     body: JSON.stringify(formRef.current),
                     headers: { 'access-key': getPin() },
                 });
-                setMemorial(data);
+                setMemorial(keepContract(data));
                 setSaveState(pendingSave.current ? 'saving' : 'saved');
             } catch (err: any) {
                 console.error('Error al guardar el memorial:', err);
@@ -239,6 +245,8 @@ export default function GestionMemorialPage() {
                         portada_url: design.portada_url || '',
                         captions: (design.captions && typeof design.captions === 'object') ? design.captions : {},
                         auto_publicar_mensajes: design.auto_publicar_mensajes === true,
+                        // Sin elección propia siguen a las dedicatorias: el formulario se envía completo y no debe cerrarlos
+                        auto_publicar_regalos: (design.auto_publicar_regalos ?? design.auto_publicar_mensajes) === true,
                         retrato_principal: design.retrato_principal === true,
                     },
                     private_mode: data.private_mode || false,
@@ -324,7 +332,7 @@ export default function GestionMemorialPage() {
     };
 
     const applyImageResponse = (data: any) => {
-        setMemorial(data);
+        setMemorial(keepContract(data));
         setForm(prev => ({
             ...prev,
             main_image_url: data.main_image_url,
@@ -424,8 +432,10 @@ export default function GestionMemorialPage() {
             autoPublish={!!form.diseno.auto_publicar_mensajes}
             onAutoPublishChange={(on) => updateForm(prev => ({ ...prev, diseno: { ...prev.diseno, auto_publicar_mensajes: on } }))}
         />
-        {/* Regalos dejados en el Jardín Vinzer: solo aparece si hay alguno */}
-        <GardenGiftsCard uuid={uuid} accessKey={getPin()} isDark={isDark} locale={locale} />
+        {/* Regalos dejados en el Jardín Vinzer: aparece si la mascota está en el jardín */}
+        <GardenGiftsCard uuid={uuid} accessKey={getPin()} isDark={isDark} locale={locale} refresh={gardenChanges}
+            autoPublish={!!form.diseno.auto_publicar_regalos}
+            onAutoPublishChange={(on) => updateForm(prev => ({ ...prev, diseno: { ...prev.diseno, auto_publicar_regalos: on } }))} />
         </>
     );
 
@@ -456,6 +466,12 @@ export default function GestionMemorialPage() {
                         </div>
                     )}
 
+                    {memorial.contract?.pets && (
+                        <PetsCard uuid={uuid} accessKey={getPin()} contract={memorial.contract} isDark={isDark} locale={locale}
+                            onLeave={async () => { saveNow(); await saveChain.current; }}
+                            onChange={(patch) => setMemorial((prev: any) => ({ ...prev, contract: { ...prev.contract, ...patch } }))} />
+                    )}
+
                     {/* Lo urgente primero: si hay mensajes esperando, van arriba */}
                     {pendingCount > 0 && messagesBlock}
 
@@ -477,6 +493,21 @@ export default function GestionMemorialPage() {
                         onDedicationDone={saveNow}
                     />
 
+                    {/* Memorial de pago todavía sin pagar */}
+                    {memorial.status === 'pending' && Number(memorial.plan_price) > 0 && (
+                        <div className={`${cardClass(isDark)} flex flex-wrap items-center justify-between gap-4`}>
+                            <div className="min-w-0 flex-1">
+                                <p className={`font-semibold ${isDark ? 'text-slate-100' : 'text-slate-800'}`}>{es ? 'Falta el pago' : 'Payment pending'}</p>
+                                <p className={`text-sm ${mutedClass(isDark)}`}>
+                                    {es ? 'El memorial se publica en cuanto se confirme.' : 'The memorial is published once it is confirmed.'}
+                                </p>
+                            </div>
+                            <a href={payPath(uuid)} className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-[#0077C8] px-5 text-sm font-bold text-white transition-colors hover:bg-[#0066ad]">
+                                {es ? 'Completar el pago' : 'Complete the payment'}
+                            </a>
+                        </div>
+                    )}
+
                     {pendingCount === 0 && messagesBlock}
 
                     {/* Lo que el crematorio creó: retrato IA (puede ser la foto principal), tarjeta y collage */}
@@ -494,7 +525,7 @@ export default function GestionMemorialPage() {
                     <ShareBlock url={publicUrl} petName={petName} isDark={isDark} locale={locale} />
 
                     {/* Jardín Vinzer: aparece solo si el crematorio participa; lo decide la familia */}
-                    <GardenCard uuid={uuid} accessKey={getPin()} petName={petName} locale={locale} />
+                    <GardenCard uuid={uuid} accessKey={getPin()} petName={petName} locale={locale} onChange={() => setGardenChanges((n) => n + 1)} />
 
                     {/* Línea de tiempo (Eterno, Infinito): momentos con foto propia */}
                     {memorial.plan_features?.timeline && (
@@ -513,7 +544,7 @@ export default function GestionMemorialPage() {
 
                     {/* Memoriales Vinzer: la familia elige la música (hasta N melodías según el plan) */}
                     {memorial.is_vinzer_plan && (
-                        <MelodyCard uuid={uuid} accessKey={getPin()} isDark={isDark} locale={locale} onSaved={(data) => setMemorial(data)} />
+                        <MelodyCard uuid={uuid} accessKey={getPin()} isDark={isDark} locale={locale} onSaved={(data) => setMemorial(keepContract(data))} />
                     )}
 
                     <button
@@ -547,7 +578,8 @@ export default function GestionMemorialPage() {
                     <MemorialPlanUpgrade
                         plan={memorial.plan}
                         validUntil={memorial.valid_until}
-                        contract={{ price: memorial.plan_price, currency: memorial.plan_currency, billing: memorial.plan_billing, status: memorial.status }}
+                        contract={{ price: memorial.plan_price, currency: memorial.plan_currency, billing: memorial.plan_billing, status: memorial.status, is_founder: memorial.contract?.is_founder }}
+                        contractInfo={memorial.contract}
                         photosUsed={images.length}
                         photoLimit={imgLimit}
                         dedicationsUsed={approved}
@@ -562,6 +594,7 @@ export default function GestionMemorialPage() {
                         currentPlanName={memorial.plan_name}
                         crematoriumName={tenant?.name}
                         accessKey={getPin()}
+                        onlinePayment={!!memorial.online_payment}
                     />
                 )}
 

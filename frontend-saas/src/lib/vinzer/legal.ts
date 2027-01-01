@@ -7,8 +7,8 @@
 // Al cambiar el texto, actualizar LEGAL_VERSION y TERMS_VERSION en
 // backend/app/api/public/signup/router.py (queda guardado con cada registro).
 
-export const LEGAL_VERSION = '2026-11-25';
-export const LEGAL_UPDATED = '23 de octubre de 2026';
+export const LEGAL_VERSION = '2027-01-01';
+export const LEGAL_UPDATED = '1 de enero de 2027';
 
 /** Titular del servicio. Vacíos = no se muestran (completar antes de publicar). */
 export const LEGAL_ENTITY = {
@@ -134,13 +134,28 @@ export function termsDoc(contactEmail: string): LegalDoc {
                 ],
             },
             {
-                title: '12. Cambios a estos Términos',
+                title: '12. Memoriales comprados por familias',
+                body: [
+                    'Esta sección se aplica a las personas que compran un memorial en memorial.vinzer.cl.',
+                    '• La primera compra cubre 2 años desde que se confirma el pago. Después el memorial se renueva cada 2 años al precio de renovación informado al contratar, que se mantiene mientras lo renueves. No hacemos cobros automáticos.',
+                    '• Te avisaremos por correo antes del vencimiento. Desde esa fecha el memorial sigue completo por 90 días más.',
+                    '• Si no lo renuevas en ese plazo, el memorial queda en línea en conservación limitada: muestra una parte de las fotos y mensajes y no recibe mensajes nuevos. No borramos su contenido automáticamente; al renovar vuelve a mostrarse completo.',
+                    '• El precio fundador se aplica a los primeros memoriales pagados hasta agotar los cupos publicados. No se acumula con otros descuentos.',
+                    '• Si tu plan incluye más de una mascota, cada una tiene su propio memorial y todas comparten el mismo contrato y la misma fecha de renovación.',
+                    '• Los memoriales contratados antes como pago único sin vencimiento conservan esa condición.',
+                    '• Devoluciones: puedes pedir la devolución total dentro de los 10 días corridos desde que se confirma el pago, sin dar un motivo. Vale para la primera compra, los cambios de plan y las renovaciones. Escríbenos al correo o WhatsApp de contacto con el nombre de tu mascota.',
+                    '• El dinero vuelve por el mismo medio de pago; el plazo en que lo verás depende de tu banco o de Mercado Pago. Al devolver una primera compra, el memorial deja de estar publicado; al devolver un cambio de plan o una renovación, vuelve al plan o a la fecha que tenía antes.',
+                    '• Pasados los 10 días devolvemos el dinero si hubo un cobro duplicado o un error nuestro, y siempre que la ley lo exija. Para los memoriales se aplican estas reglas de devolución y no las de los planes para crematorios.',
+                ],
+            },
+            {
+                title: '13. Cambios a estos Términos',
                 body: [
                     'Podemos actualizar estos Términos. Si el cambio es relevante, te avisaremos por correo o en la plataforma con al menos 15 días de anticipación. Si sigues usando Vinzer después de esa fecha, se entiende que aceptas la nueva versión.',
                 ],
             },
             {
-                title: '13. Ley aplicable y contacto',
+                title: '14. Ley aplicable y contacto',
                 body: [
                     `Estos Términos se rigen por las leyes de la República de Chile. Cualquier controversia se someterá a los tribunales ordinarios de justicia de ${LEGAL_ENTITY.city}, sin perjuicio de los derechos que la ley reconozca a los consumidores.`,
                     `Consultas: ${contactEmail}.`,

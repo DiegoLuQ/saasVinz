@@ -11,6 +11,8 @@ export type ManageForm = {
         captions: Record<string, string>;
         /** Mensajes nuevos se publican sin aprobación (backend: AUTO_PUBLISH_KEY) */
         auto_publicar_mensajes?: boolean;
+        /** Nombre y mensaje de los regalos del jardín, sin aprobación (backend: garden_gifts.AUTO_PUBLISH_KEY) */
+        auto_publicar_regalos?: boolean;
         /** Usar el retrato IA del crematorio como foto principal (backend: memorial_keepsakes.PORTRAIT_KEY) */
         retrato_principal?: boolean;
     };

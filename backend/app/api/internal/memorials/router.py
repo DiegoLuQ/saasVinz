@@ -82,6 +82,12 @@ def _load_memorial_scoped(db: Session, recuerdo_uuid: UUID, with_dedications: bo
     ).first()
 
 
+def _notify_garden(memorial: mem_models.Memorial) -> None:
+    """Después del commit: el Jardín Vinzer muestra el cambio sin esperar su caché (si tiene lugar)."""
+    from app.services import garden
+    garden.notify(memorial)
+
+
 def get_random_pin():
     return memorial_pin.new_pin()
 
@@ -161,6 +167,7 @@ def set_memorial_melody(
     memorial.diseno = merge_diseno(memorial.diseno, {melodies.DISENO_KEY: value})
     db.commit()
     db.refresh(memorial)
+    _notify_garden(memorial)
 
     memorial.lista_imagenes = [normalize_image_url(img) for img in (memorial.lista_imagenes or [])]
     memorial.main_image_url = normalize_image_url(memorial.main_image_url)
@@ -411,10 +418,13 @@ def create_memorial(
         db_memorial.plan_price, db_memorial.plan_currency, db_memorial.plan_billing = 0, partner.currency or "USD", memorial_plans.BILLING_INCLUDED
     # Escenario: solo uno que incluya el plan Partner (si no, el primero permitido)
     allowed = memorial_plans.features_of(partner)["scenarios"]
-    diseno = dict(db_memorial.diseno or {})
+    # Publicar sin aprobar y mostrarse como familia lo decide solo ella
+    from app.services import garden_gifts, memorial_contracts, memorial_dedications
+    family_only = (memorial_dedications.AUTO_PUBLISH_KEY, garden_gifts.AUTO_PUBLISH_KEY, *memorial_contracts.GROUP_KEYS)
+    diseno = {k: v for k, v in (db_memorial.diseno or {}).items() if k not in family_only}
     if diseno.get("tipo_diseno") not in allowed:
         diseno["tipo_diseno"] = allowed[0]
-        db_memorial.diseno = diseno
+    db_memorial.diseno = diseno
     db.add(db_memorial)
     db.commit()
     db.refresh(db_memorial)
@@ -449,7 +459,8 @@ def get_public_memorial(
 
     # Lifecycle Check
     if memorial.status == mem_models.MemorialStatus.active and memorial.valid_until:
-        if memorial.valid_until < datetime.now():
+        from app.services import memorial_expiry
+        if memorial_expiry.is_expired(memorial):
             # Auto-expire
             memorial.status = mem_models.MemorialStatus.expired
             db.commit() # Save the state change
@@ -474,6 +485,8 @@ def get_public_memorial(
         result.melody = None
     from app.services import garden
     result.garden_url = garden.visit_url(db, memorial)
+    from app.services import memorial_contracts
+    result.companions, result.family_name = memorial_contracts.public_family(db, memorial)
     if getattr(result, "expired", False):
         # Vencido: el memorial sigue en línea con solo algunas fotos y mensajes.
         # Se recorta la respuesta (nunca las relaciones ORM, que borrarían datos).
@@ -542,12 +555,13 @@ def create_ritual(
     """Registra un gesto del visitante (vela, flor, estrella, beso) y devuelve
     los contadores actualizados. Público y sin login, como las dedicatorias."""
     from app.core.client_ip import hashed_client_ip
+    from app.services import memorial_expiry
     from app.utils import tz
 
     memorial = _load_memorial_scoped(db, recuerdo_uuid)
     if (memorial.es_privado
             or memorial.status != mem_models.MemorialStatus.active
-            or (memorial.valid_until and memorial.valid_until < datetime.now())):
+            or memorial_expiry.is_expired(memorial)):
         raise HTTPException(status_code=403, detail="Este memorial no recibe rituales en este momento.")
 
     ip_hash = hashed_client_ip(request)
@@ -610,8 +624,13 @@ def family_set_garden(
     request: Request,
     db: Session = Depends(get_db)
 ):
-    from app.services import garden
-    return garden.set_authorized(db, _family_memorial(db, recuerdo_uuid, request), data.authorized)
+    from app.services import garden, memorial_emails
+    memorial = _family_memorial(db, recuerdo_uuid, request)
+    if data.digest is not None:
+        return memorial_emails.set_digest(db, memorial, data.digest)
+    if data.authorized is None:
+        raise HTTPException(400, "Falta indicar qué cambiar.")
+    return garden.set_authorized(db, memorial, data.authorized)
 
 
 @router.get("/{recuerdo_uuid}/manage/gifts")
@@ -689,34 +708,13 @@ def family_set_melody(
     memorial.diseno = merge_diseno(memorial.diseno, {melodies.DISENO_KEY: value})
     db.commit()
     db.refresh(memorial)
+    _notify_garden(memorial)
     memorial.lista_imagenes = [normalize_image_url(img) for img in (memorial.lista_imagenes or [])]
     memorial.main_image_url = normalize_image_url(memorial.main_image_url)
     return _apply_memorial_limit(memorial, db)
 
 
 # ---------------- Línea de tiempo (Eterno / Infinito) ----------------
-
-def _upload_timeline_photo(db: Session, memorial: mem_models.Memorial, file: UploadFile) -> str:
-    """Foto propia del momento (no cuenta para la galería). WebP optimizado, proporción original."""
-    if not (file.content_type or "").startswith("image/"):
-        raise HTTPException(400, "La foto debe ser una imagen.")
-    temp_dir = "temp_uploads"
-    os.makedirs(temp_dir, exist_ok=True)
-    temp_path = os.path.join(temp_dir, f"{uuid4()}_{os.path.basename(file.filename or 'foto')}")
-    with open(temp_path, "wb") as buffer:
-        shutil.copyfileobj(file.file, buffer)
-    try:
-        pet = memorial.pet.name if memorial.pet else "Mascota"
-        item = MediaService.upload_media(
-            db=db, local_path=temp_path, media_type="image", category="recuerdos", ratio="original",
-            description=f"Momento de la línea de tiempo de {pet}", alt_text=f"Momento de {pet}",
-            processing_mode="optimized", custom_prefix="timeline", tenant_id=memorial.id_tenant,
-        )
-        return normalize_image_url(item.url)
-    finally:
-        if os.path.exists(temp_path):
-            os.remove(temp_path)
-
 
 def _drop_timeline_photo(db: Session, url: str | None) -> None:
     if not url:
@@ -756,9 +754,10 @@ def add_timeline_moment(
     memorial = _family_memorial(db, recuerdo_uuid, request)
     tl.check_can_add(db, memorial)
     data = tl.clean(titulo, texto, fecha)
-    image_url = _upload_timeline_photo(db, memorial, file) if file and file.filename else None
+    image_url = tl.upload_photo(db, memorial, file) if file and file.filename else None
     db.add(mem_models.TimelineMoment(id_recuerdo=memorial.id, image_url=image_url, **data))
     db.commit()
+    _notify_garden(memorial)
     return _timeline_out(db, memorial)
 
 
@@ -785,13 +784,14 @@ def update_timeline_moment(
     m.titulo, m.texto, m.fecha = data["titulo"], data["texto"], data["fecha"]
     old = m.image_url
     if file and file.filename:
-        m.image_url = _upload_timeline_photo(db, memorial, file)
+        m.image_url = tl.upload_photo(db, memorial, file)
     elif remove_photo:
         m.image_url = None
     db.commit()
     if old and old != m.image_url:
         _drop_timeline_photo(db, old)
         db.commit()
+    _notify_garden(memorial)
     return _timeline_out(db, memorial)
 
 
@@ -807,6 +807,7 @@ def delete_timeline_moment(recuerdo_uuid: UUID, moment_id: int, request: Request
     db.commit()
     _drop_timeline_photo(db, url)
     db.commit()
+    _notify_garden(memorial)
     return _timeline_out(db, memorial)
 
 
@@ -827,6 +828,66 @@ def family_upgrade_request(
     if not out["duplicated"]:
         background_tasks.add_task(memorial_upgrade.notify_admin_in_background, memorial.id, body.plan.strip().lower())
     return out
+
+
+@router.post("/{recuerdo_uuid}/manage/checkout")
+@limiter.limit("10/minute")
+def family_checkout(
+    recuerdo_uuid: UUID,
+    body: mem_schemas.CheckoutRequest,
+    request: Request,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+):
+    """Abre el pago en Mercado Pago para subir de plan, renovar o pagar un memorial pendiente."""
+    from app.core.tenant_context import apply_bypass_rls
+    from app.services import memorial_payments
+    memorial = _family_memorial(db, recuerdo_uuid, request)
+    apply_bypass_rls(db)
+    return memorial_payments.checkout_response(db, memorial, background_tasks, body.plan, renew=body.renew, expected=body.amount)
+
+
+@router.post("/{recuerdo_uuid}/manage/pets")
+@limiter.limit("6/hour")
+def family_add_pet(
+    recuerdo_uuid: UUID,
+    request: Request,
+    background_tasks: BackgroundTasks,
+    data: str = Form(...),
+    photos: list[UploadFile] = File(default=[]),
+    db: Session = Depends(get_db),
+):
+    """Otra mascota en el mismo contrato (Eterno 2, Infinito 3): memorial propio, mismo PIN y vigencia."""
+    import json
+
+    from app.services import garden, memorial_contracts, memorial_notifications, memorial_signup
+    memorial = _family_memorial(db, recuerdo_uuid, request)
+    try:
+        payload = json.loads(data)
+    except ValueError:
+        payload = None
+    if not isinstance(payload, dict):
+        raise HTTPException(400, "Datos inválidos.")
+    principal = memorial_contracts.principal_of(db, memorial)
+    memorial_contracts.check_can_add_pet(db, principal)
+    values = memorial_signup.validate(db, payload, photos, principal=principal)
+    created = memorial_signup.create(db, values, source="web", principal=principal)
+    if isinstance(payload.get("show_group"), bool):
+        memorial_contracts.update_group(db, created, show=payload["show_group"])
+    garden.notify(created)
+    background_tasks.add_task(memorial_signup.send_welcome_in_background, created.id)
+    return {"uuid": str(created.id_recuerdo), "name": values["pet_name"]}
+
+
+@router.put("/{recuerdo_uuid}/manage/pets")
+def family_link_pets(recuerdo_uuid: UUID, body: mem_schemas.PetGroupUpdate, request: Request, db: Session = Depends(get_db)):
+    """Enlazar sus memoriales (páginas públicas y jardín) y el nombre de la familia (Infinito)."""
+    from app.services import memorial_contracts
+    memorial = _family_memorial(db, recuerdo_uuid, request)
+    memorial_contracts.update_group(db, memorial, show=body.show_group, name=body.family_name)
+    _notify_garden(memorial)
+    info = memorial_contracts.family_info(db, memorial)
+    return {k: info[k] for k in ("show_group", "family_name")}
 
 
 # ---------------- Video y voz (Infinito) ----------------
@@ -859,6 +920,7 @@ def add_family_media(
     from app.services import memorial_media as mm
     memorial = _family_memorial(db, recuerdo_uuid, request)
     mm.add(db, memorial, kind, file, titulo)
+    _notify_garden(memorial)
     return _media_out(db, memorial)
 
 
@@ -871,6 +933,7 @@ def delete_family_media(recuerdo_uuid: UUID, media_id: int, request: Request, db
     if not row:
         raise HTTPException(404, "Archivo no encontrado.")
     mm.remove(db, row)
+    _notify_garden(memorial)
     return _media_out(db, memorial)
 
 
@@ -947,6 +1010,9 @@ def update_memorial_settings(
     if "death_date" in update_data and update_data["death_date"] is not None:
         new_dd = update_data.pop("death_date")
         if memorial.pet:
+            # Una fecha distinta se eligió completa; si es la misma, se conserva lo que se sabía (mes o año)
+            if not memorial.pet.death_date or memorial.pet.death_date.date() != new_dd.date():
+                memorial.pet.death_date_precision = "day"
             memorial.pet.death_date = new_dd
 
     # Sanitize msg_despedida if provided
@@ -980,10 +1046,11 @@ def update_memorial_settings(
     # El diseño se combina: la familia solo envía sus claves y no debe borrar
     # las que fijó el crematorio/admin (ni viceversa).
     if "diseno" in update_data:
-        # La melodía es solo del crematorio (PUT /{uuid}/melody): aquí se ignora.
-        incoming = {k: v for k, v in (update_data["diseno"] or {}).items() if k != melodies.DISENO_KEY}
+        # La melodía y lo de sus mascotas (PUT /{uuid}/melody, /manage/pets) se guardan aparte: aquí se ignoran.
+        from app.services import memorial_contracts, memorial_plans
+        apart = (melodies.DISENO_KEY, *memorial_contracts.GROUP_KEYS)
+        incoming = {k: v for k, v in (update_data["diseno"] or {}).items() if k not in apart}
         # Solo los escenarios que incluye el plan del memorial (Admin → Memoriales → Planes)
-        from app.services import memorial_plans
         memorial_plans.check_scenario(db, memorial, incoming.get("tipo_diseno"))
         update_data["diseno"] = merge_diseno(memorial.diseno, incoming)
 
@@ -1011,9 +1078,7 @@ def update_memorial_settings(
 
     db.commit()
     db.refresh(memorial)
-    if "es_privado" in update_data:
-        from app.services import garden
-        garden.notify(memorial)
+    _notify_garden(memorial)
 
     # Normalize before returning
     memorial.lista_imagenes = [normalize_image_url(img) for img in (memorial.lista_imagenes or [])]
@@ -1041,6 +1106,9 @@ def get_memorial_settings(
     memorial.lista_imagenes = [normalize_image_url(img) for img in (memorial.lista_imagenes or [])]
     memorial.main_image_url = normalize_image_url(memorial.main_image_url)
 
+    from app.services import memorial_contracts, mercadopago
+    memorial.online_payment = mercadopago.enabled()
+    memorial.contract = memorial_contracts.family_info(db, memorial)
     return _apply_memorial_limit(memorial, db)
 
 @router.patch("/dedications/{dedication_id}", response_model=mem_schemas.DedicationResponse)
@@ -1148,6 +1216,7 @@ async def upload_memorial_image(
 
         db.commit()
         db.refresh(memorial)
+        _notify_garden(memorial)
         
         memorial.lista_imagenes = [normalize_image_url(img) for img in (memorial.lista_imagenes or [])]
         memorial.main_image_url = normalize_image_url(memorial.main_image_url)
@@ -1192,6 +1261,7 @@ def delete_memorial_image(
 
     db.commit()
     db.refresh(memorial)
+    _notify_garden(memorial)
 
     memorial.lista_imagenes = [normalize_image_url(img) for img in (memorial.lista_imagenes or [])]
     memorial.main_image_url = normalize_image_url(memorial.main_image_url)
