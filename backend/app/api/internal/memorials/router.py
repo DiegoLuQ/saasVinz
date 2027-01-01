@@ -881,13 +881,13 @@ def family_add_pet(
 
 @router.put("/{recuerdo_uuid}/manage/pets")
 def family_link_pets(recuerdo_uuid: UUID, body: mem_schemas.PetGroupUpdate, request: Request, db: Session = Depends(get_db)):
-    """Enlazar sus memoriales (páginas públicas y jardín) y el nombre de la familia (Infinito)."""
+    """Enlazar sus memoriales (páginas públicas y jardín) y el nombre de la familia."""
     from app.services import memorial_contracts
     memorial = _family_memorial(db, recuerdo_uuid, request)
     memorial_contracts.update_group(db, memorial, show=body.show_group, name=body.family_name)
     _notify_garden(memorial)
     info = memorial_contracts.family_info(db, memorial)
-    return {k: info[k] for k in ("show_group", "family_name")}
+    return {k: info[k] for k in ("show_group", "family_name", "family_searchable", "family_garden_url")}
 
 
 # ---------------- Video y voz (Infinito) ----------------
@@ -1052,6 +1052,7 @@ def update_memorial_settings(
         incoming = {k: v for k, v in (update_data["diseno"] or {}).items() if k not in apart}
         # Solo los escenarios que incluye el plan del memorial (Admin → Memoriales → Planes)
         memorial_plans.check_scenario(db, memorial, incoming.get("tipo_diseno"))
+        memorial_contracts.lock_design(db, memorial)  # no pisar lo que se guarda por separado
         update_data["diseno"] = merge_diseno(memorial.diseno, incoming)
 
     for key, value in update_data.items():
@@ -1102,11 +1103,16 @@ def get_memorial_settings(
 
     memorial_pin.verify(request, memorial, access_key)
 
+    from app.services import memorial_contracts, mercadopago
+    # Familias enlazadas en Infinito antes de que existiera el claro: su código se crea aquí
+    if memorial_contracts.ensure_family_code(db, memorial_contracts.principal_of(db, memorial)):
+        db.commit()
+        _notify_garden(memorial)
+
     # Normalize before returning
     memorial.lista_imagenes = [normalize_image_url(img) for img in (memorial.lista_imagenes or [])]
     memorial.main_image_url = normalize_image_url(memorial.main_image_url)
 
-    from app.services import memorial_contracts, mercadopago
     memorial.online_payment = mercadopago.enabled()
     memorial.contract = memorial_contracts.family_info(db, memorial)
     return _apply_memorial_limit(memorial, db)

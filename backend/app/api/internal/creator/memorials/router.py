@@ -335,7 +335,9 @@ def update_memorial_admin(
     if update_data.diseno is not None:
         # Con el plan ya cambiado: solo los altares que incluye (el que ya tenía se mantiene)
         memorial_plans.check_scenario(db, memorial, update_data.diseno.get("tipo_diseno"))
-        memorial.diseno = merge_diseno(memorial.diseno, update_data.diseno)
+        # El enlace, el nombre y el código de la familia solo los cambia ella
+        memorial.diseno = merge_diseno(memorial.diseno, {k: v for k, v in update_data.diseno.items()
+                                                         if k not in memorial_contracts.GROUP_KEYS})
 
     if update_data.access_key is not None:
         for m in memorial_contracts.group_of(db, memorial):  # un solo PIN por contrato

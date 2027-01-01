@@ -9,6 +9,7 @@ from starlette.datastructures import UploadFile
 from app import models
 from app.api.internal.memorials import models as mem
 from app.services import garden, memorial_contracts, memorial_plans, memorial_signup
+from app.core.config import settings
 from tests.test_garden import G, _ids, _url, care, on, shown  # noqa: F401
 from tests.test_memorial_contracts import _add_pet, slots  # noqa: F401
 from tests.test_memorial_phase2 import _vinzer_memorial
@@ -71,7 +72,7 @@ def test_familia_con_nombre_en_infinito(client, db, on, family):  # noqa: F811
     # guardado desde una compañera: va al principal. Sin enlazar, nadie lo sabe
     n = len(on)
     r = _save(client, b, pin, family_name="  Familia   <b>Gómez</b> ")
-    assert r.status_code == 200 and r.json() == {"show_group": False, "family_name": "Gómez"}
+    assert r.status_code == 200 and r.json() == {"show_group": False, "family_name": "Gómez", "family_searchable": True, "family_garden_url": None}
     assert len(on) == n + 1
     db.expire_all()
     assert a.diseno["nombre_familia"] == "Gómez" and "nombre_familia" not in b.diseno
@@ -81,9 +82,11 @@ def test_familia_con_nombre_en_infinito(client, db, on, family):  # noqa: F811
         assert "nombre_familia" not in r.text and "Gómez" not in r.text and r.json()["family_name"] is None
 
     n = len(on)
-    assert _save(client, c, pin, show_group=True).json() == {"show_group": True, "family_name": "Gómez"}
+    r = _save(client, c, pin, show_group=True).json()
+    assert r["show_group"] and r["family_name"] == "Gómez"
     assert len(on) == n + 1
-    assert _families(client, pets) == [{"name": "Familia Gómez", "members": ids}] * 3
+    code = memorial_contracts.family_code(db.get(mem.Memorial, a.id, populate_existing=True))
+    assert _families(client, pets) == [{"name": "Familia Gómez", "members": ids, "claro": code}] * 3
     owner = db.query(models.Customer).filter(models.Customer.id == a.pet.customer_id).one().name
     assert "Gómez" not in owner
     for m in pets:
@@ -106,7 +109,7 @@ def test_familia_con_nombre_en_infinito(client, db, on, family):  # noqa: F811
     a.valid_until = datetime.now() - timedelta(days=200)
     memorial_contracts.sync_group(db, a)
     db.commit()
-    assert _families(client, pets) == [{"name": "Familia Gómez", "members": ids}] * 3
+    assert _families(client, pets) == [{"name": "Familia Gómez", "members": ids, "claro": code}] * 3
     memorial_plans.assign(a, memorial_plans.get_vinzer_plan(db, "eterno"), start_period=True)
     memorial_contracts.sync_group(db, a)
     db.commit()
@@ -120,26 +123,28 @@ def test_solo_se_nombra_a_las_que_se_ven(client, db, on, family):  # noqa: F811
     A, B, C = (str(m.id_recuerdo) for m in pets)
     _save(client, a, pin, show_group=True, family_name="Soto")
     client.put(_url(c), headers=pin, json={"authorized": False})
-    assert _families(client, pets) == [{"name": "Familia Soto", "members": [A, B]}] * 2 + [None]
+    db.expire_all()
+    code = a.diseno["codigo_familia"]
+    assert _families(client, pets) == [{"name": "Familia Soto", "members": [A, B], "claro": code}] * 2 + [None]
     client.put(_url(c), headers=pin, json={"authorized": True})
     # el principal es privado: las otras siguen juntas, con el nombre y sin mencionarlo
     assert client.patch(f"/api/internal/memorials/{A}/manage", headers=pin, json={"es_privado": True}).status_code == 200
-    assert _families(client, pets) == [None] + [{"name": "Familia Soto", "members": [B, C]}] * 2
+    assert _families(client, pets) == [None] + [{"name": "Familia Soto", "members": [B, C], "claro": code}] * 2
     assert A not in client.get("/api/public/garden", headers=G).text
     r = _public(client, b).json()
     assert r["family_name"] == "Familia Soto" and [x["name"] for x in r["companions"]] == ["Tres"]
-    # queda una sola a la vista
+    # queda una sola a la vista: el enlace del claro lleva a ella, sin nombre
     client.put(_url(c), headers=pin, json={"authorized": False})
-    assert _families(client, pets) == [None, None, None]
+    assert _families(client, pets) == [None, {"name": None, "members": [B], "claro": code}, None]
 
 
 def test_nombre_opcional_y_reglas_del_texto(client, db, on, family):  # noqa: F811
     pets, pin = family("eterno", "Sol", "Mar")
     assert _save(client, pets[0], pin, show_group=True, family_name="").status_code == 200
     ids = [str(m.id_recuerdo) for m in pets]
-    assert _families(client, pets) == [{"name": None, "members": ids}] * 2
+    assert _families(client, pets) == [{"name": None, "members": ids, "claro": None}] * 2
     _save(client, pets[0], pin, family_name="Familia Pérez & Mendoza")
-    assert _families(client, pets) == [{"name": "Familia Pérez & Mendoza", "members": ids}] * 2
+    assert _families(client, pets) == [{"name": "Familia Pérez & Mendoza", "members": ids, "claro": None}] * 2
 
     clean = memorial_contracts.clean_family_name
     assert clean("familia FAMILIA Pérez\nSoto") == "Pérez Soto" and clean("Familia") == clean(None) == ""
@@ -167,7 +172,9 @@ def test_en_jardines_distintos_y_al_borrar(client, auth, db, on, shown, family):
     _save(client, a, pin, family_name="Vera")
     pets = [a, *(db.query(mem.Memorial).filter(mem.Memorial.id_recuerdo == x.json()["uuid"]).one() for x in (b, c))]
     ids = [str(m.id_recuerdo) for m in pets]
-    assert _families(client, pets) == [{"name": "Familia Vera", "members": ids}] * 3
+    db.expire_all()
+    code = a.diseno["codigo_familia"]
+    assert _families(client, pets) == [{"name": "Familia Vera", "members": ids, "claro": code}] * 3
     assert len({_ids(client)[i]["plot"]["space_id"] for i in ids}) == 2
 
     # borrar a la mascota principal desde el crematorio
@@ -176,7 +183,7 @@ def test_en_jardines_distintos_y_al_borrar(client, auth, db, on, shown, family):
     assert r.status_code == 200, r.text
     assert len(on) == n + 1
     db.expire_all()
-    assert _families(client, pets[1:]) == [{"name": "Familia Vera", "members": ids[1:]}] * 2
+    assert _families(client, pets[1:]) == [{"name": "Familia Vera", "members": ids[1:], "claro": code}] * 2
 
 
 def test_borrar_y_cambiar_de_plan_avisan(client, auth, db, on, family):  # noqa: F811
@@ -248,3 +255,100 @@ def test_otra_mascota_subiendo_de_plan(client, db, on, family):  # noqa: F811
     pets, pin = family("infinito", "Trio", "Trino", "Tris")
     c = info(pets[0], pin)
     assert (c["max_pets"], c["can_add_pet"], c["next_pet"]) == (3, False, None)
+
+
+# ------------------------------------------------- claro familiar (docs/JARDIN_CLARO_FAMILIAR.md)
+def _code(db, m):
+    db.expire_all()
+    return (m.diseno or {}).get("codigo_familia")
+
+
+def _info(client, m, pin):
+    return client.get(f"/api/internal/memorials/{m.id_recuerdo}/manage", headers=pin).json()["contract"]
+
+
+def _plots(db):
+    return sorted((p.id_recuerdo, p.garden_key, p.plot) for p in db.query(mem.GardenPlace).all())
+
+
+def test_claro_un_codigo_para_siempre(client, db, on, family):  # noqa: F811
+    pets, pin = family("infinito", "Lunaclaro", "Tobyclaro", "Milaclaro")
+    a = pets[0]
+    plots, n = _plots(db), len(on)
+    assert _code(db, a) is None and _info(client, a, pin)["family_garden_url"] is None
+    r = _save(client, pets[1], pin, show_group=True).json()
+    code = _code(db, a)
+    assert len(code) == 10 and code.isalnum() and code == code.lower() and code.isascii()
+    url = f"{settings.GARDEN_URL.rstrip('/')}/familia/{code}"
+    assert r["family_garden_url"] == url and len(on) == n + 1
+    assert [f["claro"] for f in _families(client, pets)] == [code] * 3
+    assert _info(client, pets[2], pin)["family_garden_url"] == url
+    # desenlazar lo cierra; volver a enlazar usa el mismo
+    assert _save(client, a, pin, show_group=False).json()["family_garden_url"] is None
+    assert _families(client, pets) == [None] * 3 and _code(db, a) == code
+    _save(client, a, pin, show_group=True)
+    assert [f["claro"] for f in _families(client, pets)] == [code] * 3
+    # nadie lo fija ni lo lee desde fuera
+    for m in pets:
+        r = client.patch(f"/api/internal/memorials/{m.id_recuerdo}/manage", headers=pin, json={"diseno": {"codigo_familia": "otrocodigo"}})
+        assert r.status_code == 200
+        assert code not in _public(client, m).text and "codigo_familia" not in _public(client, m).text
+    assert _code(db, a) == code and not any("codigo_familia" in (m.diseno or {}) for m in pets[1:])
+    # vencido y con un plan menor lo conserva, y el nombre se sigue pudiendo buscar
+    a.valid_until = datetime.now() - timedelta(days=400)
+    memorial_plans.assign(a, memorial_plans.get_vinzer_plan(db, "eterno"), start_period=False)
+    memorial_contracts.sync_group(db, a)
+    db.commit()
+    assert [f["claro"] for f in _families(client, pets)] == [code] * 3
+    assert _info(client, a, pin)["family_searchable"]
+    assert _plots(db) == plots
+
+
+def test_claro_se_abre_al_subir_de_plan_o_agregar(client, auth, db, on, family):  # noqa: F811
+    pets, pin = family("eterno", "Solclaro", "Marclaro")
+    a = pets[0]
+    _save(client, a, pin, show_group=True)
+    assert [f["claro"] for f in _families(client, pets)] == [None, None] and not _info(client, a, pin)["family_searchable"]
+    h = auth("creator")
+    r = client.patch(f"/api/internal/creator/memorials/{a.id}", headers=h, json={"plan": "infinito", "diseno": {"codigo_familia": "delpanel00"}})
+    assert r.status_code == 200, r.text
+    code = _code(db, a)
+    assert code and code != "delpanel00"
+    assert [f["claro"] for f in _families(client, pets)] == [code] * 2
+    # enlazada desde antes, sola: se abre al agregar a la segunda
+    (one,), pin = family("infinito", "Primera")
+    _save(client, one, pin, show_group=True)
+    assert _code(db, one) is None and _families(client, [one]) == [None]
+    assert _add_pet(client, one, pin["access-key"], "Segunda", garden=True).status_code == 200
+    assert _code(db, one)
+
+
+def test_claro_de_familias_ya_enlazadas(client, db, on, family):  # noqa: F811
+    """Las enlazadas antes del claro lo reciben al abrir la gestión, desde cualquiera de sus mascotas."""
+    pets, pin = family("infinito", "Ante", "Rior")
+    _save(client, pets[0], pin, show_group=True)
+    db.expire_all()
+    pets[0].diseno = {k: v for k, v in pets[0].diseno.items() if k != "codigo_familia"}
+    db.commit()
+    assert [f["claro"] for f in _families(client, pets)] == [None, None] and _code(db, pets[0]) is None
+    n = len(on)
+    url = _info(client, pets[1], pin)["family_garden_url"]
+    assert url.endswith(f"/familia/{_code(db, pets[0])}") and len(on) == n + 1
+    assert _info(client, pets[1], pin)["family_garden_url"] == url and len(on) == n + 1
+
+
+def test_claro_en_la_venta_solo_con_el_jardin_publicado(client, db, on, family, monkeypatch):  # noqa: F811
+    from app.services.memorial_notifications import build_memorial_urls, memorial_link_cards
+
+    def plans():
+        return {p["key"]: p["features"]["family_garden"] for p in client.get("/api/public/memorial-plans").json()}
+    assert plans() == {"recuerdo": False, "eterno": False, "infinito": True}
+
+    def email(m):
+        return str(memorial_link_cards(db, m, build_memorial_urls(m, m.tenant)))
+    (one,), pin = family("infinito", "Venta")
+    assert "Se abre cuando agregas a la segunda" in email(one)
+    (other,), _ = family("eterno", "Otra")
+    assert "claro" not in email(other)
+    monkeypatch.setattr(settings, "GARDEN_KEY", "")
+    assert not any(plans().values())

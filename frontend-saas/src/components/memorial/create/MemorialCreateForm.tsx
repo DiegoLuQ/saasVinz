@@ -501,7 +501,7 @@ export default function MemorialCreateForm({ options, initialPlan, onSubmit, sub
                         </div>
                     </div>
                     <FamilyNameField value={gardenFamily} onChange={setGardenFamily}
-                        hint="Ejemplos: Familia Gómez & Pérez, Familia Chávez. Si agregas a otra de tus mascotas, podrán aparecer juntas como familia." />
+                        hint={`Ejemplos: Familia Gómez & Pérez, Familia Chávez. Si agregas a otra de tus mascotas, podrán aparecer juntas como familia.${selectedPlan?.features?.family_garden ? " Cualquier persona podrá leerlo y buscarlo en el jardín." : ""}`} />
                     {options.garden && (
                         <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-emerald-300 bg-emerald-50 p-4 text-sm text-emerald-950">
                             <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-emerald-700" checked={inGarden} onChange={(e) => setInGarden(e.target.checked)} />

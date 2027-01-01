@@ -16,9 +16,11 @@
 """
 from __future__ import annotations
 
-import uuid
 import re
+import secrets
+import string
 import unicodedata
+import uuid
 from datetime import datetime, timedelta
 
 from fastapi import HTTPException
@@ -152,7 +154,8 @@ def companions(db: Session, principal) -> list:
 
 SHOW_GROUP_KEY = "mostrar_companeros"  # diseno del principal: enlazar las mascotas en sus páginas públicas
 FAMILY_NAME_KEY = "nombre_familia"     # diseno del principal: «Gómez» (se muestra «Familia Gómez»)
-GROUP_KEYS = (SHOW_GROUP_KEY, FAMILY_NAME_KEY)  # solo se guardan con update_group, nunca con el resto del diseño
+FAMILY_CODE_KEY = "codigo_familia"     # diseno del principal: enlace de su claro en el jardín; no cambia nunca
+GROUP_KEYS = (SHOW_GROUP_KEY, FAMILY_NAME_KEY, FAMILY_CODE_KEY)  # solo se guardan con update_group, nunca con el resto del diseño
 MAX_FAMILY_NAME = 40
 _FAMILY_PREFIX = re.compile(r"^(?:(?:familia|family)(?:[\s:–-]+|$))+", re.IGNORECASE)
 
@@ -224,9 +227,37 @@ def clean_family_name(value) -> str:
     return text_
 
 
+def family_code(principal) -> str | None:
+    """Código del claro familiar. Lo conserva aunque venza, baje de plan o deje de enlazar."""
+    return (principal.diseno or {}).get(FAMILY_CODE_KEY)
+
+
+def lock_design(db: Session, principal) -> None:
+    """Lee el diseño recién guardado y lo bloquea hasta el commit: dos cambios a la vez no se pisan."""
+    db.flush()
+    db.refresh(principal, attribute_names=["diseno"], with_for_update=True)
+
+
+def ensure_family_code(db: Session, principal) -> bool:
+    """Crea el código del claro, una sola vez, si su plan lo incluye y hay dos o más mascotas enlazadas.
+    True = se creó. No hace commit."""
+    if family_code(principal) or not is_linked(principal):
+        return False
+    if not plans.has_family_garden(plans.plan_of(db, principal)) or not companions(db, principal):
+        return False
+    lock_design(db, principal)
+    if family_code(principal) or not is_linked(principal):
+        return False
+    code = "".join(secrets.choice(string.ascii_lowercase + string.digits) for _ in range(10))
+    principal.diseno = {**principal.diseno, FAMILY_CODE_KEY: code}
+    db.flush()
+    return True
+
+
 def update_group(db: Session, memorial, *, show: bool | None = None, name: str | None = None) -> None:
     """Enlace y nombre de la familia; solo cambia lo que venga. Siempre se guarda en el principal."""
     p = principal_of(db, memorial)
+    lock_design(db, p)
     diseno = dict(p.diseno or {})
     if show is not None:
         diseno[SHOW_GROUP_KEY] = show
@@ -236,6 +267,7 @@ def update_group(db: Session, memorial, *, show: bool | None = None, name: str |
         if name:
             diseno[FAMILY_NAME_KEY] = name
     p.diseno = diseno
+    ensure_family_code(db, p)
     db.commit()
 
 
@@ -293,7 +325,7 @@ def promote_before_delete(db: Session, memorial) -> None:
 
 
 def sync_group(db: Session, principal) -> None:
-    """Copia plan y vigencia del principal a las demás mascotas del contrato."""
+    """Copia plan y vigencia del principal a las demás mascotas del contrato. No hace commit."""
     status = _status(principal)
     for m in companions(db, principal):
         m.plan_id, m.memorial_plan, m.plan = principal.plan_id, principal.memorial_plan, principal.plan
@@ -302,6 +334,7 @@ def sync_group(db: Session, principal) -> None:
         m.valid_until = principal.valid_until
         if status == "active" and _status(m) in ("pending", "expired"):
             m.status = mem.MemorialStatus.active
+    ensure_family_code(db, principal)  # agregó una mascota o subió de plan con las suyas ya enlazadas
 
 
 # ----------------------------- precios -----------------------------
@@ -443,6 +476,7 @@ def next_pet_offer(db: Session, principal, better: list) -> dict | None:
 
 def family_info(db: Session, memorial) -> dict:
     """Contrato para la gestión de la familia: vigencia, renovación y precio de cada mejora."""
+    from app.services import garden
     p = principal_of(db, memorial)
     until, grace = _naive(p.valid_until), grace_until(p)
     current = plans.plan_of(db, p)
@@ -458,6 +492,9 @@ def family_info(db: Session, memorial) -> dict:
         "can_add_pet": can_add_pet(db, p), "next_pet": next_pet_offer(db, p, rows[rank + 1:]),
         "show_group": is_linked(p),
         "family_name": (p.diseno or {}).get(FAMILY_NAME_KEY) or "",
+        # El nombre se puede buscar en el jardín (también si bajó de plan: conserva su claro)
+        "family_searchable": bool(family_code(p)) or plans.has_family_garden(current),
+        "family_garden_url": _as_group(db, memorial, lambda group: garden.family_garden_url(db, group)),
         "offers": {x.name_db: {**price_for(db, p, x), "renewal_price": None if keeps_forever(p) and _is_paid(p) else x.renewal_price}
                    for x in rows[rank + 1:]},
     }

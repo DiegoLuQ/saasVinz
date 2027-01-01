@@ -172,8 +172,8 @@ class MemorialPublicResponse(BaseModel):
     @field_validator('diseno')
     @classmethod
     def hide_family_name(cls, v):
-        """El nombre de la familia solo sale en `family_name`, cuando ella lo muestra."""
-        return {k: x for k, x in v.items() if k not in ("nombre_familia", "sin_aniversario")}
+        """El nombre de la familia solo sale en `family_name`, cuando ella lo muestra; el código de su claro, nunca."""
+        return {k: x for k, x in v.items() if k not in ("nombre_familia", "codigo_familia", "sin_aniversario")}
 
     @field_validator('dedicatorias', mode='before')
     @classmethod

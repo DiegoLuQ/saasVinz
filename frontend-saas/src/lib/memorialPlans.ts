@@ -25,6 +25,8 @@ export interface MemorialPlanFeatures {
     expired_dedications: number;
     /** Mascotas por contrato, cada una con su memorial completo (memorial_contracts) */
     max_pets?: number;
+    /** Claro familiar en el Jardín Vinzer; falso mientras el jardín no esté publicado (lo calcula el backend) */
+    family_garden?: boolean;
     /** Escenarios de diseño incluidos (normal/altar/cielo/constelacion). Sin dato = solo Santuario Sereno. */
     scenarios?: string[];
 }
@@ -158,6 +160,7 @@ export function compareRows(plans: MemorialPlanInfo[], en = false): CompareRow[]
     const upTo = (n: number) => (en ? `Up to ${n}` : `Hasta ${n}`);
     return [
         { label: en ? 'Pets' : 'Mascotas', values: plans.map((p) => String(p.features.max_pets ?? 1)) },
+        ...(plans.some((p) => p.features.family_garden) ? [{ label: en ? 'Family clearing in the Vinzer Garden' : 'Claro familiar en el Jardín Vinzer', values: plans.map((p) => Boolean(p.features.family_garden)) }] : []),
         { label: en ? 'Stays online' : 'Permanencia', values: plans.map((p) => STAYS[p.billing]?.[en ? 1 : 0] ?? '') },
         ...(plans.some((p) => p.billing === 'biennial' && p.renewal_price) ? [{
             label: en ? 'Renewal, every 2 years' : 'Renovación, cada 2 años',
@@ -176,6 +179,10 @@ export function compareRows(plans: MemorialPlanInfo[], en = false): CompareRow[]
     ];
 }
 
+const familyGardenText = (en = false) => en
+    ? 'A clearing for your family in the Vinzer Garden, where your pets are together. It opens when you add the second one'
+    : 'Un claro para tu familia en el Jardín Vinzer, donde tus mascotas están juntas. Se abre cuando agregas a la segunda';
+
 /** Lo más importante de cada plan, para las tarjetas. */
 export function planHighlights(p: Pick<MemorialPlanInfo, 'features' | 'billing'>, en = false): string[] {
     const f = p.features;
@@ -188,6 +195,7 @@ export function planHighlights(p: Pick<MemorialPlanInfo, 'features' | 'billing'>
     out.push(nSc >= SCENARIO_ORDER.length ? (en ? 'All memorial designs' : 'Todos los diseños de memorial') : (nSc === 1 ? (en ? 'Standard memorial design' : 'Diseño estándar de memorial') : (en ? `${nSc} memorial designs` : `${nSc} diseños de memorial`)));
     if (f.timeline && f.max_timeline > 0) out.push(en ? `Life timeline (${f.max_timeline} moments)` : `Línea de tiempo (${f.max_timeline} momentos)`);
     if ((f.max_pets ?? 1) > 1) out.push(en ? `${f.max_pets} pets, each with a complete memorial` : `${f.max_pets} mascotas, cada una con su memorial completo`);
+    if (f.family_garden) out.push(familyGardenText(en));
     if (f.qr) out.push(en ? 'Printable QR code' : 'Código QR para imprimir');
     if (f.max_videos > 0) out.push(en ? '30-second video' : 'Un video de 30 segundos');
     if (f.max_voice > 0) out.push(en ? 'Their voice, 30 seconds' : 'Su voz, 30 segundos');
