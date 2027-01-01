@@ -10,6 +10,7 @@ from app.database import SessionLocal
 from app.core.tenant_context import apply_bypass_rls
 from app import models
 from app.auth import get_password_hash
+from scripts.database.initial_password import initial_password
 from sqlalchemy import text
 
 def seed_vinzer_pet():
@@ -52,7 +53,7 @@ def seed_vinzer_pet():
                 tenant_id=tenant.id,
                 name="Administrador Vinzer",
                 email="admin@vinzer.cl",
-                password_hash=get_password_hash("juan123"),
+                password_hash=get_password_hash(initial_password("admin@vinzer.cl")),
                 role=models.UserRole.admin,
                 is_active=True
             )

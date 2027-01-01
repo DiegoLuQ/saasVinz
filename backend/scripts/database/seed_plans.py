@@ -121,7 +121,7 @@ def seed_plans():
                     setattr(existing_plan, key, value)
             else:
                 print(f"  - Creando plan {plan_data['name']}...")
-                new_plan = models.SubscriptionPlan(**plan_data)
+                new_plan = models.SubscriptionPlan(code=plan_data["name"], **plan_data)
                 db.add(new_plan)
         
         db.commit()
