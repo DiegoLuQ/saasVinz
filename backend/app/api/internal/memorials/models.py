@@ -74,6 +74,7 @@ class Memorial(Base):
     credentials_sent_at = Column(DateTime(timezone=True), nullable=True)
     renewal_price = Column(Float, nullable=True)  # congelado al contratar
     is_founder = Column(Boolean, nullable=False, default=False, server_default="false")
+    heard_from = Column(String(20), nullable=True)  # «¿Cómo nos conociste?» (memorial_signup.HEARD_FROM); nunca es público
     # Otra mascota del mismo contrato: el memorial que tiene el plan y la vigencia
     principal_id = Column(Integer, ForeignKey("rec_recuerdos.id", ondelete="SET NULL"), nullable=True, index=False)
     

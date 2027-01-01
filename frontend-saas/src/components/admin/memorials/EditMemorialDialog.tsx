@@ -24,6 +24,9 @@ export interface AdminMemorial {
     pet_name: string;
     pet_image_url: string | null;
     customer_name: string;
+    customer_location?: string | null;
+    /** «¿Cómo nos conociste?» */
+    heard_from?: string | null;
     tenant_name: string;
     tenant_slug: string;
     tenant_id: number;
@@ -331,7 +334,7 @@ export default function EditMemorialDialog({ memorial, plans, onClose, onSaved, 
                 <header className="flex flex-wrap items-center gap-3 border-b border-white/10 py-3 pl-5 pr-14">
                     <div className="min-w-0 flex-1">
                         <DialogTitle className="truncate text-lg font-bold">Memorial de {memorial.pet_name}</DialogTitle>
-                        <DialogDescription className="truncate text-xs text-white/50">{memorial.customer_name} · {memorial.tenant_name}</DialogDescription>
+                        <DialogDescription className="truncate text-xs text-white/50">{[memorial.customer_name, memorial.customer_location, memorial.tenant_name, memorial.heard_from && `Nos conoció por: ${memorial.heard_from}`].filter(Boolean).join(' · ')}</DialogDescription>
                     </div>
                     <a href={`${base}/memorials/m/${memorial.id_recuerdo}/gestion`} target="_blank" rel="noreferrer" className={linkCls}><Settings2 size={14} /> Gestión familiar</a>
                     {memorial.tracking_url && (

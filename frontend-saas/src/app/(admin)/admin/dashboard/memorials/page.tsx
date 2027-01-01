@@ -176,7 +176,7 @@ export default function AdminMemorialsPage() {
                     <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-white/40" size={16} />
                     <input
                         type="search" maxLength={100} aria-label="Buscar memoriales"
-                        placeholder="Buscar por mascota, familia, correo o código del enlace"
+                        placeholder="Buscar por mascota, familia, correo, ciudad o código del enlace"
                         className="w-full rounded-xl border border-white/10 bg-white/5 py-2.5 pl-10 pr-4 text-xs text-white outline-none transition-colors placeholder:text-white/40 focus:border-primary/50"
                         value={searchTerm}
                         onChange={(e) => setSearchTerm(e.target.value)}
@@ -274,7 +274,11 @@ export default function AdminMemorialsPage() {
                                             {memorial.pet_name}
                                         </div>
                                     </TableCell>
-                                    <TableCell className="text-white/70 py-4">{memorial.customer_name}</TableCell>
+                                    <TableCell className="text-white/70 py-4">
+                                        {memorial.customer_name}
+                                        {memorial.customer_location && <span className="block text-xs text-white/50">{memorial.customer_location}</span>}
+                                        {memorial.heard_from && <span className="block text-xs text-white/50">Por: {memorial.heard_from}</span>}
+                                    </TableCell>
                                     <TableCell className="py-4">
                                         <div className="flex items-center gap-2">
                                             <span className="text-[10px] font-bold text-white/40 bg-white/5 px-2 py-0.5 rounded border border-white/5 uppercase tracking-wide">
