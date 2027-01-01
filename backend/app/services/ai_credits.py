@@ -301,8 +301,16 @@ def grant_extra(db: Session, tenant: models.Tenant, amount: int, *, reason: str,
 # ---------------------------------------------------------------------------
 
 BANK_FIELDS = ("holder_name", "rut", "bank", "account_type", "account_number", "email")
-MAX_PURCHASE = 500
-PURCHASE_PACKS = (1, 5, 10)
+MIN_PURCHASE = 5
+MAX_PURCHASE = 100
+PURCHASE_PACKS = (10, 25, 50, 100)
+REFUND_DAYS = 10  # devolución total, solo si no usó los créditos comprados (términos: lib/vinzer/legal.ts)
+METHOD_LABELS = {"transfer": "transferencia", "mercadopago": "Mercado Pago"}
+
+
+def check_quantity(quantity: int) -> None:
+    if not MIN_PURCHASE <= quantity <= MAX_PURCHASE:
+        raise HTTPException(status_code=400, detail=f"La cantidad debe estar entre {MIN_PURCHASE} y {MAX_PURCHASE} créditos.")
 
 
 def payment_settings(db: Session) -> dict:
@@ -329,10 +337,39 @@ def purchase_info(p: models.AiCreditPurchase) -> dict:
     }
 
 
+def admin_purchase_info(p: models.AiCreditPurchase, extra_remaining: int) -> dict:
+    """Lo que ve el SuperAdmin: datos del pago en línea y si todavía corresponde devolver."""
+    until = p.reviewed_at + timedelta(days=REFUND_DAYS) if p.status == "approved" and p.reviewed_at else None
+    return {
+        **purchase_info(p), "mp_payment_id": p.mp_payment_id, "status_detail": p.status_detail,
+        "refunded_amount": p.refunded_amount or 0, "duplicates": p.duplicates or [],
+        "refund_until": until, "refundable": bool(until and until >= tz.get_now() and extra_remaining >= p.quantity),
+    }
+
+
+def add_purchased(db: Session, tenant: models.Tenant, p: models.AiCreditPurchase, user_id: Optional[int]) -> models.AiCreditBalance:
+    """Suma al saldo extra lo comprado y avisa al crematorio. No hace commit."""
+    bal = get_balance(db, tenant, lock=True)
+    bal.extra_remaining += p.quantity
+    _ledger(db, p.tenant_id, "extra", p.quantity, "purchase",
+            note=f"Compra #{p.id} ({METHOD_LABELS.get(p.method, 'otro medio')})", user_id=user_id)
+    _notify_tenant(db, p.tenant_id, "Compra de créditos aprobada", f"Se sumaron {p.quantity} créditos a tu saldo.")
+    return bal
+
+
+def take_back(db: Session, tenant: models.Tenant, p: models.AiCreditPurchase) -> int:
+    """Devolución total: descuenta del saldo extra lo que quede de la compra. No hace commit."""
+    bal = get_balance(db, tenant, lock=True)
+    taken = min(p.quantity, bal.extra_remaining)
+    if taken:
+        bal.extra_remaining -= taken
+        _ledger(db, p.tenant_id, "extra", -taken, "adjust", note=f"Devolución de la compra #{p.id}")
+    return taken
+
+
 def create_purchase(db: Session, tenant: models.Tenant, *, quantity: int, method: str,
                     reference: Optional[str], note: Optional[str], user_id: Optional[int]) -> models.AiCreditPurchase:
-    if not 1 <= quantity <= MAX_PURCHASE:
-        raise HTTPException(status_code=400, detail=f"La cantidad debe estar entre 1 y {MAX_PURCHASE} créditos.")
+    check_quantity(quantity)
     settings_ = payment_settings(db)
     if method == "transfer" and not settings_["bank"]["account_number"]:
         raise HTTPException(status_code=400, detail="El pago por transferencia aún no está disponible.")
@@ -369,7 +406,7 @@ def review_purchase(db: Session, purchase_id: int, *, approve: bool, note: Optio
          .with_for_update().first())
     if p is None:
         raise HTTPException(status_code=404, detail="Solicitud no encontrada")
-    if p.status != "pending":
+    if p.status not in ("pending", "review"):  # review = pago en línea que no calzó
         db.rollback()
         raise HTTPException(status_code=409, detail=f"La solicitud ya está {p.status}.")
     if not approve and not (note or "").strip():
@@ -381,12 +418,7 @@ def review_purchase(db: Session, purchase_id: int, *, approve: bool, note: Optio
     p.reviewed_at = tz.get_now()
     tenant = db.query(models.Tenant).filter(models.Tenant.id == p.tenant_id).first()
     if approve:
-        bal = get_balance(db, tenant, lock=True)
-        bal.extra_remaining += p.quantity
-        _ledger(db, p.tenant_id, "extra", p.quantity, "purchase",
-                note=f"Compra #{p.id} ({'transferencia' if p.method == 'transfer' else 'otro medio'})", user_id=user_id)
-        _notify_tenant(db, p.tenant_id, "Compra de créditos aprobada",
-                       f"Se sumaron {p.quantity} créditos a tu saldo.")
+        add_purchased(db, tenant, p, user_id)
     else:
         _notify_tenant(db, p.tenant_id, "Compra de créditos rechazada",
                        f"Tu solicitud de {p.quantity} créditos fue rechazada: {p.review_note}", priority="high")

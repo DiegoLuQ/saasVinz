@@ -7,7 +7,7 @@
 // Al cambiar el texto, actualizar LEGAL_VERSION y TERMS_VERSION en
 // backend/app/api/public/signup/router.py (queda guardado con cada registro).
 
-export const LEGAL_VERSION = '2027-01-02';
+export const LEGAL_VERSION = '2027-01-03';
 export const LEGAL_UPDATED = '1 de enero de 2027';
 
 /** Titular del servicio. Vacíos = no se muestran (completar antes de publicar). */
@@ -68,7 +68,8 @@ export function termsDoc(contactEmail: string): LegalDoc {
                 body: [
                     'Vinzer se ofrece en planes con distintas funciones y límites (por ejemplo, órdenes por mes o usuarios), publicados en vinzer.cl. El plan FREE es gratuito, no requiere medio de pago y puede tener funciones y límites menores.',
                     'Los planes pagados se cobran por período (mensual o anual) por adelantado, al precio vigente al contratarlos, más los impuestos que correspondan. El precio contratado se mantiene mientras sigas en ese plan y ciclo; un cambio de plan aplica el precio vigente del nuevo plan.',
-                    'Los créditos de inteligencia artificial incluidos en un plan se renuevan cada mes y no son acumulables; los créditos adicionales comprados no vencen mientras la cuenta esté activa. Los créditos no son canjeables por dinero.',
+                    'Los créditos de inteligencia artificial incluidos en un plan se renuevan cada mes y no son acumulables; los créditos adicionales comprados no vencen mientras la cuenta esté activa. Los créditos no son canjeables por dinero, salvo la devolución siguiente.',
+                    'Devolución de créditos comprados: puedes pedir la devolución total dentro de los 10 días corridos desde que se confirma el pago, siempre que no hayas usado ninguno de esos créditos. El dinero vuelve por el mismo medio de pago y los créditos se descuentan de tu saldo. Pasado ese plazo devolvemos el dinero si hubo un cobro duplicado o un error nuestro, y siempre que la ley lo exija.',
                     'Si un pago no se realiza, podemos limitar el acceso a las funciones del plan tras un período de gracia, manteniendo el acceso a la configuración y facturación para regularizar. Salvo que la ley disponga otra cosa, los montos pagados no son reembolsables por períodos parciales.',
                 ],
             },
