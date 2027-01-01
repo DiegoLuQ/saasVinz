@@ -10,13 +10,16 @@ import { Button } from '@/components/ui/button';
 import {
     Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter
 } from '@/components/ui/dialog';
-import { ChevronLeft, ChevronRight, Loader2, Search, X, Edit, ExternalLink, Route, Plus, Link2, Tags, Trash2, MessageSquareHeart } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Loader2, Search, X, Edit, CalendarClock, CreditCard, ExternalLink, Route, Plus, Link2, Mail, Tags, Trash2, MessageSquareHeart } from 'lucide-react';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { formatPrice } from '@/lib/memorialPlans';
 import { getPublicMemorialPath } from '@/lib/memorialUrls';
 import { getMemorialBaseUrl } from '@/lib/publicUrls';
 import EditMemorialDialog, { type AdminMemorial, type AssignablePlan } from '@/components/admin/memorials/EditMemorialDialog';
+import FamilyEmailsModal from '@/components/admin/memorials/FamilyEmailsModal';
+import MemorialContractsModal from '@/components/admin/memorials/MemorialContractsModal';
+import MemorialPaymentsModal from '@/components/admin/memorials/MemorialPaymentsModal';
 import { MemorialInvitesModal, MemorialPlansStudio, NewMemorialModal } from '@/components/admin/memorials/VinzerMemorialModals';
 
 const PAGE_SIZE = 15;
@@ -84,6 +87,9 @@ export default function AdminMemorialsPage() {
     };
     const [invitesOpen, setInvitesOpen] = useState(false);
     const [plansOpen, setPlansOpen] = useState(false);
+    const [paymentsOpen, setPaymentsOpen] = useState(false);
+    const [contractsOpen, setContractsOpen] = useState(false);
+    const [emailsOpen, setEmailsOpen] = useState(false);
 
     const fetchMemorials = useCallback(async () => {
         const request = ++lastRequest.current;
@@ -143,6 +149,18 @@ export default function AdminMemorialsPage() {
                     className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-xs font-bold text-white hover:bg-white/10">
                     <Tags size={14} /> Planes y precios
                 </button>
+                <button type="button" onClick={() => setContractsOpen(true)}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-xs font-bold text-white hover:bg-white/10">
+                    <CalendarClock size={14} /> Fundadores y renovaciones
+                </button>
+                <button type="button" onClick={() => setEmailsOpen(true)}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-xs font-bold text-white hover:bg-white/10">
+                    <Mail size={14} /> Correos a familias
+                </button>
+                <button type="button" onClick={() => setPaymentsOpen(true)}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-xs font-bold text-white hover:bg-white/10">
+                    <CreditCard size={14} /> Pagos
+                </button>
                 <button type="button" onClick={() => setInvitesOpen(true)}
                     className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-xs font-bold text-white hover:bg-white/10">
                     <Link2 size={14} /> Enlace para familia
@@ -198,6 +216,9 @@ export default function AdminMemorialsPage() {
                     </div>
                 </div>
             )}
+            {emailsOpen && <FamilyEmailsModal onClose={() => setEmailsOpen(false)} />}
+            {contractsOpen && <MemorialContractsModal onClose={() => setContractsOpen(false)} />}
+            {paymentsOpen && <MemorialPaymentsModal onClose={() => setPaymentsOpen(false)} />}
             {invitesOpen && <MemorialInvitesModal onClose={() => setInvitesOpen(false)} />}
 
 
@@ -277,7 +298,7 @@ export default function AdminMemorialsPage() {
                                         </span>
                                         {memorial.plan_price != null && memorial.plan_billing !== 'included' && (
                                             <span className="block mt-1 text-[10px] text-white/40" title="Precio congelado del contrato">
-                                                ${formatPrice(memorial.plan_price)} {memorial.plan_currency || 'USD'} {memorial.plan_billing === 'one_time' ? 'pago único' : '/ año'}
+                                                ${formatPrice(memorial.plan_price)} {memorial.plan_currency || 'USD'} {memorial.plan_billing === 'biennial' ? '· 2 años' : memorial.plan_billing === 'one_time' ? 'pago único' : '/ año'}{memorial.is_founder && ' · fundador'}
                                             </span>
                                         )}
                                     </TableCell>
@@ -287,7 +308,7 @@ export default function AdminMemorialsPage() {
                                                 {format(new Date(memorial.valid_until), 'dd MMM yyyy', { locale: es }).toUpperCase()}
                                             </div>
                                         ) : (
-                                            <span className="text-[10px] font-black text-white/20 uppercase tracking-widest">Perpetuo</span>
+                                            <span className="text-[10px] font-black text-white/20 uppercase tracking-widest">Sin fecha</span>
                                         )}
                                     </TableCell>
                                     <TableCell className="py-4">

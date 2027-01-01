@@ -2,17 +2,25 @@
 
 /**
  * «Regalos en el jardín»: lo que las visitas dejaron en jardin.vinzer.cl. El regalo ya se ve; su
- * nombre y mensaje solo cuando la familia los aprueba. No se muestra si no hay regalos.
+ * nombre y mensaje, cuando la familia los aprueba o al instante si ella lo activa. Se muestra si la
+ * mascota está en el jardín, aunque aún no haya regalos.
  * Backend: services/garden_gifts.py, /memorials/{uuid}/manage/gifts.
  */
 import { useEffect, useState } from 'react';
 import { Check, Gift, Loader2, Trash2 } from 'lucide-react';
 import type { Locale } from '@/lib/translations';
+import SwitchRow from './SwitchRow';
 import { cardClass, mutedClass, primaryBtn, secondaryBtn, titleClass } from './ui';
 
 type GardenGift = { id: string; kind: string; from: string | null; text: string | null; at: string; pending: boolean };
-type Data = { total: number; gifts: GardenGift[] };
-type Props = { uuid: string; accessKey: string; isDark: boolean; locale: Locale };
+type Data = { total: number; in_garden?: boolean; gifts: GardenGift[] };
+type Props = { uuid: string; accessKey: string; isDark: boolean; locale: Locale;
+    /** Los textos de los regalos nuevos se ven sin aprobarlos */
+    autoPublish: boolean;
+    onAutoPublishChange: (on: boolean) => void;
+    /** Cambia cuando la familia activa o retira su lugar: vuelve a leer */
+    refresh?: number;
+};
 
 /** Mismas claves que el jardín y garden_gifts.KINDS: [español, inglés, dibujo] */
 const KINDS: Record<string, [string, string, string]> = {
@@ -27,12 +35,13 @@ const KINDS: Record<string, [string, string, string]> = {
 };
 const STEP = 6;
 
-export default function GardenGiftsCard({ uuid, accessKey, isDark, locale }: Props) {
+export default function GardenGiftsCard({ uuid, accessKey, isDark, locale, autoPublish, onAutoPublishChange, refresh }: Props) {
     const es = locale === 'es';
     const url = `/api/internal/memorials/${uuid}/manage/gifts`;
     const [data, setData] = useState<Data | null>(null);
     const [shown, setShown] = useState(STEP);
     const [busy, setBusy] = useState<string | null>(null);
+    const [approvingAll, setApprovingAll] = useState(false);
     const [toRemove, setToRemove] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
 
@@ -43,11 +52,11 @@ export default function GardenGiftsCard({ uuid, accessKey, isDark, locale }: Pro
             .then((d) => { if (alive && d) setData(d); })
             .catch(() => undefined);
         return () => { alive = false; };
-    }, [url, accessKey]);
+    }, [url, accessKey, refresh]);
 
-    if (!data || data.total === 0) return null;
+    if (!data || (data.total === 0 && !data.in_garden)) return null;
 
-    const send = async (id: string, method: 'PATCH' | 'DELETE') => {
+    const send = async (id: string, method: 'PATCH' | 'DELETE'): Promise<boolean> => {
         setBusy(id);
         setError(null);
         try {
@@ -60,11 +69,21 @@ export default function GardenGiftsCard({ uuid, accessKey, isDark, locale }: Pro
             if (!r.ok) throw new Error(typeof j.detail === 'string' ? j.detail : '');
             setData(j);
             setToRemove(null);
+            return true;
         } catch (e) {
             setError((e instanceof Error && e.message) || (es ? 'No se pudo guardar. Inténtalo de nuevo.' : 'Could not save. Please try again.'));
+            return false;
         } finally {
             setBusy(null);
         }
+    };
+
+    const approveAll = async () => {
+        setApprovingAll(true);
+        for (const g of data.gifts.filter((x) => x.pending)) {
+            if (!(await send(g.id, 'PATCH'))) break;
+        }
+        setApprovingAll(false);
     };
 
     const pending = data.gifts.filter((g) => g.pending).length;
@@ -84,13 +103,30 @@ export default function GardenGiftsCard({ uuid, accessKey, isDark, locale }: Pro
                     ? (es
                         ? `${pending} ${pending === 1 ? 'regalo trae' : 'regalos traen'} un nombre o mensaje por aprobar. El regalo ya se ve en el jardín; sus palabras, cuando las apruebes.`
                         : `${pending} ${pending === 1 ? 'gift has' : 'gifts have'} a name or message to approve. The gift is already in the garden; its words appear once you approve them.`)
-                    : (es ? 'Lo que las visitas dejaron en su lugar.' : 'What visitors left at their place.')}
+                    : data.total === 0
+                        ? (es ? 'Todavía no hay regalos. Aquí verás lo que dejen las visitas.' : 'No gifts yet. You will see here what visitors leave.')
+                        : (es ? 'Lo que las visitas dejaron en su lugar.' : 'What visitors left at their place.')}
             </p>
-            <ul className="mt-4 space-y-3">
+            <SwitchRow
+                title={es ? 'Mostrar los mensajes de los regalos sin aprobarlos' : 'Show gift messages without approval'}
+                hint={autoPublish
+                    ? (es ? 'Se ven al instante para cualquier persona. Puedes quitar un regalo cuando quieras.' : 'Anyone can see them instantly. You can remove a gift at any time.')
+                    : (es ? 'Revisas el nombre y el mensaje antes de que se vean. El regalo aparece siempre.' : 'You review the name and message before they appear. The gift always appears.')}
+                checked={autoPublish}
+                onChange={onAutoPublishChange}
+                isDark={isDark}
+            />
+            {(pending > 1 || approvingAll) && (
+                <button type="button" onClick={approveAll} disabled={approvingAll || busy !== null} className={`${primaryBtn} mt-3 w-full disabled:opacity-60`}>
+                    {approvingAll ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <Check size={16} aria-hidden />}
+                    {approvingAll ? (es ? 'Aprobando…' : 'Approving…') : (es ? `Aprobar todos (${pending})` : `Approve all (${pending})`)}
+                </button>
+            )}
+            {visible.length > 0 && <ul className="mt-4 space-y-3">
                 {visible.map((g) => {
                     const [nameEs, nameEn, icon] = KINDS[g.kind] ?? [g.kind, g.kind, '🎁'];
                     const label = es ? nameEs : nameEn;
-                    const working = busy === g.id;
+                    const working = busy === g.id || approvingAll;
                     return (
                         <li key={g.id} className={`rounded-2xl border p-4 ${g.pending ? 'border-amber-500/40 bg-amber-500/[0.06]' : isDark ? 'border-white/10' : 'border-slate-200'}`}>
                             <div className="flex items-start gap-3">
@@ -128,7 +164,7 @@ export default function GardenGiftsCard({ uuid, accessKey, isDark, locale }: Pro
                         </li>
                     );
                 })}
-            </ul>
+            </ul>}
             {visible.length < data.gifts.length && (
                 <button type="button" onClick={() => setShown(visible.length + STEP)} className={`${secondaryBtn(isDark)} mt-3 w-full`}>
                     {es ? `Ver más (${data.gifts.length - visible.length})` : `See more (${data.gifts.length - visible.length})`}

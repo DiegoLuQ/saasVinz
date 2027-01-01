@@ -13,7 +13,7 @@ import { getMemorialBaseUrl } from '@/lib/publicUrls';
 import { getPublicMemorialPath } from '@/lib/memorialUrls';
 import { MEMORIAL_SCENARIOS, normalizeMemorialBg } from '@/lib/memorialDesign';
 import {
-    formatPrice, paidCredit, planWithScenario, scenariosOf, useMemorialPlans, type MemorialPlanFeatures,
+    formatPrice, paidCredit, priceForMemorial, planWithScenario, scenariosOf, useMemorialPlans, type MemorialPlanFeatures,
 } from '@/lib/memorialPlans';
 
 export interface AdminMemorial {
@@ -31,6 +31,11 @@ export interface AdminMemorial {
     plan_price?: number | null;
     plan_currency?: string | null;
     plan_billing?: string | null;
+    renewal_price?: number | null;
+    is_founder?: boolean;
+    /** Comparte el contrato de otro memorial (plan y vigencia se cambian en ese) */
+    principal_id?: number | null;
+    renewable?: boolean;
     plan: string | null;
     status: string;
     valid_until: string | null;
@@ -221,9 +226,11 @@ export default function EditMemorialDialog({ memorial, plans, onClose, onSaved, 
     // Solo al subir de plan (bajar no se cobra)
     const rank = (key: string) => vinzerPlans.findIndex((p) => p.key === key);
     const target = rank(form.plan) > rank(savedPlan) ? vinzerPlans[rank(form.plan)] : undefined;
-    const credit = target ? paidCredit({
-        price: memorial.plan_price, currency: memorial.plan_currency, billing: memorial.plan_billing, status: memorial.status,
-    }, target.currency) : 0;
+    const contract = {
+        price: memorial.plan_price, currency: memorial.plan_currency, billing: memorial.plan_billing, status: memorial.status, is_founder: memorial.is_founder,
+    };
+    const credit = target ? paidCredit(contract, target.currency) : 0;
+    const targetPrice = target ? priceForMemorial(target, contract) : 0;
 
     const changePlan = (key: string) => {
         const scenarios = scenariosOf(planFor(key)?.features);
@@ -254,7 +261,7 @@ export default function EditMemorialDialog({ memorial, plans, onClose, onSaved, 
         }
     };
 
-    // Pago de renovación confirmado: +1 año al precio congelado y correo a la familia
+    // Pago de renovación confirmado: +2 años (1 si el contrato es anual) al precio congelado y correo a la familia
     const renew = async () => {
         setRenewing(true);
         try {
@@ -343,8 +350,8 @@ export default function EditMemorialDialog({ memorial, plans, onClose, onSaved, 
                             </div>
                             {target && (
                                 <p className="rounded-lg bg-amber-400/10 px-3 py-2 text-sm text-amber-200">
-                                    Cobrar <b>${formatPrice(Math.max(0, target.price - credit))} {target.currency}</b>
-                                    {credit > 0 && ` (el plan vale $${formatPrice(target.price)} y ya pagó $${formatPrice(credit)})`}
+                                    Cobrar <b>${formatPrice(Math.max(0, targetPrice - credit))} {target.currency}</b>
+                                    {credit > 0 && ` (el plan vale $${formatPrice(targetPrice)} y ya pagó $${formatPrice(credit)})`}
                                 </p>
                             )}
                         </Section>
@@ -466,12 +473,12 @@ export default function EditMemorialDialog({ memorial, plans, onClose, onSaved, 
                                             <button type="button" onClick={() => patch({ valid_until: '' })} className="h-10 shrink-0 rounded-lg border border-white/10 px-3 text-xs font-semibold hover:bg-white/10">Quitar</button>
                                         )}
                                     </div>
-                                    <p className="text-xs text-white/40">{form.valid_until ? 'Después de esa fecha se muestra una versión reducida.' : 'Sin fecha: no vence nunca.'}</p>
-                                    {memorial.plan_billing === 'yearly' && (
+                                    <p className="text-xs text-white/40">{form.valid_until ? (memorial.plan_billing === 'biennial' ? 'Desde esa fecha tiene 90 días más completo; después, una versión reducida.' : 'Después de esa fecha se muestra una versión reducida.') : 'Sin fecha: no vence nunca.'}</p>
+                                    {!memorial.principal_id && (memorial.plan_billing === 'yearly' || memorial.renewable) && (
                                         <button type="button" onClick={renew} disabled={renewing}
-                                            title="Pago confirmado: suma 1 año al precio congelado y avisa a la familia"
+                                            title="Pago confirmado: extiende la vigencia al precio congelado y avisa a la familia"
                                             className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500/15 px-3 py-1.5 text-xs font-bold text-emerald-300 hover:bg-emerald-500/25 disabled:opacity-50">
-                                            {renewing ? <RefreshCw size={12} className="animate-spin" /> : <Calendar size={12} />} Renovar 1 año
+                                            {renewing ? <RefreshCw size={12} className="animate-spin" /> : <Calendar size={12} />} {memorial.plan_billing === 'yearly' ? 'Renovar 1 año' : `Renovar 2 años${memorial.renewal_price ? ` · $${formatPrice(memorial.renewal_price)}` : ''}`}
                                         </button>
                                     )}
                                 </div>

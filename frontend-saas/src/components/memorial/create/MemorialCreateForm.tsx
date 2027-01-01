@@ -10,15 +10,19 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Check, ChevronDown, Flower2, ImagePlus, Loader2, Snowflake, Star, Trash2, X } from "lucide-react";
 import PhotoCropModal from "@/components/memorial/create/PhotoCropModal";
+import FamilyNameField from "@/components/memorial/FamilyNameField";
+import PartialDateInput from "@/components/public/PartialDateInput";
+import { isFuturePartialDate, isValidPartialDate, partialAfter } from "@/lib/petDates";
 import { MEMORIAL_SCENARIOS, type MemorialScenarioId } from "@/lib/memorialDesign";
 import MemorialMelodyPicker, { type MelodyOption } from "@/components/tenant/memorials/MemorialMelodyPicker";
-import { formatPrice, planHighlights, scenariosOf, type MemorialBilling, type MemorialPlanFeatures } from "@/lib/memorialPlans";
+import { formatPrice, planHighlights, renewalText, scenariosOf, type MemorialBilling, type MemorialPlanFeatures } from "@/lib/memorialPlans";
 
 export interface MemorialSignupPlan {
     key: string;
     name: string;
     price: number;
     original_price?: number;
+    renewal_price?: number | null;
     discount_percent?: number;
     discount_label?: string | null;
     currency: string;
@@ -44,6 +48,8 @@ export interface MemorialCreateResult {
     pin: string;
     plan: string;
     status: "pending" | "active";
+    /** Se puede pagar en línea (Mercado Pago) */
+    online_payment?: boolean;
     url?: string;
 }
 
@@ -86,7 +92,6 @@ const phoneDigits = (v: string) => {
 /** 912345678 → «9 1234 5678»; otros largos, tal cual. */
 const formatPhone = (d: string) => (/^9\d{0,8}$/.test(d) ? [d.slice(0, 1), d.slice(1, 5), d.slice(5)].filter(Boolean).join(" ") : d);
 const isFree = (p?: { billing?: string | null } | null) => p?.billing === "included";
-const today = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
 const STEPS = ["Tu mascota", "Fotos", "Diseño", "Plan y datos"];
 
 const input = "w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-800 outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20";
@@ -116,6 +121,8 @@ export default function MemorialCreateForm({ options, initialPlan, onSubmit, sub
     /** Plan cuyas características están desplegadas. */
     const [openPlan, setOpenPlan] = useState<string | null>(null);
     const [family, setFamily] = useState({ name: "", email: "", phone: "" });
+    /** «Familia …», público y opcional. No es family.name, que es del cliente. */
+    const [gardenFamily, setGardenFamily] = useState("");
     const [inGarden, setInGarden] = useState(true);
     const [error, setError] = useState<string | null>(null);
     const [sending, setSending] = useState(false);
@@ -199,8 +206,8 @@ export default function MemorialCreateForm({ options, initialPlan, onSubmit, sub
             if (!NAME_RE.test(pet.name.trim().normalize("NFC"))) return "El nombre de tu mascota solo puede llevar letras, números y espacios.";
             if (!species) return "Escribe qué especie era.";
             if (!NAME_RE.test(species.normalize("NFC"))) return "La especie solo puede llevar letras, números y espacios.";
-            if ([pet.birth_date, pet.death_date].some((d) => d && (d > today() || d < "1950-01-01"))) return "Revisa las fechas: no pueden ser futuras ni anteriores a 1950.";
-            if (pet.birth_date && pet.death_date && pet.birth_date > pet.death_date) return "La fecha de nacimiento no puede ser posterior a la de partida.";
+            if ([pet.birth_date, pet.death_date].some((d) => d && (!isValidPartialDate(d) || isFuturePartialDate(d)))) return "Revisa las fechas: no pueden ser futuras ni anteriores a 1950.";
+            if (pet.birth_date && pet.death_date && partialAfter(pet.birth_date, pet.death_date)) return "La fecha de nacimiento no puede ser posterior a la de partida.";
         }
         if (s === 1 && !photos.length) return "Sube al menos una foto.";
         if (s === 3) {
@@ -233,6 +240,7 @@ export default function MemorialCreateForm({ options, initialPlan, onSubmit, sub
                 message: message.trim(),
                 plan,
                 garden: Boolean(options.garden) && inGarden,
+                garden_family: gardenFamily.trim(),
                 design: { scenario, theme, effect, melody_id: melodyId, melody_on: melodyOn },
             }));
             photos.forEach((p, i) => fd.append("photos", p.file, p.file.name || `foto-${i + 1}.webp`));
@@ -285,12 +293,12 @@ export default function MemorialCreateForm({ options, initialPlan, onSubmit, sub
                     </div>
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         <div>
-                            <label className={label}>Fecha de nacimiento</label>
-                            <input type="date" min="1950-01-01" max={today()} className={input} value={pet.birth_date} onChange={(e) => setPet({ ...pet, birth_date: e.target.value })} />
+                            <span className={label}>Fecha de nacimiento</span>
+                            <PartialDateInput tone="light" ariaLabel="Fecha de nacimiento" className={input} value={pet.birth_date} onChange={(v) => setPet((p) => ({ ...p, birth_date: v }))} />
                         </div>
                         <div>
-                            <label className={label}>Fecha de partida</label>
-                            <input type="date" min="1950-01-01" max={today()} className={input} value={pet.death_date} onChange={(e) => setPet({ ...pet, death_date: e.target.value })} />
+                            <span className={label}>Fecha de partida</span>
+                            <PartialDateInput tone="light" ariaLabel="Fecha de partida" className={input} value={pet.death_date} onChange={(v) => setPet((p) => ({ ...p, death_date: v }))} />
                         </div>
                     </div>
                     <div>
@@ -447,7 +455,8 @@ export default function MemorialCreateForm({ options, initialPlan, onSubmit, sub
                                             </span>
                                             <span className="block text-xs text-slate-500">
                                                 {free ? "Un memorial sencillo, publicado al instante"
-                                                    : p.days === null ? "Pago único, para siempre" : p.days >= 365 ? "Por 1 año" : "Por 1 mes"}
+                                                    : p.renewal_price && p.billing === "biennial" ? `2 años en línea. Renovación: ${renewalText(p.renewal_price, p.currency)}`
+                                                    : p.days === null ? "Pago único, sin vencimiento" : p.days >= 365 ? "Por 1 año" : "Por 1 mes"}
                                             </span>
                                             {!scenariosOf(p.features).includes(scenario) && (
                                                 <span className="mt-1 block text-[11px] font-semibold text-amber-800">
@@ -491,6 +500,8 @@ export default function MemorialCreateForm({ options, initialPlan, onSubmit, sub
                             <input type="tel" inputMode="numeric" className={input} maxLength={20} autoComplete="tel" value={formatPhone(family.phone)} onChange={(e) => setFamily({ ...family, phone: phoneDigits(e.target.value) })} placeholder="9 1234 5678" />
                         </div>
                     </div>
+                    <FamilyNameField value={gardenFamily} onChange={setGardenFamily}
+                        hint="Ejemplos: Familia Gómez & Pérez, Familia Chávez. Si agregas a otra de tus mascotas, podrán aparecer juntas como familia." />
                     {options.garden && (
                         <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-emerald-300 bg-emerald-50 p-4 text-sm text-emerald-950">
                             <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-emerald-700" checked={inGarden} onChange={(e) => setInGarden(e.target.checked)} />

@@ -8,8 +8,11 @@ Una mascota aparece si se cumple todo:
 - la familia lo activó en la gestión de su memorial (solo ella lo activa o lo retira) y el
   SuperAdmin no lo ocultó (`hidden_at`; services/garden_care.py);
 - el memorial no es privado y está activo (o vencido: se ve reducido);
-- es de un crematorio activo, no demo, cuyo plan incluye `configuracion:jardin` (ULTRA) y que
-  aceptó aparecer; o lo vendió Vinzer directo → jardín `general`, sin crematorio.
+- es de un crematorio de producción (no demo), o lo vendió Vinzer directo → jardín `general`.
+Para SUMARSE, además, el crematorio debe participar: activo, con `configuracion:jardin` en su plan
+(ULTRA) y habiendo aceptado. El lugar es perpetuo: si después deja de participar, sus mascotas siguen
+y la familia conserva todo; se va su cartel y su jardín toma el nombre de un lago
+(garden_lakes.py; docs/JARDIN_VISITAS.md, parte 2).
 Nunca se entregan datos de la familia, PIN, precios ni etapas del servicio. Del crematorio, solo lo
 de su cartel (`_space`, docs/JARDIN_CREMATORIO.md): nunca correo, RUT ni representante legal.
 """
@@ -28,7 +31,7 @@ from app import models
 from app.api.internal.memorials import models as mem
 from app.core.config import settings
 from app.core.tenant_context import apply_bypass_rls, clear_rls
-from app.services import (memorial_expiry, memorial_keepsakes, memorial_media, memorial_melodies,
+from app.services import (garden_lakes, memorial_expiry, memorial_keepsakes, memorial_media, memorial_melodies,
                           memorial_plans, memorial_timeline)
 from app.services.plan_features import tenant_has
 from app.utils import tz
@@ -78,6 +81,7 @@ def tenant_can(tenant) -> bool:
 
 
 def tenant_shown(tenant) -> bool:
+    """Participa hoy: tiene cartel y sus familias pueden sumarse."""
     return bool(tenant_can(tenant) and tenant.garden_accepted_at)
 
 
@@ -117,9 +121,17 @@ def set_accepted(db: Session, tenant_id: int, accepted: bool) -> dict:
 
 
 # --------------------------------------------------------------------------- familia
-def _garden_key(db: Session, memorial) -> str | None:
-    """Jardín que le toca, o None si su crematorio no participa."""
-    if memorial.id_tenant == direct_tenant_id(db):
+def _keeps_place(m, direct_id: int | None) -> bool:
+    """Un lugar ya creado vale aunque el crematorio se suspenda, baje de plan o retire su aceptación."""
+    return bool(m.tenant and (m.id_tenant == direct_id or m.tenant.environment == "production"))
+
+
+def _garden_key(db: Session, memorial, place) -> str | None:
+    """Jardín que le toca, o None si no puede sumarse. Quien ya tiene lugar siempre puede volver a él."""
+    direct_id = direct_tenant_id(db)
+    if place is not None and _keeps_place(memorial, direct_id):
+        return place.garden_key
+    if memorial.id_tenant == direct_id:
         return GENERAL
     return f"t{memorial.id_tenant}" if tenant_shown(memorial.tenant) else None
 
@@ -138,14 +150,15 @@ def place_url(memorial) -> str:
 
 def visit_url(db: Session, memorial) -> str | None:
     """Enlace «Visitar en el Jardín Vinzer» del memorial público: solo si hoy se ve de verdad en el
-    jardín (la familia lo activó, el crematorio participa y nadie lo ocultó)."""
+    jardín (la familia lo activó y nadie lo ocultó)."""
     place = _place(db, memorial) if enabled() else None
     return place_url(memorial) if place and place_status(db, memorial, place) == "visible" else None
 
 
 def family_status(db: Session, memorial) -> dict:
+    from app.services import memorial_emails
     place = _place(db, memorial)
-    key = _garden_key(db, memorial) if enabled() else None
+    key = _garden_key(db, memorial, place) if enabled() else None
     return {
         "available": key is not None,
         "authorized": bool(place and place.authorized),
@@ -154,6 +167,8 @@ def family_status(db: Session, memorial) -> dict:
         "hidden": bool(place and place.hidden_at),
         "is_private": bool(memorial.es_privado),
         "pending": memorial.status == mem.MemorialStatus.pending,
+        "digest": bool(place and place.digest),
+        "digest_available": bool(key and memorial_emails.email_of(memorial) and memorial_emails.config(db)["digest"]["enabled"]),
         "url": place_url(memorial),
     }
 
@@ -195,14 +210,14 @@ def assign_place(db: Session, memorial, key: str) -> None:
 def authorize_new(db: Session, memorial) -> None:
     """Memorial recién creado en Vinzer con la casilla del jardín marcada (viene marcada). Si espera
     el pago, se verá en el jardín al activarse. No hace commit."""
-    key = _garden_key(db, memorial) if enabled() else None
+    key = _garden_key(db, memorial, _place(db, memorial)) if enabled() else None
     if key:
         assign_place(db, memorial, key)
 
 
 def set_authorized(db: Session, memorial, authorized: bool) -> dict:
     if authorized:
-        key = _garden_key(db, memorial) if enabled() else None
+        key = _garden_key(db, memorial, _place(db, memorial)) if enabled() else None
         if key is None:
             raise HTTPException(409, "El Jardín Vinzer no está disponible para este memorial.")
         # Con el pago pendiente ya se puede elegir: se verá al activarse el memorial
@@ -234,8 +249,9 @@ def refresh_garden() -> None:
         threading.Thread(target=_post_refresh, daemon=True).start()
 
 
-# Datos del cartel: al cambiarlos por cualquier camino (Configuración, logo, SuperAdmin) se avisa.
-SPACE_FIELDS = ("name", "logo_url", "city", "region", "address", "phone", "social_media")
+# Datos del cartel, y lo que decide si participa: al cambiarlos por cualquier camino se avisa.
+SPACE_FIELDS = ("name", "logo_url", "city", "region", "address", "phone", "social_media",
+                "slug", "status", "environment", "subscription_plan_id")
 _CHANGED = "garden_space_changed"
 
 
@@ -261,14 +277,20 @@ def register() -> None:
     event.listen(SessionLocal, "after_rollback", lambda session: session.info.pop(_CHANGED, None))
 
 
+def group_in_garden(db: Session, memorial) -> bool:
+    """¿Él o alguna mascota de su contrato tiene un lugar autorizado? (pueden mostrarse como familia)."""
+    root = memorial.principal_id or memorial.id
+    return bool(enabled() and db.query(mem.GardenPlace.id).join(mem.Memorial, mem.Memorial.id == mem.GardenPlace.id_recuerdo).filter(
+        or_(mem.Memorial.id == root, mem.Memorial.principal_id == root), mem.GardenPlace.authorized.is_(True)).first())
+
+
 def notify(memorial) -> None:
-    """Cambió un memorial: solo se avisa si tiene un lugar autorizado en el jardín."""
+    """Cambió un memorial: solo se avisa si él o su familia están en el jardín."""
     if not enabled():
         return
     from sqlalchemy.orm import object_session
     db = object_session(memorial)
-    place = _place(db, memorial) if db is not None else None
-    if place is not None and place.authorized:
+    if db is not None and group_in_garden(db, memorial):
         refresh_garden()
 
 
@@ -331,7 +353,39 @@ def identity(m, place, plan) -> dict:
     }
 
 
-def _base(db: Session, m, place, plan, gifts: dict | None) -> dict:
+def _families(db: Session, rows: list) -> dict[int, dict]:
+    """{memorial: {name, members}} de las mascotas del mismo contrato que se ven hoy y que su familia
+    enlazó. `rows` = las visibles; la principal va primero, y si no se ve no se menciona."""
+    from app.services import memorial_contracts
+    groups: dict[int, list] = {}
+    for m, _ in rows:
+        groups.setdefault(m.principal_id or m.id, []).append(m)
+    groups = {root: sorted(pets, key=lambda m: (m.id != root, m.id)) for root, pets in groups.items() if len(pets) > 1}
+    heads = {pets[0].id: pets[0] for root, pets in groups.items() if pets[0].id == root}
+    missing = groups.keys() - heads.keys()
+    if missing:
+        heads.update({p.id: p for p in db.query(mem.Memorial).options(joinedload(mem.Memorial.memorial_plan))
+                      .filter(mem.Memorial.id.in_(missing))})
+    out = {}
+    for root, pets in groups.items():
+        if memorial_contracts.is_linked(heads[root]):
+            family = {"name": memorial_contracts.family_name(heads[root]), "members": [str(m.id_recuerdo) for m in pets]}
+            out.update({m.id: family for m in pets})
+    return out
+
+
+def _family_of(db: Session, m) -> dict | None:
+    from app.services import memorial_contracts
+    if not m.principal_id and not memorial_contracts.is_linked(m):
+        return None
+    root = m.principal_id or m.id
+    direct_id = direct_tenant_id(db)
+    rows = _query(db).filter(or_(mem.Memorial.id == root, mem.Memorial.principal_id == root)).all()
+    return _families(db, [(x, place) for x, place in rows if _shown(x, direct_id)]).get(m.id)
+
+
+def _base(db: Session, m, place, plan, gifts: dict | None, candles: dict | None, family: dict | None) -> dict:
+    from app.services import garden_candles
     from app.services.memorial_notifications import slugify
     features = memorial_plans.features_of(plan)
     melody = memorial_melodies.resolve(db, m.diseno) if _is_vinzer(plan) else None
@@ -349,12 +403,13 @@ def _base(db: Session, m, place, plan, gifts: dict | None) -> dict:
         "look": allowed_look(plan, place.look),
         "melody_url": melody["url"] if melody and melody["activa"] else None,
         **(gifts or {"gift_total": 0, "gifts": []}),
+        "candles": candles or garden_candles.NONE,
+        "family": family,
     }
 
 
 def _shown(m, direct_id: int | None) -> bool:
-    return bool(m.pet and m.tenant and _publishable(m)
-                and (m.id_tenant == direct_id or tenant_shown(m.tenant)))
+    return bool(m.pet and _publishable(m) and _keeps_place(m, direct_id))
 
 
 def in_space(db: Session, space: str):
@@ -390,29 +445,43 @@ def _query(db: Session):
                              mem.Memorial.es_privado.isnot(True), mem.Memorial.status.in_(VISIBLE_STATUS))
 
 
-def _space(t) -> dict:
-    """Jardín de un crematorio y los datos de su cartel. Lo que falta va en None y no se muestra."""
-    return {"id": t.slug, "slug": t.slug, "name": t.name, "city": t.city,
-            "logo_url": normalize_image_url(t.logo_url) if t.logo_url else None,
+def _space(t, lake: str | None) -> dict:
+    """Jardín de un crematorio y los datos de su cartel. Lo que falta va en None y no se muestra.
+    `lake` = ya no participa: solo ubica a sus mascotas, con el nombre de un lago y sin decir quién era.
+    `weather_city` es para el clima y la zona del paseo; nunca se muestra."""
+    base = {"id": t.slug, "slug": t.slug, "participating": lake is None, "weather_city": t.city}
+    if lake:
+        return {**base, "name": garden_lakes.display_name(lake),
+                **dict.fromkeys(("city", "logo_url", "region", "address", "whatsapp", "instagram", "website"))}
+    return {**base, "name": t.name, "city": t.city, "logo_url": normalize_image_url(t.logo_url) if t.logo_url else None,
             "region": (t.region or "").strip() or None, "address": (t.address or "").strip() or None,
             "whatsapp": public_whatsapp(t),
             "instagram": social(t, "instagram"), "website": social(t, "website")}
 
 
 def public_garden(db: Session) -> dict:
-    """Crematorios que aceptaron y mascotas visibles. Cruza crematorios: bypass solo durante la lectura."""
-    from app.services import garden_gifts
+    """Mascotas visibles, y los crematorios que participan o que ya no, pero tienen mascotas a la vista. Cruza crematorios: bypass solo durante la lectura."""
+    from app.services import garden_candles, garden_gifts
     apply_bypass_rls(db)
     try:
         direct_id = direct_tenant_id(db)
         tenants = (db.query(models.Tenant).options(joinedload(models.Tenant.subscription_plan))
                    .filter(models.Tenant.garden_accepted_at.isnot(None), models.Tenant.id != direct_id)
                    .order_by(models.Tenant.id).all())
-        spaces = [_space(t) for t in tenants if tenant_shown(t)]
         rows = _query(db).order_by(mem.GardenPlace.garden_key, mem.GardenPlace.plot).all()
         rows = [(m, place) for m, place in rows if _shown(m, direct_id)]
-        gifts = garden_gifts.recent_by_memorial(db, [m.id for m, _ in rows])
-        memorials = [_base(db, m, place, memorial_plans.plan_of(db, m), gifts.get(m.id)) for m, place in rows]
+        listed = {t.id: t for t in tenants if tenant_shown(t)}
+        listed.update({m.id_tenant: m.tenant for m, _ in rows if m.id_tenant != direct_id})
+        gone = [t for t in listed.values() if not tenant_shown(t)]
+        lakes = {t.id: t.garden_lake for t in gone}
+        if not all(lakes.values()):
+            lakes = garden_lakes.assign(list(lakes))
+        spaces = [_space(t, lakes.get(tid)) for tid, t in sorted(listed.items())]
+        ids = [m.id for m, _ in rows]
+        gifts, candles = garden_gifts.recent_by_memorial(db, ids), garden_candles.by_memorial(db, ids)
+        families = _families(db, rows)
+        memorials = [_base(db, m, place, memorial_plans.plan_of(db, m), gifts.get(m.id), candles.get(m.id), families.get(m.id))
+                     for m, place in rows]
         return {"spaces": spaces, "memorials": memorials}
     finally:
         clear_rls(db)
@@ -428,7 +497,7 @@ def visible_or_404(db: Session, recuerdo_uuid):
 
 def public_memorial(db: Session, recuerdo_uuid) -> dict:
     """Ficha completa; 404 si no debe aparecer."""
-    from app.services import garden_gifts
+    from app.services import garden_candles, garden_gifts
     apply_bypass_rls(db)
     try:
         m, place = visible_or_404(db, recuerdo_uuid)
@@ -447,7 +516,9 @@ def public_memorial(db: Session, recuerdo_uuid) -> dict:
             timeline = timeline[:memorial_timeline.EXPIRED_MOMENTS]
             videos, voices = [], []
         return {
-            **_base(db, m, place, plan, garden_gifts.recent_by_memorial(db, [m.id], limit=None).get(m.id)),
+            **_base(db, m, place, plan, garden_gifts.recent_by_memorial(db, [m.id], limit=None).get(m.id),
+                    garden_candles.by_memorial(db, [m.id]).get(m.id), _family_of(db, m)),
+            "gift_texts_open": garden_gifts.auto_publish(m),
             "photos": photos,
             "tributes": [{"author": d.mensajero, "text": d.mensaje} for d in tributes],
             "timeline": [{"date": date_label(date.fromisoformat(t["fecha"]), "day") if t["fecha"] else None,

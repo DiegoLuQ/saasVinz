@@ -30,9 +30,9 @@ from app import models
 from app.api.internal.memorials import models as mem_models
 from app.core.tenant_context import apply_bypass_rls, apply_tenant_rls
 from app.services import garden, memorial_melodies as melodies
-from app.services import memorial_pin, memorial_plans
-from app.utils import tz
+from app.services import memorial_contracts, memorial_pin, memorial_plans
 from app.utils.r2 import normalize_image_url
+from app.utils.partial_dates import parse_partial_date, validate_partial_date
 from app.utils.sanitize import sanitize_text
 
 logger = logging.getLogger(__name__)
@@ -74,13 +74,14 @@ def _pin() -> str:
 
 
 def available_plans(db: Session) -> list[dict]:
-    """Planes Vinzer activos (Recuerdo / Eterno / Infinito), con precio efectivo (con descuento) y límites actuales."""
+    """Planes Vinzer activos (Recuerdo / Eterno / Infinito), con el precio de hoy (fundador o normal) y sus límites."""
     out = []
+    camp = memorial_contracts.campaign(db)
     for p in memorial_plans.vinzer_plans(db):
-        d = memorial_plans.serialize(p)
-        d["price"] = d["final_price"]
+        d = memorial_contracts.public_price(memorial_plans.serialize(p), camp)
         d["max_images"] = d["features"]["max_images"]
-        d["days"] = None if p.billing == memorial_plans.BILLING_ONE_TIME else memorial_plans.YEAR_DAYS
+        d["days"] = {memorial_plans.BILLING_ONE_TIME: None, memorial_plans.BILLING_BIENNIAL: 2 * memorial_plans.YEAR_DAYS}.get(
+            p.billing, memorial_plans.YEAR_DAYS)
         out.append(d)
     return out
 
@@ -141,16 +142,20 @@ def _name(value, label: str, missing: str) -> str:
     return text
 
 
-def _parse_date(value) -> datetime | None:
-    if not value:
-        return None
-    try:
-        date = datetime.strptime(str(value), "%Y-%m-%d")
-    except ValueError:
-        raise HTTPException(400, "Fecha inválida (usa AAAA-MM-DD).")
-    if date.year < 1950 or date.date() > tz.get_now().date():
-        raise HTTPException(400, "Revisa las fechas: no pueden ser futuras ni anteriores a 1950.")
-    return date
+def _dates(pet: dict) -> dict:
+    """Fechas completas, «mes y año» (2015-03) o «solo año» (2015), con su precisión para la ficha."""
+    out, texts = {}, {}
+    for key, label in (("birth_date", "Fecha de nacimiento"), ("death_date", "Fecha de partida")):
+        try:
+            texts[key] = validate_partial_date(pet.get(key), label)
+        except ValueError as e:
+            raise HTTPException(400, f"{e}.")
+        out[key], out[f"{key}_precision"] = parse_partial_date(texts[key])
+    birth, death = texts["birth_date"], texts["death_date"]
+    # Se compara solo lo que se sabe de ambas: nacer en mayo de 2020 y partir «en 2020» es posible
+    if birth and death and birth[:len(death)] > death[:len(birth)]:
+        raise HTTPException(400, "La fecha de nacimiento no puede ser posterior a la de partida.")
+    return out
 
 
 def _check_photo(photo: UploadFile) -> None:
@@ -173,17 +178,17 @@ def _check_photo(photo: UploadFile) -> None:
         raise HTTPException(400, "Una de las fotos no se puede leer. Usa JPG, PNG o WebP.")
 
 
-def validate(db: Session, data: dict, photos: list[UploadFile]) -> dict:
-    """Valida y normaliza los datos del formulario. Lanza 400 con un mensaje claro."""
+def validate(db: Session, data: dict, photos: list[UploadFile], *, principal=None) -> dict:
+    """Valida y normaliza los datos del formulario. Lanza 400 con un mensaje claro.
+    `principal`: otra mascota de ese contrato (la familia y el plan ya se conocen)."""
     family, pet, design = (v if isinstance(v, dict) else {} for v in (data.get("family"), data.get("pet"), data.get("design")))
     out = {
         "pet_name": _name(pet.get("name"), "Nombre de la mascota", "Falta el nombre de la mascota."),
         "species": _limited(pet.get("species"), MAX_SPECIES, "Especie") or "Mascota",
-        "family_name": _name(family.get("name"), "Tu nombre", "Falta el nombre de la familia."),
+        "family_name": "" if principal else _name(family.get("name"), "Tu nombre", "Falta el nombre de la familia."),
         "email": _limited(family.get("email"), 160, "Correo").lower(),
         "phone": _limited(family.get("phone"), 20, "WhatsApp"),
-        "birth_date": _parse_date(pet.get("birth_date")),
-        "death_date": _parse_date(pet.get("death_date")),
+        **_dates(pet),
         "message": _limited(data.get("message"), MAX_MESSAGE, "Dedicatoria"),
         "plan": str(data.get("plan") or "").strip().lower(),
         # La casilla viene marcada en el formulario; sin el dato no se publica en el jardín
@@ -191,20 +196,18 @@ def validate(db: Session, data: dict, photos: list[UploadFile]) -> dict:
     }
     if not NAME_RE.match(out["species"]):
         raise HTTPException(400, "Especie: usa solo letras, números y espacios.")
-    if not EMAIL_RE.match(out["email"]):
+    if principal is None and not EMAIL_RE.match(out["email"]):
         raise HTTPException(400, "Correo inválido: ahí te llegará el PIN del memorial.")
-    if out["phone"]:
+    if out["phone"] and principal is None:
         digits = re.sub(r"\D", "", out["phone"])
         if re.match(r"^569\d{8}$", digits):  # llegó con +56: se guarda sin él
             digits = digits[2:]
         if not PHONE_RE.match(out["phone"]) or not 8 <= len(digits) <= MAX_PHONE:
             raise HTTPException(400, f"Revisa tu WhatsApp: solo números, hasta {MAX_PHONE}. Ejemplo: 9 1234 5678.")
         out["phone"] = digits
-    plan = _plan(db, out["plan"])
+    plan = memorial_plans.plan_of(db, principal) if principal else _plan(db, out["plan"])
     if not plan:
         raise HTTPException(400, "Elige uno de los planes disponibles.")
-    if out["birth_date"] and out["death_date"] and out["birth_date"] > out["death_date"]:
-        raise HTTPException(400, "La fecha de nacimiento no puede ser posterior a la de partida.")
 
     scenario = design.get("scenario") if design.get("scenario") in SCENARIOS else "normal"
     # Solo un escenario que incluya el plan elegido (Admin → Memoriales → Planes)
@@ -228,6 +231,11 @@ def validate(db: Session, data: dict, photos: list[UploadFile]) -> dict:
         "particulas": design.get("effect") if design.get("effect") in EFFECTS else effect_default,
         **({melodies.DISENO_KEY: melody} if melody else {}),
     }
+    # Público y opcional; `family.name` es el del cliente y nunca se muestra. No enlaza nada por sí solo.
+    if principal is None:
+        surname = memorial_contracts.clean_family_name(data.get("garden_family"))
+        if surname:
+            out["diseno"][memorial_contracts.FAMILY_NAME_KEY] = surname
 
     photos = [p for p in (photos or []) if p and p.filename]
     if not photos:
@@ -267,16 +275,25 @@ def _upload_photos(db: Session, photos: list[UploadFile], pet_name: str, tenant_
     return urls
 
 
-def create(db: Session, v: dict, *, source: str, activate: bool = False, invite=None) -> mem_models.Memorial:
-    """Crea cliente (o reutiliza el del mismo correo), mascota y memorial en el crematorio de Vinzer."""
+def create(db: Session, v: dict, *, source: str, activate: bool = False, invite=None, principal=None) -> mem_models.Memorial:
+    """Crea cliente (o reutiliza el del mismo correo), mascota y memorial en el crematorio de Vinzer.
+    `principal`: el memorial se une a ese contrato (mismo plan, vigencia y PIN), sin pago."""
     tid = memorial_tenant_id(db)
+    owner = None
+    if principal is not None:
+        apply_bypass_rls(db)  # el principal puede ser de un crematorio
+        owner = principal.pet.customer if principal.pet else None
+        v = {**v, "family_name": (owner.name if owner else None) or "Familia",
+             "email": ((owner.email if owner else None) or "").strip().lower(), "phone": (owner.phone if owner else None) or ""}
+        if owner is not None and owner.tenant_id != tid:
+            owner = None
     apply_tenant_rls(db, tid)
 
-    customer = db.query(models.Customer).filter(
+    customer = owner or (db.query(models.Customer).filter(
         models.Customer.tenant_id == tid, models.Customer.email == v["email"]
-    ).first()
+    ).first() if v["email"] else None)
     if not customer:
-        customer = models.Customer(tenant_id=tid, name=v["family_name"], email=v["email"], phone=v["phone"] or None)
+        customer = models.Customer(tenant_id=tid, name=v["family_name"], email=v["email"] or None, phone=v["phone"] or None)
         db.add(customer)
         db.flush()
     elif v["phone"] and not customer.phone:
@@ -294,13 +311,16 @@ def create(db: Session, v: dict, *, source: str, activate: bool = False, invite=
     urls = _upload_photos(db, v["photos"], v["pet_name"], tid)
     if pet:
         pet.species = v["species"]
-        pet.birth_date = v["birth_date"] or pet.birth_date
-        pet.death_date = v["death_date"] or pet.death_date
+        for key in ("birth_date", "death_date"):
+            if v[key]:
+                setattr(pet, key, v[key])
+                setattr(pet, f"{key}_precision", v[f"{key}_precision"])
         pet.image_url, pet.images = urls[0], urls
     else:
         pet = models.Pet(
             tenant_id=tid, customer_id=customer.id, name=v["pet_name"], species=v["species"],
             birth_date=v["birth_date"], death_date=v["death_date"], image_url=urls[0], images=urls,
+            birth_date_precision=v["birth_date_precision"], death_date_precision=v["death_date_precision"],
         )
         db.add(pet)
     db.flush()
@@ -318,10 +338,16 @@ def create(db: Session, v: dict, *, source: str, activate: bool = False, invite=
         main_image_url=urls[0],
     )
     # Precio congelado al momento de pedirlo; la vigencia corre al activarse
-    memorial_plans.assign(memorial, _plan(db, v["plan"]), start_period=False)
+    memorial_plans.assign(memorial, memorial_plans.plan_of(db, principal) if principal else _plan(db, v["plan"]), start_period=False)
     db.add(memorial)
     db.flush()
-    if activate:
+    if principal is not None:
+        memorial_contracts.check_can_add_pet(db, principal, lock=True)  # subir las fotos soltó el candado
+        memorial_contracts.join(db, memorial, principal)
+    elif activate and memorial.plan_billing in memorial_plans.PAID_BILLINGS:  # Admin: pago ya confirmado
+        done = memorial_contracts.confirm_purchase(db, memorial, memorial.memorial_plan)
+        memorial_contracts.record_manual(db, memorial, kind="new", amount=done["charge"], founder=done["founder"])
+    elif activate:
         activate_memorial(memorial)
     if v["garden"]:
         garden.authorize_new(db, memorial)
@@ -365,6 +391,7 @@ async def after_create(memorial_id: int, activated: bool) -> None:
 
     from app.api.internal.common.models import Notification, NotificationPriority, RecipientType
     from app.database import SessionLocal
+    from app.services import memorial_payments, mercadopago  # memorial_payments importa este módulo
     from app.services.email import notification_recipients, send_action_email
     from app.services.memorial_notifications import MEMORIAL_SENDER, _memorial_base_url, send_memorial_welcome_email
 
@@ -379,17 +406,23 @@ async def after_create(memorial_id: int, activated: bool) -> None:
         pet = m.pet
         customer = pet.customer
         plan = memorial_plans.plan_of(db, m)
-        period = {"yearly": " / año", "one_time": " pago único"}.get(m.plan_billing or "", "")
+        renewal = (f"{memorial_plans.price_text(m.renewal_price, m.plan_currency)} cada 2 años"
+                   if m.renewal_price is not None else None)
         if plan and plan.kind == memorial_plans.KIND_PARTNER:
             plan_label = "Gratis"
         else:
-            plan_label = (f"{plan.name} · {memorial_plans.price_text(m.plan_price, m.plan_currency)}{period}"
-                          if plan and m.plan_price is not None else (m.plan or "—"))
+            plan_label = m.plan or "—"
+            if plan and m.plan_price is not None:
+                price = ({"amount": m.plan_price, "founder": m.is_founder} if activated
+                         else memorial_contracts.price_for(db, m, plan))
+                plan_label = (f"{plan.name} · {memorial_plans.price_text(price['amount'], m.plan_currency)}"
+                              + (" (precio fundador)" if price["founder"] else ""))
         gestion = f"{_memorial_base_url()}/memorials/m/{m.id_recuerdo}/login"
 
         if activated:
             await send_memorial_welcome_email(db, m.id)
         elif customer and customer.email:
+            online = mercadopago.enabled()
             wa = _whatsapp_link(db, f"Hola, creé el memorial de {pet.name} (plan {plan_label}) y quiero coordinar el pago.")
             try:
                 await send_action_email(
@@ -399,15 +432,20 @@ async def after_create(memorial_id: int, activated: bool) -> None:
                     paragraphs=[
                         f"Hola, {(customer.name or '').split(' ')[0] or 'familia'}:",
                         f"Sabemos cuánto duele despedirse. Gracias por confiarnos algo tan valioso como el recuerdo de {pet.name}.",
-                        "Su memorial ya está creado, con las fotos y palabras que elegiste. Lo publicaremos en cuanto "
-                        "confirmemos el pago del plan; te escribiremos por WhatsApp para coordinarlo, sin apuro.",
+                        ("Su memorial ya está creado, con las fotos y palabras que elegiste. Se publicará solo en cuanto "
+                         "se confirme el pago del plan. Puedes hacerlo cuando quieras, sin apuro." if online else
+                         "Su memorial ya está creado, con las fotos y palabras que elegiste. Lo publicaremos en cuanto "
+                         "confirmemos el pago del plan; te escribiremos por WhatsApp para coordinarlo, sin apuro."),
                         "Mientras tanto puedes entrar con tu PIN y seguir cuidando cada detalle a tu ritmo.",
                     ],
-                    rows=[("En memoria de", pet.name), ("Plan", plan_label), ("Tu PIN", m.access_key or "—")],
+                    rows=[("En memoria de", pet.name), ("Plan", plan_label),
+                          *([("Incluye", "2 años en línea"), ("Renovación", renewal)] if renewal else []),
+                          ("Tu PIN", m.access_key or "—")],
                     image_url=m.main_image_url if (m.main_image_url or "").startswith("http") else None,
-                    button_label="Coordinar el pago por WhatsApp" if wa else "Entrar a mi memorial",
-                    button_url=wa or gestion,
-                    footer=f"Guarda este correo. Para entrar a tu memorial: {gestion}\n\nCon cariño, el equipo de Vinzer Memorial.",
+                    button_label=("Pagar con Mercado Pago" if online
+                                  else "Coordinar el pago por WhatsApp" if wa else "Entrar a mi memorial"),
+                    button_url=memorial_payments.pay_url(m) if online else (wa or gestion),
+                    footer=(f"¿Prefieres otra forma de pago? Escríbenos: {wa}\n\n" if online and wa else "") + f"Guarda este correo. Para entrar a tu memorial: {gestion}\n\nCon cariño, el equipo de Vinzer Memorial.",
                     kicker=MEMORIAL_SENDER,
                     from_name=MEMORIAL_SENDER,
                 )

@@ -67,6 +67,8 @@ def test_vencido_muestra_vista_reducida_y_no_recibe_mensajes(client, world, auth
 
 def test_pago_unico_no_vence(client, world, auth, db):
     m, _ = _vinzer_memorial(client, auth, db, plan="infinito", pet="Siempre")
+    m.plan_billing, m.valid_until = "one_time", None  # comprado antes de las renovaciones
+    db.commit()
     assert m.valid_until is None and memorial_expiry.is_expired(m) is False
     r = client.post(f"/api/internal/creator/memorials/{m.id}/renew", headers=auth("creator"))
     assert r.status_code == 400

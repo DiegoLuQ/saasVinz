@@ -50,7 +50,7 @@ def test_formulario_publico_crea_pendiente_y_avisa(client, world, db, sent_email
     out = r.json()
     assert out["status"] == "pending" and len(out["pin"]) == 6 and out["short_code"]
     m = db.query(mem_models.Memorial).filter(mem_models.Memorial.id_recuerdo == out["id_recuerdo"]).first()
-    assert m.status == mem_models.MemorialStatus.pending and m.plan == "recuerdo" and m.plan_price == 24990 and m.plan_billing == "one_time"
+    assert m.status == mem_models.MemorialStatus.pending and m.plan == "recuerdo" and m.plan_price == 28990 and m.plan_billing == "biennial"
     assert len(m.lista_imagenes) == 2
     assert m.pet.customer.phone == "922222222"  # sin el +56
     assert m.diseno["tipo_diseno"] == "altar" and m.diseno["origen"] == "web"
@@ -89,7 +89,7 @@ def test_invitacion_un_solo_uso_y_activacion(client, world, auth, db, sent_email
     assert p.status_code == 200, p.text
     db.expire_all()
     m = db.get(mem_models.Memorial, m.id)
-    assert m.status == mem_models.MemorialStatus.active and m.valid_until is None  # infinito = pago único
+    assert m.status == mem_models.MemorialStatus.active and m.valid_until  # 2 años
     assert len(sent_emails) == 1  # bienvenida con enlace + PIN
 
 
@@ -98,7 +98,7 @@ def test_admin_crea_activo_y_solo_creator(client, world, auth, db):
                     files=[_photo()], headers=auth("creator"))
     assert r.status_code == 200, r.text
     m = db.query(mem_models.Memorial).filter(mem_models.Memorial.id_recuerdo == r.json()["id_recuerdo"]).first()
-    assert m.status == mem_models.MemorialStatus.active and m.valid_until is None  # pago único
+    assert m.status == mem_models.MemorialStatus.active and m.valid_until  # 2 años
     assert m.diseno["origen"] == "admin"
     assert client.post("/api/internal/creator/memorials/new", data={"data": _data()}, files=[_photo()],
                        headers=auth("a")).status_code in (401, 403)
@@ -148,7 +148,7 @@ def test_campos_protegidos(client, world):
     assert "WhatsApp" in detail(family={**family, "phone": "llámame"})
     assert "WhatsApp" in detail(family={**family, "phone": "123"})
     assert "WhatsApp" in detail(family={**family, "phone": "12345678901"})
-    assert "fechas" in detail(pet={**pet, "death_date": "2999-01-01"})
+    assert "futura" in detail(pet={**pet, "death_date": "2999-01-01"})
     # Un archivo que dice ser imagen y no lo es
     assert "JPG" in detail(photo=("photos", ("a.png", b"<script>alert(1)</script>", "image/png")))
 

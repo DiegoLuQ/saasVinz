@@ -54,7 +54,7 @@ def _vinzer_welcome(memorial: mem_models.Memorial, first_name: str, pin: str) ->
     own = (memorial.msg_despedida or "").strip()
     return {
         "subject": f"🕊️ El recuerdo de {name} ya tiene su lugar",
-        "title": f"{name} ya tiene un lugar para siempre",
+        "title": f"{name} ya tiene su lugar",
         "paragraphs": [
             f"Hola, {first_name}:",
             f"Sabemos cuánto duele despedirse, y que la casa se siente distinta sin {name}. Gracias por confiarnos algo tan valioso como su recuerdo.",
@@ -110,33 +110,60 @@ def _get_customer(memorial: mem_models.Memorial) -> models.Customer | None:
     return None
 
 
+SAMPLE_NOTE = "Imagen de ejemplo. El diseño cambia según el plan del memorial."
+
+
 def memorial_link_cards(db: Session, memorial: mem_models.Memorial, urls: dict[str, str]) -> list[dict]:
-    """Botones del correo: compartir el memorial, su lugar en el jardín (si se ve) y administrarlo."""
+    """Recuadros del correo: qué es el memorial, el jardín (solo si esta familia lo tiene disponible) y compartir.
+
+    El jardín aparece cuando está publicado y, en memoriales de crematorios, si el crematorio participa
+    (plan con `configuracion:jardin`, ULTRA, y aceptó). Lo decide `garden.family_status`, como en gestión.
+    """
     from urllib.parse import quote
 
     from app.services import garden
     name, url = memorial.pet.name, urls["public_url"]
+    images = f"{settings.FRONTEND_URL.rstrip('/')}/images/memorial-guia"
+    how = f"{_memorial_base_url()}/como-funciona"
     share = f"Este es el memorial de {name}. Puedes encenderle una velita y dejarle un mensaje: {url}"
     cards = [{
+        "title": "¿Qué es el memorial?",
+        "text": f"Una página en internet para recordar a {name}. Se abre desde cualquier celular o computador.",
+        "image_url": f"{images}/memorial.jpg", "image_note": SAMPLE_NOTE,
+        "steps": [
+            "Entra con tu PIN. Solo tu familia puede administrarlo.",
+            "Elige sus fotos, sus palabras y el diseño.",
+            "Compártelo: quienes le quisieron podrán encenderle una vela y dejarle un mensaje. Tú apruebas los mensajes.",
+        ],
+        "buttons": [{"label": "Administrar con mi PIN", "url": urls["portal_url"], "bg": "#0A192F"}],
+        "link": {"label": "Ver cómo funciona", "url": how},
+    }]
+    st = garden.family_status(db, memorial)
+    if st["available"] and not st["hidden"] and (st["visible"] or not st["is_private"]):
+        visible = st["visible"]
+        cards.append({
+            "title": f"{name} tiene un lugar en el Jardín Vinzer" if visible else "¿Qué es el Jardín Vinzer?",
+            "text": f"Un jardín en 3D donde {name} {'tiene' if visible else 'puede tener'} su propio lugar, con su foto y un árbol. "
+                    "Se recorre desde el celular o el computador. Es gratis y puedes retirarlo cuando quieras.",
+            "image_url": f"{images}/jardin.jpg", "image_note": SAMPLE_NOTE,
+            "steps": [
+                "Ya está en el jardín: cualquier persona puede visitarlo." if visible
+                else f"Entra con tu PIN y activa «Un lugar para {name} en el jardín».",
+                "Elige su árbol desde el mismo jardín, con tu PIN.",
+                "Visítalo cuando quieras. Otras personas pueden encenderle una vela o dejarle un regalo.",
+            ],
+            "buttons": [{"label": "Visitar su lugar", "url": st["url"], "bg": "#047857"} if visible
+                        else {"label": "Darle un lugar en el jardín", "url": urls["portal_url"], "bg": "#047857"}],
+            "link": {"label": "Ver cómo es el jardín", "url": f"{how}#jardin"},
+        })
+    cards.append({
         "title": f"Comparte el memorial de {name}",
-        "text": "Así sus seres queridos podrán visitarlo, encenderle una velita y dejarle un mensaje.",
+        "text": "Envía el enlace a quienes también le quisieron.",
         "buttons": [
             {"label": "Compartir por WhatsApp", "url": f"https://wa.me/?text={quote(share)}", "bg": "#128C7E"},
             {"label": "Compartir en Facebook", "url": f"https://www.facebook.com/sharer/sharer.php?u={quote(url, safe='')}", "bg": "#1558B0"},
             {"label": "Compartir por correo", "url": f"mailto:?subject={quote(f'El memorial de {name}')}&body={quote(share)}", "bg": "#475569"},
         ],
-    }]
-    garden_url = garden.visit_url(db, memorial)
-    if garden_url:
-        cards.append({
-            "title": f"{name} tiene un lugar en el Jardín Vinzer",
-            "text": "Un jardín en 3D donde cualquiera puede caminar y visitar su lugar. Puedes retirarlo cuando quieras desde la administración.",
-            "buttons": [{"label": "Visitar su lugar", "url": garden_url, "bg": "#047857"}],
-        })
-    cards.append({
-        "title": "Administra el memorial",
-        "text": "Entra con tu PIN para aprobar mensajes, cambiar sus fotos y su diseño.",
-        "buttons": [{"label": "Administrar con mi PIN", "url": urls["portal_url"], "bg": "#0A192F"}],
     })
     return cards
 
@@ -170,29 +197,17 @@ async def send_memorial_welcome_email(
     pin = memorial.access_key or "------"
     first_name = _first_name(customer.name if customer else None)
 
-    subject = f"🕊️ El memorial digital de {pet.name} ya está en línea · {tenant.name}"
-    title = f"El santuario conmemorativo de {pet.name} está listo"
-
+    subject = f"🕊️ El memorial de {pet.name} ya está en línea · {tenant.name}"
+    title = f"{pet.name} ya tiene su memorial"
     paragraphs = [
         f"Hola, {first_name}:",
-        f"Con profundo respeto y cariño, hemos preparado un espacio digital en el portal conmemorativo memorial.vinzer.cl para honrar y preservar el recuerdo inolvidable de {pet.name}.",
-        f"En este santuario virtual, tu familia y seres queridos podrán visitar su altar, encender velitas perpetuas y dejar palabras de afecto y homenaje en su honor.",
-        f"Tu código PIN privado de gestión familiar es: {pin}",
-        "Con este código puedes ingresar como administrador para moderar dedicatorias recibidas (aprobar o eliminar mensajes), cambiar el diseño y seleccionar sus fotos preferidas.",
-        "Además, en memorial.vinzer.cl podrás conocer todas las opciones para enriquecer aún más su memorial: agregar su historia de vida (línea de tiempo), recuerdos en video y audio con su voz, o solicitar una placa conmemorativa con código QR para su ánfora.",
+        f"Con mucho cariño preparamos un memorial digital para {pet.name}: un rincón en internet para volver a sus fotos "
+        "y a las palabras de quienes le quisieron.",
+        "Guarda este correo: con tu PIN, tu familia lo administra cuando quiera.",
     ]
-
-    support_info = f"{tenant.email or ''} · WhatsApp: {tenant.phone or ''} · Portal: memorial.vinzer.cl"
-    footer = (
-        f"Con todo nuestro cariño y respeto,\nEl equipo de {tenant.name}.\n"
-        f"En caso de consultas o para conocer más opciones de memoriales y homenajes, puedes responder a este correo o visitar memorial.vinzer.cl."
-    )
-
-    rows = [
-        ("Mascota", pet.name),
-        ("Código PIN", pin),
-        ("Portal Conmemorativo", "memorial.vinzer.cl"),
-    ]
+    footer = (f"Si tienes dudas, responde este correo{f' o escríbenos al {tenant.phone}' if tenant.phone else ''}.\n"
+              f"Con cariño, el equipo de {tenant.name}.")
+    rows = [("En memoria de", pet.name), ("Tu PIN", pin)]
 
     photo_url = memorial.main_image_url or (pet.image_url if pet else None)
     if photo_url and not photo_url.startswith(("http://", "https://")):
@@ -202,13 +217,13 @@ async def send_memorial_welcome_email(
         "subject": subject,
         "title": title,
         "paragraphs": paragraphs,
-        "button_label": f"🕊️ Visitar el Memorial de {pet.name}",
+        "button_label": f"🕊️ Visitar a {pet.name}",
         "footer": footer,
         "kicker": f"Memorial Digital · {tenant.name}",
         "brand": tenant_brand(tenant),
         "reply_to": tenant.email or None,
         "rows": rows,
-        "preheader": f"Un espacio eterno para recordar y honrar a {pet.name} en memorial.vinzer.cl.",
+        "preheader": f"Aquí están el enlace y el PIN del memorial de {pet.name}.",
     }
     try:
         await send_action_email(
@@ -218,6 +233,8 @@ async def send_memorial_welcome_email(
             image_url=photo_url,
             **content,
         )
+        memorial.credentials_sent_at = tz.get_now()
+        db.commit()
         return {"sent": True, "email": target_email}
     except Exception as e:
         logger.error(f"Error enviando correo de bienvenida de memorial {memorial_id}: {e}")
@@ -386,116 +403,71 @@ async def send_dedication_notification_email(
         return {"sent": False, "reason": str(e)}
 
 
-async def check_and_send_anniversary_reminders(db: Session) -> dict:
+async def check_and_send_anniversary_reminders(db: Session, now: datetime | None = None) -> dict:
     """
-    Tarea programada (diaria):
-    Revisa los memoriales activos cuya fecha de fallecimiento (death_date) coincida
-    con el día y mes actual, y envía un correo conmemorativo ("Hoy se cumple X año...").
+    Aniversario de la partida, una vez al año por memorial activo. Se activa y se le fija la hora en
+    Admin → Memoriales → «Correos a familias» (services/memorial_emails.py).
+    Solo si se conoce el día exacto: con «mes y año» o «solo año» no se envía nada. Quien partió un
+    29 de febrero lo recibe el 28 en los años no bisiestos.
     """
-    now_dt = tz.get_now()
-    current_month = now_dt.month
-    current_day = now_dt.day
-    current_year = now_dt.year
+    from calendar import isleap
 
-    # Buscar mascotas con death_date en este mismo mes y día, pero de años anteriores
-    matching_pets = db.query(models.Pet).filter(
-        models.Pet.death_date.isnot(None),
-        extract("month", models.Pet.death_date) == current_month,
-        extract("day", models.Pet.death_date) == current_day,
-        extract("year", models.Pet.death_date) < current_year,
-    ).all()
-
-    if not matching_pets:
+    from app.services import garden, memorial_emails
+    now = now or tz.get_now()
+    cfg = memorial_emails.config(db)["anniversary"]
+    if not (cfg["enabled"] and memorial_emails.in_window(cfg["hour"], now)):
         return {"processed": 0, "sent": 0}
-
-    pet_ids = [p.id for p in matching_pets]
-    memorials = db.query(mem_models.Memorial).options(
-        joinedload(mem_models.Memorial.pet).joinedload(models.Pet.customer),
-        joinedload(mem_models.Memorial.tenant),
-    ).filter(
-        mem_models.Memorial.id_mascota.in_(pet_ids),
-        mem_models.Memorial.status == mem_models.MemorialStatus.active,
-    ).all()
-
+    P, M = models.Pet, mem_models.Memorial
+    days = [now.day] + ([29] if (now.month, now.day) == (2, 28) and not isleap(now.year) else [])
+    memorials = (
+        db.query(M).join(P, P.id == M.id_mascota)
+        .options(joinedload(M.pet).joinedload(P.customer), joinedload(M.tenant))
+        .filter(M.status == mem_models.MemorialStatus.active, P.death_date.isnot(None), P.death_date_precision == "day",
+                extract("month", P.death_date) == now.month, extract("day", P.death_date).in_(days),
+                extract("year", P.death_date) < now.year)
+        .order_by(M.id).all()
+    )
     sent_count = 0
-
     for memorial in memorials:
-        pet = memorial.pet
-        if not pet or not pet.death_date:
+        design = memorial.diseno or {}
+        target_email = memorial_emails.email_of(memorial)
+        if (design.get("last_anniversary_notified_year") == now.year or design.get(memorial_emails.NO_ANNIVERSARY_KEY)
+                or not target_email or not memorial.tenant):
             continue
-
-        death_year = pet.death_date.year
-        years = current_year - death_year
-        if years < 1:
-            continue
-
-        # Evitar enviar más de una vez en el mismo año
-        diseno = memorial.diseno if isinstance(memorial.diseno, dict) else {}
-        if diseno.get("last_anniversary_notified_year") == current_year:
-            continue
-
-        customer = _get_customer(memorial)
-        target_email = (customer.email if customer else "").strip()
-        if not target_email:
-            continue
-
-        tenant = memorial.tenant
-        if not tenant:
-            continue
-
-        urls = build_memorial_urls(memorial, tenant)
-        first_name = _first_name(customer.name if customer else None)
+        name, years = memorial.pet.name, now.year - memorial.pet.death_date.year
         year_str = f"{years} año" if years == 1 else f"{years} años"
-
-        subject = f"🌈🕊️ En memoria de {pet.name}: hoy se cumple {year_str} de su partida"
-        title = f"Hoy recordamos con amor a {pet.name}"
-
-        paragraphs = [
-            f"Hola {first_name}:",
-            f"Hoy se cumple {year_str} desde que {pet.name} cruzó el puente del arcoíris y se convirtió en un angelito.",
-            "Sabemos que el amor verdadero trasciende el tiempo y que su huella permanece imborrable en tu corazón y en cada recuerdo que compartieron juntos.",
-            "En este día especial, te acompañamos con nuestro más cálido afecto. Te invitamos a visitar su santuario conmemorativo, encender una velita en su honor y revivir los hermosos momentos de alegría que llenaron sus vidas.",
-        ]
-
-        footer = (
-            f"Con todo nuestro cariño, el equipo de {tenant.name}. "
-            f"En caso de consultas sobre su santuario digital, puedes responder a este correo o escribir a contacto@vinzer.cl."
-        )
-
-        rows = [
-            ("Angelito", pet.name),
-            ("Tiempo en el cielo", year_str),
-            ("Soporte", "contacto@vinzer.cl"),
-        ]
-
+        garden_url = garden.visit_url(db, memorial)
         try:
             await send_action_email(
                 to=target_email,
-                subject=subject,
-                title=title,
-                paragraphs=paragraphs,
-                button_label=f"Visitar Santuario de {pet.name}",
-                button_url=urls["public_url"],
-                footer=footer,
-                kicker=f"Aniversario Luctuoso · {tenant.name}",
-                brand=tenant_brand(tenant),
-                reply_to=tenant.email or None,
-                rows=rows,
+                subject=f"🌈🕊️ En memoria de {name}: hoy se cumple {year_str} de su partida"
+                        if years == 1 else f"🌈🕊️ En memoria de {name}: hoy se cumplen {year_str} de su partida",
+                title=f"Hoy recordamos con amor a {name}",
+                paragraphs=[
+                    f"Hola, {_first_name(_get_customer(memorial).name)}:",
+                    f"Hoy se {'cumple' if years == 1 else 'cumplen'} {year_str} desde que {name} cruzó el puente del arcoíris.",
+                    "Su huella sigue en tu corazón y en cada recuerdo que compartieron.",
+                    "En este día especial te acompañamos con cariño. Puedes visitar su memorial y encenderle una velita.",
+                ],
+                button_label=f"Visitar el memorial de {name}",
+                button_url=build_memorial_urls(memorial, memorial.tenant)["public_url"],
+                link_cards=[{
+                    "title": f"{name} también está en el Jardín Vinzer", "text": "Puedes caminar hasta su lugar cuando quieras.",
+                    "buttons": [{"label": "Visitar su lugar en el jardín", "url": garden_url, "bg": "#047857"}],
+                }] if garden_url else None,
+                footer=f"Con todo nuestro cariño, {memorial_emails.signature(memorial)}.",
+                image_url=memorial_emails.photo_of(memorial),
+                unsubscribe=memorial_emails.unsubscribe_link(memorial, memorial_emails.ANNIVERSARY),
+                **memorial_emails.sender(memorial),
             )
-
-            # Marcar que ya se envió este año
-            diseno["last_anniversary_notified_year"] = current_year
-            memorial.diseno = diseno
-            flag_modified(memorial, "diseno")
-            db.commit()
-
-            sent_count += 1
-            from app.services.email import BATCH_EMAIL_DELAY_SECONDS
-            if BATCH_EMAIL_DELAY_SECONDS > 0:
-                await asyncio.sleep(BATCH_EMAIL_DELAY_SECONDS)
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 - se reintenta en la próxima revisión
             logger.error(f"Error enviando correo de aniversario de memorial {memorial.id}: {e}")
-
+            continue
+        db.refresh(memorial)  # la familia pudo guardar su diseño mientras salía el correo
+        memorial.diseno = {**(memorial.diseno or {}), "last_anniversary_notified_year": now.year}
+        db.commit()
+        sent_count += 1
+        await memorial_emails._pause()
     return {"processed": len(memorials), "sent": sent_count}
 
 
@@ -505,22 +477,24 @@ MEMORIAL_ADVISORY_LOCK_ID = 815003  # backups 815001, saldo IA 815002, google_re
 
 
 async def memorial_anniversary_scheduler_loop() -> None:
-    """Revisa periodicamente si es horario de manana (09:00 - 12:00 CLT) para enviar aniversarios."""
+    """Cada hora: aniversarios (a su hora) y avisos de vencimiento (de 09:00 a 12:59 en Chile)."""
     while True:
         try:
             from sqlalchemy import text
             from app.database import SessionLocal
             from app.core.tenant_context import apply_bypass_rls
             now_dt = tz.get_now()
-            if 9 <= now_dt.hour <= 12:
+            # El aniversario tiene su propia hora (la revisa check_and_send_anniversary_reminders)
+            if 8 <= now_dt.hour <= 23:
                 db = SessionLocal()
                 try:
                     apply_bypass_rls(db)
                     if db.execute(text("SELECT pg_try_advisory_lock(:id)"), {"id": MEMORIAL_ADVISORY_LOCK_ID}).scalar():
                         try:
                             await check_and_send_anniversary_reminders(db)
-                            from app.services.memorial_expiry import send_expiry_notices
-                            await send_expiry_notices(db)
+                            if 9 <= now_dt.hour <= 12:
+                                from app.services.memorial_expiry import send_expiry_notices
+                                await send_expiry_notices(db)
                         finally:
                             db.execute(text("SELECT pg_advisory_unlock(:id)"), {"id": MEMORIAL_ADVISORY_LOCK_ID})
                             db.commit()

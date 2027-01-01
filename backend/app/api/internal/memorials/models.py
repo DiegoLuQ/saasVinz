@@ -33,7 +33,10 @@ class MemorialPlan(Base):
     # Planes de memorial (app/services/memorial_plans.py): vinzer | partner | legacy
     kind = Column(String(20), nullable=False, default="legacy", server_default="legacy")
     currency = Column(String(3), nullable=False, default="USD", server_default="USD")
-    billing = Column(String(20), nullable=True)  # yearly | one_time | included
+    billing = Column(String(20), nullable=True)  # biennial | yearly | one_time | included
+    # Primeros 100 memoriales pagados y renovación cada 2 años (services/memorial_contracts.py)
+    founder_price = Column(Float, nullable=True)
+    renewal_price = Column(Float, nullable=True)
     description = Column(String(300), nullable=True)
     highlight = Column(Boolean, nullable=False, default=False, server_default="false")
     sort_order = Column(Integer, nullable=False, default=0, server_default="0")
@@ -67,6 +70,12 @@ class Memorial(Base):
     plan_billing = Column(String(20), nullable=True)
     # valid_until para el que ya se envió el aviso «vence en 1 mes» (uno por vigencia)
     expiry_notice_for = Column(DateTime, nullable=True)
+    # Último correo a la familia con el enlace y el PIN; NULL = aún no se le envían (aviso en el panel)
+    credentials_sent_at = Column(DateTime(timezone=True), nullable=True)
+    renewal_price = Column(Float, nullable=True)  # congelado al contratar
+    is_founder = Column(Boolean, nullable=False, default=False, server_default="false")
+    # Otra mascota del mismo contrato: el memorial que tiene el plan y la vigencia
+    principal_id = Column(Integer, ForeignKey("rec_recuerdos.id", ondelete="SET NULL"), nullable=True, index=False)
     
     # --- Columnas heredadas de Polar.sh (retirado 2026-12-09; vacías, sin uso salvo polar_cancel_at_period_end = renovación cancelada) ---
     polar_customer_id = Column(String, nullable=True)
@@ -74,6 +83,10 @@ class Memorial(Base):
     subscription_status = Column(String, nullable=True) # active, past_due, canceled, incomplete
     current_period_end = Column(DateTime, nullable=True)
     polar_cancel_at_period_end = Column(Boolean, default=False)
+
+    @property
+    def credentials_sent(self) -> bool:
+        return self.credentials_sent_at is not None
 
     @property
     def is_premium(self):
@@ -266,6 +279,9 @@ class GardenPlace(Base):
     authorized_at = Column(DateTime(timezone=True), nullable=True)
     hidden_at = Column(DateTime(timezone=True), nullable=True)  # lo ocultó el SuperAdmin; `authorized` es solo de la familia
     look = Column(JSON, nullable=True)  # {"tree", "flowers"}
+    # Resumen diario por correo: solo si la familia lo pide (services/memorial_emails.py)
+    digest = Column(Boolean, nullable=False, default=False, server_default="false")
+    digest_sent_at = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), default=tz.get_now)
 
 
@@ -284,6 +300,17 @@ class GardenGift(Base):
     created_at = Column(DateTime(timezone=True), nullable=False, default=tz.get_now)
 
 
+class GardenWish(Base):
+    """Deseo del lago del Jardín Vinzer (services/garden_wishes.py). Sin nombre ni memorial."""
+    __tablename__ = "rec_garden_wishes"
+    __table_args__ = (Index("ix_rec_garden_wishes_list", "approved", "created_at"),)
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    message = Column(String(140), nullable=False)
+    approved = Column(Boolean, nullable=False, default=False, server_default="false")
+    ip_hash = Column(String(64), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=tz.get_now)
+
+
 class MemorialMedia(Base):
     """Video o audio de voz del memorial (planes con max_videos / max_voice: Infinito 1 + 1, 30 s).
     Sin relationship en Memorial: el borrado lo resuelve el ON DELETE CASCADE."""
@@ -297,3 +324,49 @@ class MemorialMedia(Base):
     titulo = Column(String(80), nullable=True)
     media_id = Column(Integer, nullable=True)  # web_media_library.id
     created_at = Column(DateTime(timezone=True), default=tz.get_now)
+
+
+class FounderSlot(Base):
+    """Cupo del precio fundador (services/memorial_contracts.py): reservado mientras se paga y usado al
+    confirmarse. Si se borra el memorial, el cupo sigue usado."""
+    __tablename__ = "rec_founder_slots"
+    id = Column(Integer, primary_key=True)
+    id_recuerdo = Column(Integer, ForeignKey("rec_recuerdos.id", ondelete="SET NULL"), nullable=True, unique=True)
+    plan_key = Column(String(50), nullable=False)
+    reserved_until = Column(DateTime(timezone=True), nullable=True)
+    used_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=tz.get_now, nullable=False)
+
+
+class MemorialPayment(Base):
+    """Pago de un memorial: en línea o confirmado a mano (`method`) (services/memorial_payments.py). Su id es el `external_reference`
+    de Mercado Pago. Si se borra el memorial, el registro queda sin él."""
+    __tablename__ = "rec_payments"
+    __table_args__ = (
+        Index("ix_rec_payments_memorial", "id_recuerdo", "created_at"),
+        Index("ix_rec_payments_status", "status", "created_at"),
+    )
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    id_recuerdo = Column(Integer, ForeignKey("rec_recuerdos.id", ondelete="SET NULL"), nullable=True)
+    kind = Column(String(10), nullable=False)  # new | upgrade | renewal
+    plan_key = Column(String(50), nullable=False)
+    plan_name = Column(String(80), nullable=False)
+    from_plan = Column(String(80), nullable=True)
+    pet_name = Column(String(120), nullable=False)
+    amount = Column(Integer, nullable=False)  # congelado al crear el cobro
+    currency = Column(String(3), nullable=False)
+    status = Column(String(12), nullable=False)  # created | pending | approved | rejected | cancelled | refunded | review
+    status_detail = Column(String(300), nullable=True)
+    mp_preference_id = Column(String(100), nullable=True)
+    mp_payment_id = Column(String(40), nullable=True, unique=True)
+    checkout_url = Column(String(500), nullable=True)
+    live_mode = Column(Boolean, nullable=True)
+    refunded_amount = Column(Integer, nullable=False, default=0, server_default="0")
+    duplicates = Column(JSON, nullable=True)  # otros pagos aprobados del mismo cobro (hay que devolverlos)
+    created_at = Column(DateTime(timezone=True), default=tz.get_now, nullable=False)
+    checked_at = Column(DateTime(timezone=True), nullable=True)
+    paid_at = Column(DateTime(timezone=True), nullable=True)
+    applied_at = Column(DateTime(timezone=True), nullable=True)
+    method = Column(String(20), nullable=False, default="mercadopago", server_default="mercadopago")  # mercadopago | manual
+    founder = Column(Boolean, nullable=False, default=False, server_default="false")  # precio fundador
+    valid_until = Column(DateTime, nullable=True)  # vigencia que dejó este pago

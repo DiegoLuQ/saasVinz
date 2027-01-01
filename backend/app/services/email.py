@@ -218,6 +218,7 @@ def render_vinzer_email(
     notice: dict | None = None,
     process_card: dict | None = None,
     link_cards: list[dict] | None = None,
+    unsubscribe: dict | None = None,
 ) -> str:
     """HTML del correo. Los textos son planos (se escapan).
 
@@ -297,7 +298,7 @@ def render_vinzer_email(
             f'<a href="{url}" style="color: #0e7490;">{esc(button_url)}</a></p>'
         )
     # Recuadros con varios botones (p. ej. compartir el memorial): [{title, text, buttons: [{label,
-    # url, bg, color}]}]. Un botón por fila: se ve igual en el celular y en Outlook.
+    # url, bg, color}]}]; opcionales image_url (JPG) + image_note, steps [texto] y link {label, url}. Un botón por fila: se ve igual en el celular y en Outlook.
     for c in link_cards or []:
         btns = "".join(
             '<table role="presentation" cellpadding="0" cellspacing="0" width="260" style="margin: 0 auto 10px auto;"><tr>'
@@ -305,12 +306,27 @@ def render_vinzer_email(
             f'<a href="{esc(x["url"], quote=True)}" style="display: block; padding: 12px 18px; font-weight: 700; font-size: 14px; '
             f'color: {esc(x.get("color") or "#ffffff", quote=True)}; text-decoration: none;">{esc(x["label"])}</a></td></tr></table>'
             for x in c.get("buttons") or [])
+        img = (f'<img src="{esc(c["image_url"], quote=True)}" alt="{esc(c.get("title") or "", quote=True)}" width="520" '
+               'style="display: block; width: 100%; max-width: 520px; height: auto; margin: 0 auto 6px auto; border-radius: 12px; border: 0;">'
+               f'<p style="margin: 0 0 16px 0; font-size: 12px; line-height: 1.4; color: #64748b;">{esc(c.get("image_note") or "")}</p>'
+               if c.get("image_url") else "")
+        steps = "".join(
+            '<tr><td width="38" valign="top" style="padding: 0 0 12px 0;"><div style="width: 26px; height: 26px; line-height: 26px; '
+            f'border-radius: 13px; background: #0A192F; color: #ffffff; font-size: 13px; font-weight: 800; text-align: center;">{i}</div></td>'
+            f'<td valign="top" style="padding: 3px 0 12px 0; font-size: 14px; line-height: 1.5; color: #334155; text-align: left;">{esc(t)}</td></tr>'
+            for i, t in enumerate(c.get("steps") or [], 1))
+        if steps:
+            steps = ('<table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="margin: 0 0 6px 0;">'
+                     f'{steps}</table>')
+        if c.get("link"):
+            btns += (f'<p style="margin: 2px 0 10px 0; font-size: 13px;"><a href="{esc(c["link"]["url"], quote=True)}" '
+                     f'style="color: #0e7490;">{esc(c["link"]["label"])}</a></p>')
         button += (
             '<div style="margin: 0 0 18px 0; padding: 20px 16px 10px 16px; border-radius: 16px; background: #f8fafc; '
             'border: 1px solid #e2e8f0; text-align: center;">'
             f'<p style="margin: 0 0 6px 0; font-size: 17px; line-height: 1.3; font-weight: 800; color: #0A192F;">{esc(c.get("title") or "")}</p>'
             f'<p style="margin: 0 0 14px 0; font-size: 14px; line-height: 1.5; color: #475569;">{esc(c.get("text") or "")}</p>'
-            f'{btns}</div>'
+            f'{img}{steps}{btns}</div>'
         )
     # Guía «Proceso de cremación» (services/process_guide.py): {title, text, image_url (JPG:
     # Outlook no muestra WebP), url, button_label}. Solo en el correo de confirmación.
@@ -431,6 +447,10 @@ def render_vinzer_email(
         legal = (f"© {date.today().year} {name} · Software para crematorios de mascotas.<br>"
                  "Este es un correo automático: si necesitas ayuda, escríbenos por WhatsApp o al correo de arriba.")
 
+    if unsubscribe:  # {label, url}: dejar de recibir este correo
+        legal += (f'<br><a href="{esc(unsubscribe["url"], quote=True)}" style="color: #cbd5e1; text-decoration: underline;">'
+                  f'{esc(unsubscribe["label"])}</a>')
+
     return f"""<!doctype html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
 <body style="margin: 0; padding: 0; background: #eef2f6;">
@@ -491,6 +511,7 @@ async def send_action_email(
     process_card: dict | None = None,
     link_cards: list[dict] | None = None,
     from_name: str | None = None,
+    unsubscribe: dict | None = None,
 ) -> None:
     """Correo transaccional: título, párrafos (texto plano) y un botón opcional.
     Con `brand` sale con la marca de un crematorio («Crematorio X vía Vinzer»);
@@ -500,7 +521,7 @@ async def send_action_email(
     if not recipients:
         return  # solo direcciones de ejemplo: no se envía
     html_body = render_vinzer_email(title, paragraphs, button_label, button_url, footer, kicker, brand, rows, image_url, products,
-                                    highlight, preheader, review_card, whatsapp_card, notice, process_card, link_cards)
+                                    highlight, preheader, review_card, whatsapp_card, notice, process_card, link_cards, unsubscribe)
     if not reply_to:
         reply_to = _brand().get("correo") or None
     await fm.send_message(MessageSchema(

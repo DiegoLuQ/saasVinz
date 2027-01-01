@@ -15,6 +15,7 @@ from app.core.config import settings
 from app.core.rate_limiter import limiter
 from app.database import get_db
 from app.services import memorial_signup as svc
+from app.services import mercadopago
 from app.services.memorial_notifications import build_memorial_urls
 from app.services.recaptcha import verify_recaptcha
 
@@ -87,5 +88,6 @@ async def submit(
         "pin": memorial.access_key,
         "plan": values["plan"],
         "status": "active" if free else "pending",
+        "online_payment": not free and mercadopago.enabled(),
         "url": build_memorial_urls(memorial, memorial.tenant)["public_url"],
     }

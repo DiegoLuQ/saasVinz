@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session, joinedload
 
 from app import models
 from app.api.internal.memorials import models as mem_models
-from app.services import memorial_plans
+from app.services import memorial_contracts, memorial_plans
 
 logger = logging.getLogger(__name__)
 
@@ -29,13 +29,15 @@ def _rank(plans: list, key: str | None) -> int:
     return keys.index(key) if key in keys else -1
 
 
-def charge_text(memorial: mem_models.Memorial, target: mem_models.MemorialPlan) -> str:
+def charge_text(db: Session, memorial: mem_models.Memorial, target: mem_models.MemorialPlan) -> str:
     """«cobrar $25.000 CLP: $49.990 CLP − $24.990 CLP ya pagado» o «cobrar $49.990 CLP»."""
-    text = f"cobrar {memorial_plans.price_text(memorial_plans.upgrade_price(memorial, target), target.currency)}"
-    credit = memorial_plans.paid_credit(memorial, target.currency)
-    if credit:
-        text += (f": {memorial_plans.price_text(memorial_plans.effective_price(target), target.currency)}"
-                 f" − {memorial_plans.price_text(credit, target.currency)} ya pagado")
+    price = memorial_contracts.price_for(db, memorial_contracts.principal_of(db, memorial), target)
+    text = f"cobrar {memorial_plans.price_text(price['amount'], target.currency)}"
+    if price["credit"]:
+        text += (f": {memorial_plans.price_text(price['amount'] + price['credit'], target.currency)}"
+                 f" − {memorial_plans.price_text(price['credit'], target.currency)} ya pagado")
+    if price["founder"]:
+        text += ", precio fundador"
     return text
 
 
@@ -62,9 +64,9 @@ def request_upgrade(db: Session, memorial: mem_models.Memorial, plan_key: str) -
     ).all()
     duplicated = any((n.data or {}).get("memorial_id") == memorial.id and (n.data or {}).get("plan") == key for n in recent)
 
-    eff_price = memorial_plans.effective_price(target)
-    charge = memorial_plans.upgrade_price(memorial, target)  # solo la diferencia si ya pagó un plan
-    out = {"plan": target.name, "price": eff_price, "charge": charge, "original_price": target.price,
+    price = memorial_contracts.price_for(db, memorial_contracts.principal_of(db, memorial), target)
+    out = {"plan": target.name, "price": price["amount"] + price["credit"], "charge": price["amount"],
+           "founder": price["founder"], "original_price": target.price,
            "discount_percent": memorial_plans.discount_of(target),
            "currency": target.currency, "billing": target.billing, "duplicated": duplicated}
     if duplicated:
@@ -76,7 +78,7 @@ def request_upgrade(db: Session, memorial: mem_models.Memorial, plan_key: str) -
     db.add(Notification(
         title=f"Mejora de memorial: {pet} → {target.name}",
         message=f"La familia de {pet} ({tenant}) quiere pasar de {from_name} a {target.name} "
-                f"({charge_text(memorial, target)}). Coordina el pago y cambia el plan en Memoriales.",
+                f"({charge_text(db, memorial, target)}). Coordina el pago y cambia el plan en Memoriales.",
         type="memorial_upgrade", recipient_type=RecipientType.admin, priority=NotificationPriority.high,
         action_url="/dashboard/memorials", data={"memorial_id": memorial.id, "plan": key},
     ))
@@ -109,7 +111,7 @@ async def notify_admin_in_background(memorial_id: int, plan_key: str) -> None:
                         "y la familia recibe un correo de confirmación."],
             rows=[("Mascota", m.pet.name if m.pet else "—"), ("Crematorio", m.tenant.name if m.tenant else "—"),
                   ("Plan actual", current.name if current else (m.plan or "—")),
-                  ("Plan pedido", f"{target.name} · {charge_text(m, target)}"),
+                  ("Plan pedido", f"{target.name} · {charge_text(db, m, target)}"),
                   ("Familia", c.name if c else "—"), ("Correo", c.email if c and c.email else "—"),
                   ("Teléfono", c.phone if c and c.phone else "—")],
             kicker="Memoriales",

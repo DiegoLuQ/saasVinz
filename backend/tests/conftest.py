@@ -61,6 +61,8 @@ os.environ.update({
     "SENTRY_DSN": "",
     # Nunca subir archivos al bucket real: las imágenes quedan en static/ local.
     "USE_R2": "false",
+    "MERCADOPAGO_ACCESS_TOKEN": "",  # las pruebas nunca cobran
+    "MERCADOPAGO_WEBHOOK_SECRET": "",
     "RECAPTCHA_SECRET_KEY": "",
     "MAIL_USERNAME": "", "MAIL_PASSWORD": "",
     "TENANT_APP_URL": "http://app.test.local",
@@ -198,6 +200,8 @@ def world():
         if not s.query(models.SaaSConfig).first():
             s.add(models.SaaSConfig(name="Vinzer", correo="info@vinzer-pruebas.cl"))
             s.flush()
+        # Sin precio fundador por defecto: los cupos no dependen del orden de las pruebas (test_memorial_contracts la activa)
+        s.query(models.SaaSConfig).first().memorial_founders = {"enabled": False}
 
         out = {"free_plan_id": free.id, "pro_plan_id": pro.id}
         for key, plan, slug in (("a", pro, "crematorio-a"), ("b", pro, "crematorio-b"), ("free", free, "crematorio-free")):

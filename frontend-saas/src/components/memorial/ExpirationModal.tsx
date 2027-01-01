@@ -10,6 +10,7 @@ import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Clock, Heart, MessageCircle, Sparkles, X } from 'lucide-react';
 import { whatsappLink } from '@/lib/memorialLanding';
+import { payPath } from '@/lib/memorialPayments';
 import { formatPrice, planPeriod, useMemorialPlans } from '@/lib/memorialPlans';
 
 interface ExpirationModalProps {
@@ -24,6 +25,7 @@ interface ExpirationModalProps {
     planPrice?: number | null;
     planCurrency?: string | null;
     planBilling?: string | null;
+    renewalPrice?: number | null;
     validUntil?: string | null;
 }
 
@@ -38,6 +40,7 @@ export const ExpirationModal: React.FC<ExpirationModalProps> = ({
     planPrice,
     planCurrency,
     planBilling,
+    renewalPrice,
     validUntil,
 }) => {
     const plans = useMemorialPlans();
@@ -47,7 +50,10 @@ export const ExpirationModal: React.FC<ExpirationModalProps> = ({
     const name = petName || (isEn ? 'your pet' : 'tu mascota');
     const plan = plans.find((p) => p.key === (planName || '').trim().toLowerCase());
     const label = plan?.name || planName || '';
-    const hasContract = !!planPrice && planPrice > 0;
+    const biennial = planBilling === 'biennial';
+    // Renovar cuesta el precio de renovación congelado, no el de la primera compra
+    const price = !pending && biennial ? (renewalPrice ?? plan?.renewal_price) : planPrice;
+    const hasContract = !!price && price > 0;
     const dateTxt = validUntil
         ? new Date(validUntil).toLocaleDateString(isEn ? 'en-US' : 'es-CL', { day: 'numeric', month: 'long', year: 'numeric' })
         : null;
@@ -109,14 +115,14 @@ export const ExpirationModal: React.FC<ExpirationModalProps> = ({
 
                         <div className="mt-6 space-y-3">
                             {hasContract && label ? (
-                                <a href={whatsappLink(waText(label))} target="_blank" rel="noopener noreferrer"
+                                <a href={pending ? payPath(memorialId) : whatsappLink(waText(label))} target={pending ? undefined : '_blank'} rel="noopener noreferrer"
                                     className="flex w-full flex-col items-center justify-center rounded-2xl bg-amber-400 px-4 py-3.5 font-bold text-amber-950 transition-colors hover:bg-amber-300">
                                     <span className="flex items-center gap-2 text-sm">
-                                        <MessageCircle size={16} /> {pending ? (isEn ? 'Confirm payment on WhatsApp' : 'Confirmar el pago por WhatsApp') : (isEn ? 'Renew on WhatsApp' : 'Renovar por WhatsApp')}
+                                        {!pending && <MessageCircle size={16} />} {pending ? (isEn ? 'Complete the payment' : 'Completar el pago') : (isEn ? 'Renew on WhatsApp' : 'Renovar por WhatsApp')}
                                     </span>
                                     <span className="mt-0.5 text-xs font-semibold opacity-80">
-                                        {label} · ${formatPrice(planPrice!, isEn)} {planCurrency || 'USD'} {planPeriod(planBilling || 'yearly', isEn)}
-                                        {!pending && (isEn ? ' · same price' : ' · mismo precio')}
+                                        {pending ? label : `${label} · $${formatPrice(price!, isEn)} ${planCurrency || 'USD'} ${planPeriod(planBilling || 'yearly', isEn)}`}
+                                        {!pending && !biennial && (isEn ? ' · same price' : ' · mismo precio')}
                                     </span>
                                 </a>
                             ) : (

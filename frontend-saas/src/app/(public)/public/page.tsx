@@ -6,7 +6,7 @@ import MemorialLandingClient from './MemorialLandingClient';
 export const metadata: Metadata = {
   title: 'Vinzer Memorial · Santuario digital para mascotas',
   description:
-    'Preserva el legado y el amor de tu mascota en un santuario digital con velas, historias y dedicatorias. Planes Mensual, Anual y Eterno, junto a la red de crematorios Vinzer.',
+    'Preserva el legado y el amor de tu mascota en un santuario digital con velas, historias y dedicatorias. Planes Recuerdo, Eterno e Infinito, junto a la red de crematorios Vinzer.',
 };
 
 export default function MemorialLandingPage() {

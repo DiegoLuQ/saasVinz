@@ -6,9 +6,12 @@ Orden: por fecha (los sin fecha al final) y luego por `orden`/creación.
 """
 from __future__ import annotations
 
+import os
+import shutil
 from datetime import date
+from uuid import uuid4
 
-from fastapi import HTTPException
+from fastapi import HTTPException, UploadFile
 from sqlalchemy.orm import Session
 
 from app.api.internal.memorials import models as mem_models
@@ -66,10 +69,35 @@ def clean(titulo: str | None, texto: str | None, fecha: str | None) -> dict:
     return {"titulo": t, "texto": x, "fecha": d}
 
 
+def upload_photo(db: Session, memorial: mem_models.Memorial, file: UploadFile) -> str:
+    """Foto propia del momento (no cuenta para la galería). WebP optimizado, proporción original."""
+    from app.api.internal.common.media_service import MediaService
+    if not (file.content_type or "").startswith("image/"):
+        raise HTTPException(400, "La foto debe ser una imagen.")
+    os.makedirs("temp_uploads", exist_ok=True)
+    temp_path = os.path.join("temp_uploads", f"{uuid4()}_{os.path.basename(file.filename or 'foto')}")
+    with open(temp_path, "wb") as buffer:
+        shutil.copyfileobj(file.file, buffer)
+    try:
+        pet = memorial.pet.name if memorial.pet else "Mascota"
+        item = MediaService.upload_media(
+            db=db, local_path=temp_path, media_type="image", category="recuerdos", ratio="original",
+            description=f"Momento de la línea de tiempo de {pet}", alt_text=f"Momento de {pet}",
+            processing_mode="optimized", custom_prefix="timeline", tenant_id=memorial.id_tenant,
+        )
+        return normalize_image_url(item.url)
+    finally:
+        if os.path.exists(temp_path):
+            os.remove(temp_path)
+
+
+def used(db: Session, memorial: mem_models.Memorial) -> int:
+    return db.query(mem_models.TimelineMoment).filter(mem_models.TimelineMoment.id_recuerdo == memorial.id).count()
+
+
 def check_can_add(db: Session, memorial: mem_models.Memorial) -> None:
     enabled, cap = settings(db, memorial)
     if not enabled:
         raise HTTPException(403, "La línea de tiempo está incluida en los planes Eterno e Infinito.")
-    n = db.query(mem_models.TimelineMoment).filter(mem_models.TimelineMoment.id_recuerdo == memorial.id).count()
-    if n >= cap:
+    if used(db, memorial) >= cap:
         raise HTTPException(400, f"Alcanzaste el máximo de {cap} momentos de tu plan.")

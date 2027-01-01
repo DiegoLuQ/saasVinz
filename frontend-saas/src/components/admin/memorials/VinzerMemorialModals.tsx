@@ -9,7 +9,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
     Check, Copy, Link2, Loader2, Trash2, X, Sparkles, ShieldCheck,
-    Image as ImageIcon, MessageSquareHeart, Type, Music, Clock, Film,
+    Image as ImageIcon, PawPrint, MessageSquareHeart, Type, Music, Clock, Film,
     Mic, QrCode, GitCommitHorizontal, RotateCcw, DollarSign, Crown,
     Building2, Eye, EyeOff, Minus, Plus, AlertCircle, Tags, ArrowLeft, Percent
 } from 'lucide-react';
@@ -243,6 +243,8 @@ export interface CatalogPlan {
     name: string;
     kind: string;
     price: number;
+    founder_price?: number | null;
+    renewal_price?: number | null;
     original_price?: number;
     final_price?: number;
     discount_percent?: number;
@@ -268,6 +270,7 @@ const ACTIVE_LIMIT_FIELDS: {
     icon: React.ComponentType<{ size?: number; className?: string }>;
     step?: number;
 }[] = [
+    { key: 'max_pets', label: 'Mascotas por contrato', unit: 'mascotas', hint: 'Cada una con su memorial completo', icon: PawPrint },
     { key: 'max_images', label: 'Fotos en galería', unit: 'fotos', icon: ImageIcon },
     { key: 'max_videos', label: 'Videos (30 s)', unit: 'videos', icon: Film },
     { key: 'max_voice', label: 'Audios de voz (30 s)', unit: 'audios', icon: Mic },
@@ -324,7 +327,7 @@ function formatMoney(amount: number, currency: string): string {
 
 function formatPricePreview(price: number, currency: string, billing: string, discountPercent?: number): string {
     const finalAmount = computeFinalPrice(price, discountPercent, currency);
-    const cycle = billing === 'one_time' ? 'Pago único' : 'Anual';
+    const cycle = billing === 'biennial' ? '2 años' : billing === 'one_time' ? 'Pago único' : 'Anual';
     return `${formatMoney(finalAmount, currency)} · ${cycle}`;
 }
 
@@ -377,6 +380,8 @@ function PlanEditorCard({ plan, onSaved }: { plan: CatalogPlan; onSaved: (p: Cat
                               price: Number(draft.price),
                               currency: draft.currency,
                               billing: draft.billing,
+                              founder_price: draft.founder_price ?? null,
+                              renewal_price: draft.renewal_price ?? null,
                               highlight: draft.highlight,
                               is_active: draft.is_active,
                               discount_percent: Number(draft.discount_percent || 0),
@@ -550,6 +555,7 @@ function PlanEditorCard({ plan, onSaved }: { plan: CatalogPlan; onSaved: (p: Cat
                                         value={draft.billing}
                                         onChange={(e) => setDraft({ ...draft, billing: e.target.value })}
                                     >
+                                        <option value="biennial" className="bg-slate-900">2 años + renovación</option>
                                         <option value="yearly" className="bg-slate-900">Suscripción Anual</option>
                                         <option value="one_time" className="bg-slate-900">Pago Único</option>
                                     </select>
@@ -557,6 +563,19 @@ function PlanEditorCard({ plan, onSaved }: { plan: CatalogPlan; onSaved: (p: Cat
                             </div>
 
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                {([['founder_price', 'Precio fundador', 'Primeros memoriales pagados. Vacío = no tiene.'], ['renewal_price', 'Renovación cada 2 años', 'Se congela al contratar.']] as const).map(([k, label, hint]) => (
+                                    <label key={k} className="block rounded-2xl bg-black/30 border border-white/10 p-3">
+                                        <span className="block text-[10px] font-bold uppercase tracking-wider text-white/45 mb-1.5">{label}</span>
+                                        <input
+                                            type="number"
+                                            min={0}
+                                            className="w-full bg-transparent text-base font-black text-white outline-none"
+                                            value={draft[k] ?? ''}
+                                            onChange={(e) => setDraft({ ...draft, [k]: e.target.value === '' ? null : Number(e.target.value) })}
+                                        />
+                                        <span className="mt-1 block text-[11px] text-white/45">{hint}</span>
+                                    </label>
+                                ))}
                                 <div className="rounded-2xl bg-emerald-500/[0.04] border border-emerald-500/20 p-3">
                                     <label className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-emerald-300/80 mb-1.5">
                                         <span className="flex items-center gap-1.5">
@@ -766,8 +785,8 @@ function PlanEditorCard({ plan, onSaved }: { plan: CatalogPlan; onSaved: (p: Cat
                     })}
                 </div>
 
-                {/* 5. Reglas de Conservación al Vencer: solo los planes anuales vencen */}
-                {!partner && draft.billing === 'yearly' && <div className="rounded-2xl bg-amber-500/[0.04] border border-amber-500/20 p-3.5 space-y-2.5">
+                {/* 5. Reglas de Conservación al Vencer: solo si el plan vence */}
+                {!partner && draft.billing !== 'one_time' && <div className="rounded-2xl bg-amber-500/[0.04] border border-amber-500/20 p-3.5 space-y-2.5">
                     <div className="flex items-center gap-2 text-amber-300/90 text-[11px] font-bold">
                         <Clock size={13} className="shrink-0" />
                         <span>Conservación mínima si vence el periodo del memorial</span>

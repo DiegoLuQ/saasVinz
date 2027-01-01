@@ -168,7 +168,10 @@ def purge(db: Session, tenant_id: int, pet: models.Pet, customer: models.Custome
     }
     for s in g["submissions"]:
         db.delete(s)
+    from app.services import garden, memorial_contracts
+    in_garden = any(garden.group_in_garden(db, m) for m in g["memorials"])
     for m in g["memorials"]:
+        memorial_contracts.promote_before_delete(db, m)  # sus compañeros conservan el contrato
         db.delete(m)          # dedicatorias en cascada
     for e in g["exports"]:
         db.delete(e)
@@ -200,6 +203,8 @@ def purge(db: Session, tenant_id: int, pet: models.Pet, customer: models.Custome
         db.delete(customer)
         summary["customer_deleted"] = True
     db.commit()               # si algo falla antes, no se tocó ningún archivo
+    if in_garden:
+        garden.refresh_garden()
 
     deleted = kept = failed = 0
     keep = set(g["photos"]) if keep_photos else set()

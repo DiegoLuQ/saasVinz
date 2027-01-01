@@ -80,6 +80,12 @@ export function isFuturePartialDate(v: string): boolean {
     return v > today.slice(0, v.length);
 }
 
+/** ¿`a` es posterior a `b`? Se compara solo lo que se sabe de ambas. */
+export const partialAfter = (a: string, b: string): boolean => {
+    const n = Math.min(a.length, b.length);
+    return n > 0 && a.slice(0, n) > b.slice(0, n);
+};
+
 /** Texto legible de una fecha parcial del formulario («2015», «marzo 2015», «12/03/2015»). */
 export function formatPartialDate(v?: string | null): string {
     if (!v) return '';

@@ -3,8 +3,8 @@
 /**
  * «Mostrar en el Jardín Vinzer» (jardin.vinzer.cl) en la gestión familiar. En los memoriales
  * creados en Vinzer viene activado (casilla de /crear); en los de crematorios, apagado. La familia lo
- * activa o lo retira cuando quiera. No se muestra si el jardín está apagado o si el
- * crematorio no participa. Backend: services/garden.py, GET/PUT /memorials/{uuid}/manage/garden.
+ * activa o lo retira cuando quiera. No se muestra si el jardín está apagado, o si el
+ * crematorio no participa y la mascota aún no tiene lugar (el que ya existe es perpetuo). Backend: services/garden.py, GET/PUT /memorials/{uuid}/manage/garden.
  */
 import { useEffect, useState } from 'react';
 import { ExternalLink, Loader2, TreePine } from 'lucide-react';
@@ -15,10 +15,10 @@ const btn = 'inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-x
 const mainBtn = `${btn} bg-amber-300 text-emerald-950 shadow-lg shadow-black/20 hover:bg-amber-200`;
 const softBtn = `${btn} border border-white/50 text-white hover:bg-white/15`;
 
-type Status = { available: boolean; authorized: boolean; visible: boolean; hidden: boolean; is_private: boolean; pending?: boolean; url: string };
-type Props = { uuid: string; accessKey: string; petName: string; locale: Locale };
+type Status = { available: boolean; authorized: boolean; visible: boolean; hidden: boolean; is_private: boolean; pending?: boolean; digest: boolean; digest_available: boolean; url: string };
+type Props = { uuid: string; accessKey: string; petName: string; locale: Locale; onChange?: () => void };
 
-export default function GardenCard({ uuid, accessKey, petName, locale }: Props) {
+export default function GardenCard({ uuid, accessKey, petName, locale, onChange }: Props) {
     const es = locale === 'es';
     const url = `/api/internal/memorials/${uuid}/manage/garden`;
     const [st, setSt] = useState<Status | null>(null);
@@ -36,18 +36,19 @@ export default function GardenCard({ uuid, accessKey, petName, locale }: Props) 
 
     if (!st?.available) return null;
 
-    const save = async (authorized: boolean) => {
+    const save = async (change: { authorized: boolean } | { digest: boolean }) => {
         setSaving(true);
         setError(null);
         try {
             const r = await fetch(url, {
                 method: 'PUT',
                 headers: { 'Content-Type': 'application/json', 'access-key': accessKey },
-                body: JSON.stringify({ authorized }),
+                body: JSON.stringify(change),
             });
             const j = await r.json().catch(() => ({}));
             if (!r.ok) throw new Error(typeof j.detail === 'string' ? j.detail : '');
             setSt(j);
+            if ('authorized' in change) onChange?.();
         } catch (e) {
             setError((e instanceof Error && e.message) || (es ? 'No se pudo guardar. Inténtalo de nuevo.' : 'Could not save. Please try again.'));
         } finally {
@@ -87,16 +88,25 @@ export default function GardenCard({ uuid, accessKey, petName, locale }: Props) 
                                 <ExternalLink size={15} aria-hidden /> {es ? 'Visitar su lugar' : 'Visit their place'}
                             </a>
                         )}
-                        <button type="button" disabled={saving} onClick={() => save(false)} className={softBtn}>
+                        <button type="button" disabled={saving} onClick={() => save({ authorized: false })} className={softBtn}>
                             {saving && <Loader2 size={15} className="animate-spin" aria-hidden />} {es ? 'Retirar del jardín' : 'Remove from the garden'}
                         </button>
                     </>
                 ) : (
-                    <button type="button" disabled={saving || st.is_private} onClick={() => save(true)} className={mainBtn}>
+                    <button type="button" disabled={saving || st.is_private} onClick={() => save({ authorized: true })} className={mainBtn}>
                         {saving && <Loader2 size={15} className="animate-spin" aria-hidden />} {es ? 'Mostrar en el jardín' : 'Show in the garden'}
                     </button>
                 )}
             </div>
+            {st.authorized && (st.digest_available || st.digest) && (
+                <label className="mt-4 flex min-h-[44px] cursor-pointer items-start gap-3 border-t border-white/20 pt-4 text-sm text-emerald-50">
+                    <input type="checkbox" checked={st.digest} disabled={saving} onChange={(e) => save({ digest: e.target.checked })} className="mt-0.5 h-5 w-5 shrink-0 accent-amber-300" />
+                    <span>
+                        <span className="font-semibold text-white">{es ? 'Avisarme una vez al día si le dejan algo' : 'Email me once a day if someone leaves something'}</span>
+                        <span className="block text-xs">{es ? 'Un solo correo, y solo los días con novedades.' : 'A single email, only on days with news.'}</span>
+                    </span>
+                </label>
+            )}
             {!st.authorized && st.is_private && (
                 <p className="mt-2 text-xs text-emerald-50">{es ? 'Primero haz público el memorial.' : 'Make the memorial public first.'}</p>
             )}

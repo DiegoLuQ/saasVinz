@@ -1,7 +1,7 @@
 """Regalos y dedicatorias que las visitas dejan en el Jardín Vinzer. Contrato: docs/JARDIN_REGALOS.md.
 
-- El regalo se ve siempre; su nombre y mensaje solo cuando la familia los aprueba (o si publica
-  automáticamente). Gratis en todos los planes, también con el memorial vencido.
+- El regalo se ve siempre; su nombre y mensaje solo cuando la familia los aprueba, o al instante si
+  ella lo activó (`auto_publish`; docs/JARDIN_REGALOS_ABIERTOS.md). Gratis en todos los planes, también con el memorial vencido.
 - Las dedicatorias son las del memorial (services/memorial_dedications.py), con su mismo cupo.
 - Al crear NO se avisa al jardín: actualiza su caché con la respuesta. Tampoco se envían correos.
 """
@@ -24,12 +24,21 @@ from app.utils.sanitize import sanitize_text
 KINDS = ("hueso", "pelota", "peluche", "raton", "pescado", "ramo", "corazon", "estrella")
 SHOWN = 8  # los que se ven en el pasto
 NAME_MAX, TEXT_MAX, TRIBUTE_MAX = 40, 140, 500
-WINDOW = timedelta(minutes=15)
+WINDOW = timedelta(minutes=15)  # regalos
+TRIBUTE_WINDOW = timedelta(hours=24)  # corridas; las pendientes ocupan cupo del memorial
 MAX_PER_VISITOR = 10
+AUTO_PUBLISH_KEY = "auto_publicar_regalos"  # en `diseno`; solo lo cambia la familia o el SuperAdmin
 
 # Dedicatorias por visitante y memorial: rec_dedicatoria no guarda IP. En memoria (una sola instancia).
-_tributes = WindowLimiter(WINDOW.total_seconds())
+_tributes = WindowLimiter(TRIBUTE_WINDOW.total_seconds())
 reset_attempts = _tributes.reset
+
+
+def auto_publish(memorial) -> bool:
+    """¿Los textos de un regalo nuevo se ven al instante? Si la familia no eligió, vale lo que decidió
+    para las dedicatorias."""
+    own = (memorial.diseno or {}).get(AUTO_PUBLISH_KEY)
+    return own if isinstance(own, bool) else memorial_dedications.auto_publish(memorial)
 
 
 # --------------------------------------------------------------------------- lectura
@@ -81,7 +90,7 @@ def leave_gift(db: Session, recuerdo_uuid, visitor: str, kind: str, from_name: s
                         mem.GardenGift.created_at >= tz.get_now() - WINDOW).scalar())
         if used >= MAX_PER_VISITOR:
             raise HTTPException(429, "Gracias por tanto cariño. Intenta de nuevo en unos minutos.")
-        approved = not (name or text) or memorial_dedications.auto_publish(m)
+        approved = not (name or text) or auto_publish(m)
         db.add(mem.GardenGift(id_recuerdo=m.id, kind=kind, from_name=name, message=text,
                               approved=approved, ip_hash=visitor))
         memorial_id = m.id
@@ -105,7 +114,7 @@ def leave_tribute(db: Session, recuerdo_uuid, visitor: str, author: str | None, 
         key = f"{m.id}:{visitor}"
         at = _tributes.reserve((key, MAX_PER_VISITOR))
         if at is None:
-            raise HTTPException(429, "Gracias por tanto cariño. Intenta de nuevo en unos minutos.")
+            raise HTTPException(429, f"Gracias por tanto cariño. Ya dejaste {MAX_PER_VISITOR} dedicatorias hoy; mañana puedes dejar más.")
         try:
             d = memorial_dedications.create(db, m, name, text, full_detail="Este memorial ya no recibe más mensajes.")
         except Exception:
@@ -127,9 +136,12 @@ def family_view(g) -> dict:
 
 
 def family_list(db: Session, memorial) -> dict:
-    # Sin jardín (apagado o su crematorio no participa) la gestión no muestra nada; los regalos se conservan
-    rows = family_rows(db, memorial) if garden.family_status(db, memorial)["available"] else []
-    return {"total": len(rows), "gifts": [family_view(g) for g in rows]}
+    # Sin jardín (apagado, o su crematorio no participa y aún no tiene lugar) la gestión no muestra nada; los regalos se conservan
+    status = garden.family_status(db, memorial)
+    rows = family_rows(db, memorial) if status["available"] else []
+    # in_garden: la tarjeta se muestra aunque no haya regalos, para que la familia decida antes
+    return {"total": len(rows), "in_garden": status["available"] and status["authorized"],
+            "gifts": [family_view(g) for g in rows]}
 
 
 def _own_gift(db: Session, memorial, gift_id):

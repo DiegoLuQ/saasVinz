@@ -84,6 +84,9 @@ class Settings(BaseSettings):
     # Jardín Vinzer (services/garden.py): clave compartida con el servidor del jardín. Vacía = función apagada.
     GARDEN_KEY: str = ""
     GARDEN_URL: str = "https://jardin.vinzer.cl"
+    # Mercado Pago (services/mercadopago.py): pago en línea de memoriales. Sin token = se cobra por WhatsApp.
+    MERCADOPAGO_ACCESS_TOKEN: str = ""
+    MERCADOPAGO_WEBHOOK_SECRET: str = ""
 
     # CORS: orígenes separados por coma. Si está vacío, se usan los defaults
     # (dev en lvh.me + dominios de producción conocidos) para no romper

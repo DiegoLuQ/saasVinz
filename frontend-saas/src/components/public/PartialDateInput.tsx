@@ -10,7 +10,17 @@ interface Props {
     /** Clases del campo (input-emotional + error). */
     className?: string;
     ariaLabel?: string;
+    /** Colores de los botones: según el tema de la página (por defecto) o fijos. */
+    tone?: 'auto' | 'light' | 'dark';
+    en?: boolean;
 }
+
+const ON = { light: 'bg-slate-900 text-white border-slate-900', dark: 'bg-white text-slate-900 border-white',
+    auto: 'bg-slate-900 text-white border-slate-900 dark:bg-white dark:text-slate-900 dark:border-white' };
+const OFF = { light: 'bg-white/60 text-slate-600 border-slate-300 hover:border-slate-500', dark: 'bg-white/5 text-slate-300 border-white/25 hover:border-white/50',
+    auto: 'bg-white/60 text-slate-600 border-slate-300 hover:border-slate-500 dark:bg-white/5 dark:text-slate-300 dark:border-white/15' };
+const LABELS_EN: Record<DatePrecision, string> = { day: 'Full date', month: 'Month and year', year: 'Year only' };
+const MONTHS_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 const MODES: DatePrecision[] = ['day', 'month', 'year'];
 
@@ -19,7 +29,7 @@ const MODES: DatePrecision[] = ['day', 'month', 'year'];
  * (muchas familias no recuerdan el día). Se envía como texto parcial y el
  * backend guarda la precisión en la ficha (utils/partial_dates.py).
  */
-export default function PartialDateInput({ value, onChange, className = '', ariaLabel }: Props) {
+export default function PartialDateInput({ value, onChange, className = '', ariaLabel, tone = 'auto', en = false }: Props) {
     const [mode, setMode] = useState<DatePrecision>(partialPrecision(value));
     const [year, setYear] = useState(value.slice(0, 4));
     const [month, setMonth] = useState(value.length >= 7 ? value.slice(5, 7) : '');
@@ -47,7 +57,7 @@ export default function PartialDateInput({ value, onChange, className = '', aria
     const partial = mode !== 'day' && year !== '' && !validYear(year);
 
     const yearInput = (
-        <input type="text" inputMode="numeric" maxLength={4} placeholder={mode === 'month' ? 'Año' : `Año (ej: ${THIS_YEAR - 8})`}
+        <input type="text" inputMode="numeric" maxLength={4} placeholder={mode === 'month' ? (en ? 'Year' : 'Año') : (en ? `Year (e.g. ${THIS_YEAR - 8})` : `Año (ej: ${THIS_YEAR - 8})`)}
             aria-label={ariaLabel ? `${ariaLabel} (año)` : 'Año'} value={year}
             onChange={(e) => { const y = e.target.value.replace(/\D/g, '').slice(0, 4); setYear(y); emit(mode, y, month); }}
             className={className} />
@@ -58,10 +68,8 @@ export default function PartialDateInput({ value, onChange, className = '', aria
             <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={ariaLabel}>
                 {MODES.map((m) => (
                     <button key={m} type="button" role="radio" aria-checked={mode === m} onClick={() => switchMode(m)}
-                        className={`px-3 py-1 rounded-full text-xs font-semibold border transition ${mode === m
-                            ? 'bg-slate-900 text-white border-slate-900 dark:bg-white dark:text-slate-900 dark:border-white'
-                            : 'bg-white/60 text-slate-600 border-slate-300 hover:border-slate-500 dark:bg-white/5 dark:text-slate-300 dark:border-white/15'}`}>
-                        {PRECISION_LABELS[m]}
+                        className={`px-3 py-1 rounded-full text-xs font-semibold border transition ${mode === m ? ON[tone] : OFF[tone]}`}>
+                        {(en ? LABELS_EN : PRECISION_LABELS)[m]}
                     </button>
                 ))}
             </div>
@@ -73,15 +81,18 @@ export default function PartialDateInput({ value, onChange, className = '', aria
                     <select value={month} aria-label={ariaLabel ? `${ariaLabel} (mes)` : 'Mes'}
                         onChange={(e) => { setMonth(e.target.value); emit('month', year, e.target.value); }}
                         className={className}>
-                        <option value="">Mes</option>
-                        {MONTHS_ES.map((name, i) => (
+                        <option value="">{en ? 'Month' : 'Mes'}</option>
+                        {(en ? MONTHS_EN : MONTHS_ES).map((name, i) => (
                             <option key={name} value={String(i + 1).padStart(2, '0')}>{name[0].toUpperCase() + name.slice(1)}</option>
                         ))}
                     </select>
                     {yearInput}
                 </div>
             ) : yearInput}
-            {partial && <p className="text-xs text-amber-600">Escribe el año con 4 dígitos.</p>}
+            {partial && <p className="text-xs text-amber-600">{en ? 'Write the 4-digit year.' : 'Escribe el año con 4 dígitos.'}</p>}
+            {!partial && mode === 'month' && !!year !== !!month && (
+                <p className="text-xs text-amber-600">{en ? 'Choose the month and write the year.' : 'Elige el mes y escribe el año.'}</p>
+            )}
         </div>
     );
 }

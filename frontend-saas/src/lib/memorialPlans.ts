@@ -1,14 +1,15 @@
 'use client';
 
 /**
- * Planes de memorial que Vinzer vende a las familias (Recuerdo / Homenaje / Infinito).
+ * Planes de memorial que Vinzer vende a las familias (Recuerdo / Eterno / Infinito).
  * Precio y límites viven en la base (Admin → Memoriales → «Planes y precios», rec_plans);
  * aquí solo se leen (`GET /api/public/memorial-plans`) y se convierten en textos.
  * Partner = el plan de los memoriales de crematorios (no se vende).
  */
 import { useEffect, useState } from 'react';
 
-export type MemorialBilling = 'yearly' | 'one_time' | 'included';
+/** biennial = la primera compra cubre 2 años y se renueva cada 2 al `renewal_price` */
+export type MemorialBilling = 'biennial' | 'yearly' | 'one_time' | 'included';
 
 export interface MemorialPlanFeatures {
     max_images: number;
@@ -22,6 +23,8 @@ export interface MemorialPlanFeatures {
     max_voice: number;
     expired_images: number;
     expired_dedications: number;
+    /** Mascotas por contrato, cada una con su memorial completo (memorial_contracts) */
+    max_pets?: number;
     /** Escenarios de diseño incluidos (normal/altar/cielo/constelacion). Sin dato = solo Santuario Sereno. */
     scenarios?: string[];
 }
@@ -52,6 +55,12 @@ export interface MemorialPlanInfo {
     price: number;
     original_price?: number;
     final_price?: number;
+    /** Precio sin la campaña fundadora */
+    normal_price?: number;
+    founder_price?: number | null;
+    renewal_price?: number | null;
+    /** Campaña de los primeros memoriales pagados */
+    founder?: { available: boolean; remaining: number; limit: number };
     discount_percent?: number;
     discount_label?: string | null;
     currency: string;
@@ -65,14 +74,14 @@ export interface MemorialPlanInfo {
 
 const base = { max_dedication_chars: 500, expired_images: 3, expired_dedications: 5 };
 
-/** Solo mientras carga la API (mismos valores que la migración a1c3e5f7b9d8). */
+/** Solo mientras carga la API (precio normal, valores de la migración d4f6b8c0e2a5). */
 export const FALLBACK_MEMORIAL_PLANS: MemorialPlanInfo[] = [
-    { key: 'recuerdo', name: 'Recuerdo', price: 24990, currency: 'CLP', billing: 'one_time', description: 'Su recuerdo, siempre cerca.',
+    { key: 'recuerdo', name: 'Recuerdo', price: 28990, renewal_price: 5990, currency: 'CLP', billing: 'biennial', description: 'Su recuerdo, siempre cerca.',
       features: { ...base, max_images: 10, max_dedications: 30, max_melodies: 1, qr: false, timeline: false, max_timeline: 0, max_videos: 0, max_voice: 0, scenarios: ['normal', 'altar'] } },
-    { key: 'eterno', name: 'Homenaje', price: 49990, currency: 'CLP', billing: 'one_time', highlight: true, description: 'Su historia completa, en una línea de tiempo.',
-      features: { ...base, max_images: 30, max_dedications: 50, max_melodies: 3, qr: true, timeline: true, max_timeline: 50, max_videos: 0, max_voice: 0, scenarios: ['normal', 'altar', 'cielo'] } },
-    { key: 'infinito', name: 'Infinito', price: 89990, currency: 'CLP', billing: 'one_time', description: 'Para siempre, con su voz y un video.',
-      features: { ...base, max_images: 150, max_dedications: 100, max_melodies: 3, qr: true, timeline: true, max_timeline: 100, max_videos: 1, max_voice: 1, scenarios: [...SCENARIO_ORDER] } },
+    { key: 'eterno', name: 'Eterno', price: 47990, renewal_price: 9990, currency: 'CLP', billing: 'biennial', highlight: true, description: 'Su historia completa, en una línea de tiempo.',
+      features: { ...base, max_pets: 2, max_images: 30, max_dedications: 120, max_melodies: 3, qr: true, timeline: true, max_timeline: 20, max_videos: 0, max_voice: 0, scenarios: ['normal', 'altar', 'cielo'] } },
+    { key: 'infinito', name: 'Infinito', price: 84990, renewal_price: 14990, currency: 'CLP', billing: 'biennial', description: 'Todos sus recuerdos, con su voz y un video.',
+      features: { ...base, max_pets: 3, max_images: 50, max_dedications: 250, max_melodies: 3, qr: true, timeline: true, max_timeline: 25, max_videos: 1, max_voice: 1, scenarios: [...SCENARIO_ORDER] } },
 ];
 
 let cache: Promise<MemorialPlanInfo[]> | null = null;
@@ -107,17 +116,29 @@ export function useMemorialPlansState(): { plans: MemorialPlanInfo[]; loaded: bo
 export const formatPrice = (price: number, en = false) =>
     String(Math.round(price)).replace(/\B(?=(\d{3})+$)/g, en ? ',' : '.');
 
-/** Lo ya pagado que se descuenta al mejorar (igual que `paid_credit` del backend): solo pago único
+/** Lo ya pagado que se descuenta al mejorar (igual que `paid_credit` del backend): contrato
  *  confirmado y en la misma moneda. Pendiente, contrato anual o cortesía = 0. */
 export function paidCredit(
     m: { price?: number | null; currency?: string | null; billing?: string | null; status?: string | null } | undefined,
     currency: string,
 ): number {
-    if (!m || m.billing !== 'one_time' || m.status === 'pending' || (m.currency || 'USD') !== currency) return 0;
+    if (!m || (m.billing !== 'one_time' && m.billing !== 'biennial') || m.status === 'pending' || (m.currency || 'USD') !== currency) return 0;
     return Math.max(0, m.price || 0);
 }
 
+/** Precio del plan `p` para quien ya tiene un memorial (igual que `price_for` del backend, sin restar lo pagado). */
+export function priceForMemorial(p: MemorialPlanInfo, m: Parameters<typeof paidCredit>[0] & { is_founder?: boolean }): number {
+    const paid = (m.billing === 'one_time' || m.billing === 'biennial') && m.status !== 'pending';
+    if (!paid) return p.price;
+    return m.is_founder && p.founder_price != null ? p.founder_price : (p.normal_price ?? p.price);
+}
+
+/** «$5.990 CLP cada 2 años» */
+export const renewalText = (price: number, currency: string, en = false) =>
+    `$${formatPrice(price, en)} ${currency} ${en ? 'every 2 years' : 'cada 2 años'}`;
+
 export function planPeriod(billing: MemorialBilling | string | null | undefined, en = false): string {
+    if (billing === 'biennial') return en ? 'for 2 years' : 'por 2 años';
     if (billing === 'one_time') return en ? 'one-time payment' : 'pago único';
     if (billing === 'included') return en ? 'included' : 'incluido';
     return en ? '/ year' : '/ año';
@@ -126,11 +147,22 @@ export function planPeriod(billing: MemorialBilling | string | null | undefined,
 export type CompareValue = string | boolean;
 export interface CompareRow { label: string; values: CompareValue[] }
 
+const STAYS: Record<string, [string, string]> = {
+    biennial: ['2 años, renovable', '2 years, renewable'],
+    yearly: ['12 meses, renovable', '12 months, renewable'],
+    one_time: ['Sin vencimiento', 'No expiration'],
+};
+
 /** Filas de comparación construidas desde los límites de cada plan. */
 export function compareRows(plans: MemorialPlanInfo[], en = false): CompareRow[] {
     const upTo = (n: number) => (en ? `Up to ${n}` : `Hasta ${n}`);
     return [
-        { label: en ? 'Billing' : 'Cobro', values: plans.map((p) => (p.billing === 'one_time' ? (en ? 'One-time' : 'Pago único') : (en ? 'Yearly' : 'Anual'))) },
+        { label: en ? 'Pets' : 'Mascotas', values: plans.map((p) => String(p.features.max_pets ?? 1)) },
+        { label: en ? 'Stays online' : 'Permanencia', values: plans.map((p) => STAYS[p.billing]?.[en ? 1 : 0] ?? '') },
+        ...(plans.some((p) => p.billing === 'biennial' && p.renewal_price) ? [{
+            label: en ? 'Renewal, every 2 years' : 'Renovación, cada 2 años',
+            values: plans.map((p) => (p.billing === 'biennial' && p.renewal_price ? `$${formatPrice(p.renewal_price, en)} ${p.currency}` : false)),
+        }] : []),
         { label: en ? 'Gallery photos' : 'Fotos de la galería', values: plans.map((p) => upTo(p.features.max_images)) },
         { label: en ? 'Messages of love' : 'Mensajes de cariño', values: plans.map((p) => upTo(p.features.max_dedications)) },
         { label: en ? 'Memorial designs' : 'Diseños de memorial', values: plans.map((p) => { const n = scenariosOf(p.features).length; return en ? `${n} of ${SCENARIO_ORDER.length}` : `${n} de ${SCENARIO_ORDER.length}`; }) },
@@ -141,7 +173,6 @@ export function compareRows(plans: MemorialPlanInfo[], en = false): CompareRow[]
         { label: en ? '30-second video' : 'Video de 30 segundos', values: plans.map((p) => p.features.max_videos > 0) },
         { label: en ? 'Their voice (30 s audio)' : 'Su voz (audio de 30 s)', values: plans.map((p) => p.features.max_voice > 0) },
         { label: en ? 'Private memorial with PIN' : 'Memorial privado con PIN', values: plans.map(() => true) },
-        { label: en ? 'Stays online' : 'Permanencia', values: plans.map((p) => (p.billing === 'one_time' ? (en ? 'Forever' : 'Para siempre') : (en ? '12 months, renewable' : '12 meses, renovable'))) },
     ];
 }
 
@@ -156,9 +187,10 @@ export function planHighlights(p: Pick<MemorialPlanInfo, 'features' | 'billing'>
     const nSc = scenariosOf(f).length;
     out.push(nSc >= SCENARIO_ORDER.length ? (en ? 'All memorial designs' : 'Todos los diseños de memorial') : (nSc === 1 ? (en ? 'Standard memorial design' : 'Diseño estándar de memorial') : (en ? `${nSc} memorial designs` : `${nSc} diseños de memorial`)));
     if (f.timeline && f.max_timeline > 0) out.push(en ? `Life timeline (${f.max_timeline} moments)` : `Línea de tiempo (${f.max_timeline} momentos)`);
+    if ((f.max_pets ?? 1) > 1) out.push(en ? `${f.max_pets} pets, each with a complete memorial` : `${f.max_pets} mascotas, cada una con su memorial completo`);
     if (f.qr) out.push(en ? 'Printable QR code' : 'Código QR para imprimir');
     if (f.max_videos > 0) out.push(en ? '30-second video' : 'Un video de 30 segundos');
     if (f.max_voice > 0) out.push(en ? 'Their voice, 30 seconds' : 'Su voz, 30 segundos');
-    out.push(p.billing === 'included' ? (en ? 'No cost and no expiration date' : 'Sin costo y sin fecha de vencimiento') : p.billing === 'one_time' ? (en ? 'Forever, no renewals' : 'Para siempre, sin renovaciones') : (en ? '12 months, renewable at the same price' : '12 meses, renovable al mismo precio'));
+    out.push(p.billing === 'included' ? (en ? 'No cost and no expiration date' : 'Sin costo y sin fecha de vencimiento') : p.billing === 'biennial' ? (en ? '2 years online, renewable' : '2 años en línea, renovable') : p.billing === 'one_time' ? (en ? 'Forever, no renewals' : 'Para siempre, sin renovaciones') : (en ? '12 months, renewable at the same price' : '12 meses, renovable al mismo precio'));
     return out;
 }

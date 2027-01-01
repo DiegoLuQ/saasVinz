@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, EyeOff, MessageCircle, MoreHorizontal, Pencil, Trash2, X } from 'lucide-react';
 import type { Locale } from '@/lib/translations';
+import SwitchRow from './SwitchRow';
 import { cardClass, mutedClass, primaryBtn, secondaryBtn, titleClass, type Dedication } from './ui';
 
 type Props = {
@@ -65,30 +66,15 @@ export default function PendingMessages({ dedications, limit, isDark, locale, on
             </div>
 
             {/* Publicar sin aprobar: los mensajes nuevos aparecen en el memorial al instante */}
-            <label className={`mt-4 flex items-center justify-between gap-3 rounded-2xl border px-4 py-3 cursor-pointer ${isDark ? 'border-white/10 bg-white/[0.03]' : 'border-slate-200 bg-slate-50'}`}>
-                <span className="min-w-0">
-                    <span className={`block text-sm font-semibold ${isDark ? 'text-slate-100' : 'text-slate-800'}`}>
-                        {es ? 'Publicar mensajes automáticamente' : 'Publish messages automatically'}
-                    </span>
-                    <span className={`block text-xs mt-0.5 ${mutedClass(isDark)}`}>
-                        {autoPublish
-                            ? (es ? 'Los mensajes nuevos se publican al instante. Puedes ocultarlos después.' : 'New messages are published instantly. You can hide them later.')
-                            : (es ? 'Revisas cada mensaje antes de que aparezca.' : 'You review each message before it appears.')}
-                    </span>
-                </span>
-                <span className="relative shrink-0">
-                    <input
-                        type="checkbox"
-                        role="switch"
-                        aria-checked={autoPublish}
-                        checked={autoPublish}
-                        onChange={(e) => onAutoPublishChange(e.target.checked)}
-                        className="peer sr-only"
-                    />
-                    <span className={`block h-6 w-11 rounded-full transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-amber-400 ${autoPublish ? 'bg-emerald-500' : isDark ? 'bg-white/15' : 'bg-slate-300'}`} />
-                    <span className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${autoPublish ? 'translate-x-5' : ''}`} />
-                </span>
-            </label>
+            <SwitchRow
+                title={es ? 'Publicar dedicatorias automáticamente' : 'Publish dedications automatically'}
+                hint={autoPublish
+                    ? (es ? 'Los mensajes nuevos se publican al instante. Puedes ocultarlos después.' : 'New messages are published instantly. You can hide them later.')
+                    : (es ? 'Revisas cada mensaje antes de que aparezca.' : 'You review each message before it appears.')}
+                checked={autoPublish}
+                onChange={onAutoPublishChange}
+                isDark={isDark}
+            />
 
             {pending.length > 1 && (
                 <button type="button" onClick={publishAll} disabled={publishingAll || busyId !== null}
