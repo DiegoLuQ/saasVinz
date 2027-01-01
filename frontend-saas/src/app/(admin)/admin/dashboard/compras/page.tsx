@@ -169,7 +169,7 @@ export default function PurchasesPage() {
                 </div>
             )}
             {data && data.pages > 1 && <Pagination page={data.page} totalPages={data.pages} total={data.total} pageSize={PAGE_SIZE} onPageChange={setPage} loading={isFetching} />}
-            <p className="text-xs text-white/50">Los totales son lo pagado menos lo devuelto, antes de la comisión de Mercado Pago. No incluye crematorios demo ni pagos que se abrieron y nunca se pagaron.</p>
+            <p className="text-xs text-white/50">Los totales son lo pagado menos lo devuelto, antes de la comisión de Mercado Pago. No incluye pagos que se abrieron y nunca se pagaron, ni cobros de demostración.</p>
         </div>
     );
 }

@@ -2,7 +2,9 @@
 familias, créditos y planes de crematorios.
 
 Solo lectura: cada compra se sigue gestionando en su pantalla. Una sola consulta (UNION) para filtrar, sumar y
-paginar en la base. No incluye crematorios demo ni los pagos en línea abiertos y nunca pagados (`created`).
+paginar en la base. No incluye los pagos en línea abiertos y nunca pagados (`created`) ni lo de crematorios demo,
+salvo que sea dinero real: lo pagado en Mercado Pago y los memoriales que vende Vinzer, cuyo crematorio interno
+puede estar marcado como demo.
 Los pagos de prueba de Mercado Pago se listan, pero no suman."""
 from __future__ import annotations
 
@@ -10,6 +12,8 @@ from datetime import date
 
 from sqlalchemy import text
 from sqlalchemy.orm import Session
+
+from app.services import memorial_signup
 
 CATEGORIES = ("memorial", "credits", "plan")
 STATUSES = ("paid", "pending", "review", "refunded", "failed")
@@ -27,7 +31,8 @@ SELECT 'memorial' AS category, p.id::text AS id, COALESCE(p.paid_at, p.created_a
   LEFT JOIN crm_pets pet ON pet.id = m.id_mascota
   LEFT JOIN crm_customers c ON c.id = pet.customer_id
   LEFT JOIN sys_tenants t ON t.id = m.id_tenant
- WHERE p.status <> 'created' AND COALESCE(t.environment, 'production') <> 'demo'
+ WHERE p.status <> 'created'
+   AND (p.method = 'mercadopago' OR m.id_tenant = :memorial_tenant OR COALESCE(t.environment, 'production') <> 'demo')
 UNION ALL
 SELECT 'credits', a.id::text, COALESCE(a.reviewed_at, a.created_at),
        t.name, NULL, t.slug,
@@ -38,7 +43,7 @@ SELECT 'credits', a.id::text, COALESCE(a.reviewed_at, a.created_at),
                      WHEN 'review' THEN 'review' WHEN 'refunded' THEN 'refunded' ELSE 'failed' END,
        a.method::text, COALESCE(a.mp_payment_id, a.reference)::text, FALSE
   FROM sys_ai_credit_purchases a JOIN sys_tenants t ON t.id = a.tenant_id
- WHERE a.status <> 'created' AND t.environment <> 'demo'
+ WHERE a.status <> 'created' AND (a.method = 'mercadopago' OR t.environment <> 'demo')
 UNION ALL
 SELECT 'plan', b.id::text, COALESCE(b.payment_date, b.created_at),
        t.name, NULL, t.slug,
@@ -60,7 +65,7 @@ def listing(db: Session, *, category: str | None = None, status: str | None = No
             date_from: date | None = None, date_to: date | None = None, page: int = 1, page_size: int = 25) -> dict:
     """{items, total, page, pages, totals}. `totals` = recibido por categoría con los demás filtros (no con el
     de categoría), para que las tarjetas sirvan de resumen. Fechas en hora de Chile, ambas incluidas."""
-    where, params = ["TRUE"], {}
+    where, params = ["TRUE"], {"memorial_tenant": memorial_signup.memorial_tenant_id(db)}
     if date_from:
         where.append("(at AT TIME ZONE 'America/Santiago')::date >= :date_from")
         params["date_from"] = date_from
