@@ -171,6 +171,9 @@ class ProductInDB(ProductBase):
     created_at: datetime
     model_config = {"from_attributes": True}
 
+    # Un producto con estos datos vacíos no debe impedir abrir la lista, su plan o su orden
+    _empty_number = field_validator("cost_price", "sale_price", "stock", mode="before")(lambda v: 0 if v is None else v)
+
 def clean_form_rules(v):
     from app.services.plan_form_rules import clean
     return clean(v)
