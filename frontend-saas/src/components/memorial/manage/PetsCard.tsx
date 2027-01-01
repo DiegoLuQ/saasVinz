@@ -72,16 +72,13 @@ export default function PetsCard({ uuid, accessKey, contract, isDark, locale, on
             <h2 className={`${titleClass(isDark)} flex items-center gap-2`}>
                 <PawPrint size={18} className="text-amber-500" aria-hidden /> {en ? 'Your pets' : 'Tus mascotas'}
             </h2>
-            <p className={`mt-1 text-sm ${mutedClass(isDark)}`}>
-                {canAdd
-                    ? (en
-                        ? `Your plan includes ${left} more ${left === 1 ? 'pet' : 'pets'}, each with a complete memorial, at no extra cost.`
-                        : `Tu plan incluye ${left} ${left === 1 ? 'mascota' : 'mascotas'} más, cada una con su memorial completo y sin costo adicional.`)
-                    : pets.length < 2 ? (en ? 'Your family, on their memorials.' : 'Tu familia, en sus memoriales.')
-                    : (en ? 'Choose which memorial you want to look after. The PIN is the same.' : 'Elige qué memorial quieres cuidar. El PIN es el mismo.')}
-            </p>
-            <div className="mt-4 flex flex-wrap gap-2">
-                {pets.length > 1 && pets.map((p) => (
+            {pets.length > 1 && (
+                <p className={`mt-1 text-sm ${mutedClass(isDark)}`}>
+                    {en ? 'Choose which memorial you want to look after. The PIN is the same.' : 'Elige qué memorial quieres cuidar. El PIN es el mismo.'}
+                </p>
+            )}
+            {pets.length > 1 && <div className="mt-4 flex flex-wrap gap-2">
+                {pets.map((p) => (
                     <button key={p.uuid} type="button" aria-current={p.current || undefined} disabled={p.current}
                         onClick={async () => { await onLeave(); goTo(p.uuid, accessKey); }}
                         className={`inline-flex min-h-[44px] items-center gap-2 rounded-full border py-1 pl-1 pr-4 text-sm font-semibold transition-colors ${p.current
@@ -93,24 +90,11 @@ export default function PetsCard({ uuid, accessKey, contract, isDark, locale, on
                         {p.name} {p.current && <Check size={15} aria-hidden />}
                     </button>
                 ))}
-                {canAdd && (
-                    <button type="button" onClick={() => setOpen(true)} className={`${primaryBtn} min-h-[44px]`}>
-                        <Plus size={16} aria-hidden /> {en ? 'Add another pet' : 'Agregar otra mascota'}
-                    </button>
-                )}
-                {next && (
-                    <div>
-                        <button type="button" className={`${primaryBtn} min-h-[44px]`}
-                            onClick={() => document.getElementById(`mejorar-${next.plan}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })}>
-                            <Plus size={16} aria-hidden /> {en ? 'Add another pet for' : 'Agrega otra mascota por'} ${formatPrice(next.amount, en)} {next.currency}
-                        </button>
-                        <p className={`mt-1.5 text-xs ${mutedClass(isDark)}`}>
-                            {en ? `You move to the ${next.name} plan, which includes up to ${next.max_pets} pets.`
-                                : `Pasas al plan ${next.name}, que incluye hasta ${next.max_pets} mascotas.`}
-                        </p>
-                    </div>
-                )}
-            </div>
+            </div>}
+            {(canAdd || next) && (
+                <AnotherPet canAdd={canAdd} left={left} next={next} paidBefore={!!next && (contract.offers[next.plan]?.credit ?? 0) > 0}
+                    isDark={isDark} en={en} onAdd={() => setOpen(true)} />
+            )}
             {pets.length > 1 && (
                 <label className={`mt-4 flex cursor-pointer items-start gap-3 text-sm ${isDark ? 'text-slate-200' : 'text-slate-700'}`}>
                     <input type="checkbox" className="mt-0.5 h-5 w-5 accent-amber-500" checked={shown} disabled={saving} onChange={(e) => save({ show_group: e.target.checked })} />
@@ -128,6 +112,52 @@ export default function PetsCard({ uuid, accessKey, contract, isDark, locale, on
             {error && <p role="alert" className="mt-2 text-sm font-semibold text-rose-500">{error}</p>}
             {open && createPortal(<AddPet uuid={uuid} accessKey={accessKey} until={contract.valid_until} linked={shown} isDark={isDark} en={en} onLeave={onLeave} onClose={() => setOpen(false)} />, document.body)}
         </section>
+    );
+}
+
+/** Invitación a recordar a otra mascota: incluida en el plan, o con el plan que la incluye (el precio es del plan, no por mascota). */
+function AnotherPet({ canAdd, left, next, paidBefore, isDark, en, onAdd }: {
+    canAdd: boolean; left: number; next: ContractInfo['next_pet']; paidBefore: boolean; isDark: boolean; en: boolean; onAdd: () => void;
+}) {
+    const soft = `text-sm ${isDark ? 'text-amber-100/80' : 'text-amber-900/80'}`;
+    const strong = isDark ? 'text-amber-50' : 'text-amber-950';
+    const button = 'mt-4 inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-amber-400 px-5 text-sm font-bold text-amber-950 transition-colors hover:bg-amber-300 sm:w-auto';
+    return (
+        <div className={`mt-4 rounded-2xl border p-4 sm:p-5 ${isDark ? 'border-amber-400/40 bg-amber-400/10' : 'border-amber-300 bg-amber-50'}`}>
+            <div className="flex items-start gap-3">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-amber-400 text-amber-950"><PawPrint size={20} aria-hidden /></span>
+                <div className="min-w-0">
+                    <h3 className={`font-bold ${strong}`}>{en ? 'Is there another pet you want to remember?' : '¿Quieres recordar a otra mascota?'}</h3>
+                    <p className={`mt-1 ${soft}`}>
+                        {canAdd
+                            ? (en
+                                ? `Your plan includes ${left} more ${left === 1 ? 'pet' : 'pets'}, each with a complete memorial, at no extra cost.`
+                                : `Tu plan incluye ${left} ${left === 1 ? 'mascota' : 'mascotas'} más, cada una con su memorial completo y sin costo adicional.`)
+                            : next && (en
+                                ? `The ${next.name} plan includes up to ${next.max_pets} pets, each with a complete memorial.`
+                                : `El plan ${next.name} incluye hasta ${next.max_pets} mascotas, cada una con su memorial completo.`)}
+                    </p>
+                </div>
+            </div>
+            {!canAdd && next && (
+                <p className={`mt-4 ${strong}`}>
+                    <span className="text-2xl font-bold tabular-nums">${formatPrice(next.amount, en)}</span> <span className="text-sm font-semibold">{next.currency}</span>
+                    <span className={`block ${soft}`}>
+                        {paidBefore
+                            ? (en ? 'You pay only the difference from your current plan. It covers the whole plan, not each pet.' : 'Pagas solo la diferencia con tu plan actual. Es por todo el plan, no por cada mascota.')
+                            : (en ? 'It is the price of the whole plan, not of each pet.' : 'Es el precio de todo el plan, no por cada mascota.')}
+                    </span>
+                </p>
+            )}
+            {canAdd
+                ? <button type="button" onClick={onAdd} className={button}><Plus size={18} aria-hidden /> {en ? 'Add another pet' : 'Agregar otra mascota'}</button>
+                : next && (
+                    <button type="button" className={button}
+                        onClick={() => document.getElementById(`mejorar-${next.plan}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })}>
+                        {en ? `See the ${next.name} plan` : `Ver el plan ${next.name}`}
+                    </button>
+                )}
+        </div>
     );
 }
 
