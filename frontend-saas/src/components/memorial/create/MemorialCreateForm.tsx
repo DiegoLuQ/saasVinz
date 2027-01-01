@@ -12,6 +12,8 @@ import { ArrowLeft, ArrowRight, Check, ChevronDown, Flower2, ImagePlus, Loader2,
 import PhotoCropModal from "@/components/memorial/create/PhotoCropModal";
 import FamilyNameField from "@/components/memorial/FamilyNameField";
 import PartialDateInput from "@/components/public/PartialDateInput";
+import { CHILE_REGIONS_COMUNAS, SOUTH_AMERICA_COUNTRIES } from "@/lib/geo-data";
+import { HEARD_FROM } from "@/lib/memorialSignup";
 import { isFuturePartialDate, isValidPartialDate, partialAfter } from "@/lib/petDates";
 import { MEMORIAL_SCENARIOS, type MemorialScenarioId } from "@/lib/memorialDesign";
 import MemorialMelodyPicker, { type MelodyOption } from "@/components/tenant/memorials/MemorialMelodyPicker";
@@ -92,6 +94,8 @@ const phoneDigits = (v: string) => {
 /** 912345678 → «9 1234 5678»; otros largos, tal cual. */
 const formatPhone = (d: string) => (/^9\d{0,8}$/.test(d) ? [d.slice(0, 1), d.slice(1, 5), d.slice(5)].filter(Boolean).join(" ") : d);
 const isFree = (p?: { billing?: string | null } | null) => p?.billing === "included";
+const CHILE = "Chile";
+const COUNTRIES = [CHILE, ...SOUTH_AMERICA_COUNTRIES.filter((c) => c !== CHILE), "México", "España", "Estados Unidos", "Otro país"];
 const STEPS = ["Tu mascota", "Fotos", "Diseño", "Plan y datos"];
 
 const input = "w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-800 outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20";
@@ -121,6 +125,9 @@ export default function MemorialCreateForm({ options, initialPlan, onSubmit, sub
     /** Plan cuyas características están desplegadas. */
     const [openPlan, setOpenPlan] = useState<string | null>(null);
     const [family, setFamily] = useState({ name: "", email: "", phone: "" });
+    /** Opcionales y privados: solo los ve Vinzer. */
+    const [place, setPlace] = useState({ country: CHILE, region: "", city: "" });
+    const [heardFrom, setHeardFrom] = useState("");
     /** «Familia …», público y opcional. No es family.name, que es del cliente. */
     const [gardenFamily, setGardenFamily] = useState("");
     const [inGarden, setInGarden] = useState(true);
@@ -235,7 +242,8 @@ export default function MemorialCreateForm({ options, initialPlan, onSubmit, sub
         try {
             const fd = new FormData();
             fd.append("data", JSON.stringify({
-                family: { name: family.name.trim(), email: family.email.trim(), phone: family.phone },
+                family: { name: family.name.trim(), email: family.email.trim(), phone: family.phone, ...place, city: place.city.trim() },
+                heard_from: heardFrom || null,
                 pet: { ...pet, name: pet.name.trim(), species },
                 message: message.trim(),
                 plan,
@@ -501,6 +509,47 @@ export default function MemorialCreateForm({ options, initialPlan, onSubmit, sub
                             <input type="tel" inputMode="numeric" className={input} maxLength={20} autoComplete="tel" value={formatPhone(family.phone)} onChange={(e) => setFamily({ ...family, phone: phoneDigits(e.target.value) })} placeholder="9 1234 5678" />
                         </div>
                     </div>
+                    <fieldset className="rounded-2xl border border-slate-200 p-4">
+                        <legend className="px-1 text-sm font-bold text-slate-700">¿Desde dónde nos escribes? <span className="font-medium text-slate-500">(opcional)</span></legend>
+                        <p className="mb-3 text-xs text-slate-500">Solo lo ve el equipo de Vinzer. No aparece en el memorial ni en el jardín.</p>
+                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                            <div>
+                                <label htmlFor="mem-country" className={label}>País</label>
+                                <select id="mem-country" autoComplete="country-name" className={input} value={place.country} onChange={(e) => setPlace({ country: e.target.value, region: "", city: "" })}>
+                                    {COUNTRIES.map((c) => <option key={c}>{c}</option>)}
+                                </select>
+                            </div>
+                            {place.country === CHILE && (
+                                <div>
+                                    <label htmlFor="mem-region" className={label}>Región</label>
+                                    <select id="mem-region" className={input} value={place.region} onChange={(e) => setPlace({ ...place, region: e.target.value, city: "" })}>
+                                        <option value="">Elegir</option>
+                                        {Object.keys(CHILE_REGIONS_COMUNAS).map((r) => <option key={r}>{r}</option>)}
+                                    </select>
+                                </div>
+                            )}
+                            <div>
+                                <label htmlFor="mem-city" className={label}>{place.country === CHILE ? "Comuna" : "Ciudad"}</label>
+                                {place.country === CHILE ? (
+                                    <select id="mem-city" className={`${input} disabled:bg-slate-50 disabled:text-slate-500`} disabled={!place.region} value={place.city} onChange={(e) => setPlace({ ...place, city: e.target.value })}>
+                                        <option value="">{place.region ? "Elegir" : "Elige la región"}</option>
+                                        {(CHILE_REGIONS_COMUNAS[place.region] || []).map((c) => <option key={c}>{c}</option>)}
+                                    </select>
+                                ) : (
+                                    <input id="mem-city" className={input} maxLength={80} autoComplete="address-level2" value={place.city} onChange={(e) => setPlace({ ...place, city: e.target.value })} />
+                                )}
+                            </div>
+                        </div>
+                        <p id="mem-heard" className={`${label} mt-4`}>¿Cómo nos conociste?</p>
+                        <div role="group" aria-labelledby="mem-heard" className="flex flex-wrap gap-2">
+                            {HEARD_FROM.map(([key, text]) => (
+                                <button key={key} type="button" aria-pressed={heardFrom === key} onClick={() => setHeardFrom(heardFrom === key ? "" : key)}
+                                    className={`min-h-[44px] rounded-full border px-4 text-sm font-semibold transition-colors ${heardFrom === key ? "border-amber-500 bg-amber-50 text-amber-900" : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"}`}>
+                                    {text}
+                                </button>
+                            ))}
+                        </div>
+                    </fieldset>
                     <FamilyNameField value={gardenFamily} onChange={setGardenFamily}
                         hint={`Ejemplos: Familia Gómez & Pérez, Familia Chávez. Si tu mascota está en el Jardín Vinzer, este nombre se verá junto a ella y cualquier persona podrá leerlo${selectedPlan?.features?.family_garden ? " y buscarlo" : ""}. Puedes cambiarlo o quitarlo después con tu PIN.`} />
                     {options.garden && (

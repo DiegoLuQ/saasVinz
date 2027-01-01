@@ -45,8 +45,12 @@ MAX_PHOTO_BYTES = 12 * 1024 * 1024
 PHOTO_FORMATS = {"JPEG", "PNG", "WEBP"}
 MAX_NAME = 50      # mascota y familia
 MAX_SPECIES = 40
+MAX_PLACE = 80
 MAX_MESSAGE = 500  # igual que al editarla en la gestión (MemorialUpdate)
 FREE_KEY = "gratis"
+# «¿Cómo nos conociste?», opcional (mismas claves que HEARD_FROM en lib/memorialSignup.ts)
+HEARD_FROM = {"google": "Google", "instagram": "Instagram", "facebook": "Facebook", "tiktok": "TikTok",
+              "crematorio": "Crematorio o veterinaria", "conocido": "Un amigo o familiar", "otro": "Otro"}
 SCENARIOS = ("normal", "altar", "cielo", "constelacion")
 THEMES = ("claro", "oscuro", "cielo", "nocturno", "dorado")
 EFFECTS = ("ninguna", "nieve", "estrellas", "flores")
@@ -142,6 +146,26 @@ def _name(value, label: str, missing: str) -> str:
     return text
 
 
+def _place(family: dict) -> dict:
+    """País, región y ciudad de la familia: opcionales y solo para Vinzer."""
+    out = {}
+    for key, label in (("country", "País"), ("region", "Región"), ("city", "Ciudad")):
+        out[key] = _limited(family.get(key), MAX_PLACE, label)
+        if out[key] and not NAME_RE.match(out[key]):
+            raise HTTPException(400, f"{label}: usa solo letras, números y espacios.")
+    return out
+
+
+def location_text(customer) -> str | None:
+    """«Iquique, Tarapacá»; el país solo si no es Chile o es lo único que se sabe."""
+    if customer is None:
+        return None
+    parts = [p for p in (customer.city, customer.region) if p]
+    if customer.country and (customer.country != "Chile" or not parts):
+        parts.append(customer.country)
+    return ", ".join(parts) or None
+
+
 def _dates(pet: dict) -> dict:
     """Fechas completas, «mes y año» (2015-03) o «solo año» (2015), con su precisión para la ficha."""
     out, texts = {}, {}
@@ -189,6 +213,8 @@ def validate(db: Session, data: dict, photos: list[UploadFile], *, principal=Non
         "email": _limited(family.get("email"), 160, "Correo").lower(),
         "phone": _limited(family.get("phone"), 20, "WhatsApp"),
         **_dates(pet),
+        "place": {} if principal else _place(family),
+        "heard_from": data.get("heard_from") if principal is None and data.get("heard_from") in HEARD_FROM else None,
         "message": _limited(data.get("message"), MAX_MESSAGE, "Dedicatoria"),
         "plan": str(data.get("plan") or "").strip().lower(),
         # La casilla viene marcada en el formulario; sin el dato no se publica en el jardín
@@ -300,6 +326,10 @@ def create(db: Session, v: dict, *, source: str, activate: bool = False, invite=
         db.flush()
     elif v["phone"] and not customer.phone:
         customer.phone = v["phone"]
+    place = v.get("place") or {}
+    # Cliente que ya existía: se completa, nunca se mezcla con lo que tenía
+    if any(place.values()) and not (customer.city or customer.region):
+        customer.country, customer.region, customer.city = (place[k] or None for k in ("country", "region", "city"))
 
     # Misma familia + mismo nombre de mascota (único por cliente): si ya tiene memorial, no se duplica
     pet = db.query(models.Pet).filter(
@@ -340,6 +370,7 @@ def create(db: Session, v: dict, *, source: str, activate: bool = False, invite=
         diseno=diseno,
         lista_imagenes=urls,
         main_image_url=urls[0],
+        heard_from=v.get("heard_from"),
     )
     # Precio congelado al momento de pedirlo; la vigencia corre al activarse
     memorial_plans.assign(memorial, memorial_plans.plan_of(db, principal) if principal else _plan(db, v["plan"]), start_period=False)
@@ -498,6 +529,8 @@ async def after_create(memorial_id: int, activated: bool) -> None:
                           ("Familia", customer.name if customer else "—"),
                           ("Correo", customer.email if customer else "—"),
                           ("Teléfono", (customer.phone if customer else None) or "—"),
+                          ("Ubicación", location_text(customer) or "—"),
+                          ("Cómo nos conoció", HEARD_FROM.get(m.heard_from, "—")),
                           ("Origen", origen)],
                     kicker="Memoriales",
                 )

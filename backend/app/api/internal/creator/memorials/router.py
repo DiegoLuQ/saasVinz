@@ -158,13 +158,13 @@ def list_all_memorials(
     page: int = Query(1, ge=1),
     page_size: int = Query(15, ge=1, le=500),
 ):
-    """Memoriales por páginas. Busca por mascota, familia, correo o código del enlace; cada palabra
+    """Memoriales por páginas. Busca por mascota, familia, correo, ciudad, región o código del enlace; cada palabra
     debe aparecer en alguno. `companies` / `plans` = opciones de los filtros (solo los que hay)."""
     query = (db.query(Memorial).outerjoin(Memorial.pet).outerjoin(Pet.customer).outerjoin(Memorial.tenant)
              .options(contains_eager(Memorial.pet).contains_eager(Pet.customer), contains_eager(Memorial.tenant)))
     for word in (search or "").lower().translate(str.maketrans(*_ACCENTS)).split():
         query = query.filter(or_(*(_plain(c).contains(word, autoescape=True)
-                                   for c in (Pet.name, Customer.name, Customer.email, Memorial.short_code))))
+                                   for c in (Pet.name, Customer.name, Customer.email, Customer.city, Customer.region, Memorial.short_code))))
     if tenant_id:
         query = query.filter(Memorial.id_tenant == tenant_id)
     if plan:
@@ -194,6 +194,8 @@ def list_all_memorials(
             pet_name=m.pet.name if m.pet else "Desconocido",
             pet_image_url=m.pet.image_url if m.pet else None,
             customer_name=m.pet.customer.name if m.pet and m.pet.customer else "Desconocido",
+            customer_location=memorial_signup.location_text(m.pet.customer if m.pet else None),
+            heard_from=memorial_signup.HEARD_FROM.get(m.heard_from),
             tenant_name=m.tenant.name if m.tenant else "Desconocido",
             tenant_slug=m.tenant.slug if m.tenant else "default",
             short_code=m.short_code,

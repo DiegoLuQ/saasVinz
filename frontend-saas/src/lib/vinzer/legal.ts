@@ -7,7 +7,7 @@
 // Al cambiar el texto, actualizar LEGAL_VERSION y TERMS_VERSION en
 // backend/app/api/public/signup/router.py (queda guardado con cada registro).
 
-export const LEGAL_VERSION = '2027-01-04';
+export const LEGAL_VERSION = '2027-01-05';
 export const LEGAL_UPDATED = '1 de enero de 2027';
 
 /** Titular del servicio. Vacíos = no se muestran (completar antes de publicar). */
@@ -187,6 +187,7 @@ export function privacyDoc(contactEmail: string): LegalDoc {
                     '• Uso del servicio: lo que se ingresa en la plataforma (órdenes, clientes, mascotas, documentos, imágenes).',
                     '• Facturación: plan contratado, pagos y comprobantes.',
                     '• Memoriales y Jardín Vinzer: lo que la familia publica sobre su mascota. Si además escribe el nombre de su familia (por ejemplo, «Familia Gómez»), ese nombre es público: se ve junto a su mascota en el Jardín Vinzer, si está ahí, y en los memoriales que la familia enlace; con un plan que incluye el claro familiar, también se puede buscar en el jardín. A quienes lo escribieron antes de este cambio les pedimos su confirmación antes de mostrarlo. Es opcional y la familia puede cambiarlo o quitarlo cuando quiera con su PIN. Nunca usamos para esto el nombre de quien contrató.',
+                    '• Al crear un memorial en nuestra web puedes indicar tu país, región, ciudad y cómo nos conociste. Es opcional, solo lo ve el equipo de Vinzer y lo usamos para saber desde dónde nos escriben y mejorar nuestra difusión; nunca se publica.',
                     '• Datos técnicos: dirección IP, navegador, registros de acceso y de actividad (auditoría) y errores, para seguridad y soporte.',
                 ],
             },

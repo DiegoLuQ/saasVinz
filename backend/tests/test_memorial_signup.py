@@ -160,3 +160,33 @@ def test_nombres_y_especies_validos():
     for bad in ("<b>", "123", " ", "a@b", "x_y", "🐶"):
         assert not NAME_RE.match(bad), bad
     assert EMAIL_RE.match("ana.perez+1@correo.com.ar") and not EMAIL_RE.match("a b@c.cl")
+
+
+def test_ubicacion_y_como_nos_conocio_solo_para_vinzer(client, world, auth, db, sent_emails):
+    def create(pet, place, **over):
+        family = {"name": "Familia Ubicada", "email": "ubicada@example.com", "phone": "", **place}
+        return client.post("/api/public/memorial-signup", files=[_photo()], data={"data": _data(pet, family=family, **over)})
+    r = create("Ubicado", {"country": "Chile", "region": "Tarapacá", "city": "Alto Hospicio"}, heard_from="tiktok")
+    assert r.status_code == 200, r.text
+    uid = r.json()["id_recuerdo"]
+    m = db.query(mem_models.Memorial).filter(mem_models.Memorial.id_recuerdo == uid).one()
+    c = m.pet.customer
+    assert (c.country, c.region, c.city, m.heard_from) == ("Chile", "Tarapacá", "Alto Hospicio", "tiktok")
+    assert "Alto Hospicio" in str(sent_emails[-1]) and "TikTok" in str(sent_emails[-1])
+    rows = client.get("/api/internal/creator/memorials?search=hospicio", headers=auth("creator")).json()["items"]
+    assert [(x["id_recuerdo"], x["customer_location"], x["heard_from"]) for x in rows] == [(uid, "Alto Hospicio, Tarapacá", "TikTok")]
+    # nunca sale en la página pública
+    m.status = mem_models.MemorialStatus.active
+    db.commit()
+    public = client.get(f"/api/internal/memorials/{uid}")
+    assert public.status_code == 200 and not any(x in public.text.lower() for x in ("hospicio", "tiktok", "heard_from"))
+
+    # todo es opcional; una familia ya conocida conserva su ubicación; lo desconocido se ignora y lo inválido avisa
+    r = create("Ubicadodos", {"country": "Perú", "city": "Lima"}, heard_from="inventado")
+    assert r.status_code == 200, r.text
+    m2 = db.query(mem_models.Memorial).filter(mem_models.Memorial.id_recuerdo == r.json()["id_recuerdo"]).one()
+    db.refresh(c)
+    assert m2.pet.customer_id == c.id and c.city == "Alto Hospicio" and m2.heard_from is None
+    assert create("Sinubicacion", {}).status_code == 200
+    assert create("Malo", {"city": "1234"}).status_code == 400
+    assert create("Largoubi", {"city": "x" * 81}).status_code == 400

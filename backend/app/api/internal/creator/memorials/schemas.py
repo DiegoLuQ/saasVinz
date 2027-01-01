@@ -18,6 +18,8 @@ class AdminMemorialResponse(BaseModel):
     pet_name: str
     pet_image_url: Optional[str] = None
     customer_name: str
+    customer_location: Optional[str] = None  # «Iquique, Tarapacá»
+    heard_from: Optional[str] = None  # «¿Cómo nos conociste?», ya en palabras
     tenant_name: str
     tenant_slug: str
     tenant_id: int
