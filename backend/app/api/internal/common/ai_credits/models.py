@@ -1,5 +1,5 @@
-from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy import Boolean, Column, Integer, String, DateTime, Text, ForeignKey, Numeric
+from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy import JSON, Boolean, Column, Integer, String, DateTime, Text, ForeignKey, Numeric
 from app.database import Base
 from app.utils import tz
 
@@ -63,15 +63,23 @@ class AiCreditPurchase(Base):
     total_usd = Column(Numeric(12, 2), nullable=False)
     total_clp = Column(Integer, nullable=True)
     usd_clp_rate = Column(Integer, nullable=True)  # tipo de cambio usado en la solicitud
-    method = Column(String(20), nullable=False)  # 'transfer' | 'other'
+    method = Column(String(20), nullable=False)  # 'transfer' | 'other' | 'mercadopago' (services/credit_payments.py)
     reference = Column(String(120), nullable=True)  # N° de operación / comprobante
     note = Column(Text, nullable=True)
-    status = Column(String(20), nullable=False, default="pending")  # pending | approved | rejected | cancelled
+    status = Column(String(20), nullable=False, default="pending")  # pending | approved | rejected | cancelled; en línea además created | processing | review | refunded
     review_note = Column(Text, nullable=True)
     reviewed_by = Column(Integer, ForeignKey("sys_users.id", ondelete="SET NULL"), nullable=True)
     reviewed_at = Column(DateTime(timezone=True), nullable=True)
     created_by = Column(Integer, ForeignKey("sys_users.id", ondelete="SET NULL"), nullable=True)
     created_at = Column(DateTime(timezone=True), default=tz.get_now)
+    # Pago en línea
+    payment_ref = Column(UUID(as_uuid=True), unique=True, nullable=True)
+    mp_payment_id = Column(String(40), unique=True, nullable=True)  # se llena solo con el pago aprobado
+    checkout_url = Column(String(500), nullable=True)
+    status_detail = Column(String(300), nullable=True)
+    refunded_amount = Column(Integer, nullable=False, default=0, server_default="0")
+    duplicates = Column(JSON, nullable=True)  # otros pagos aprobados de la misma compra (hay que devolverlos)
+    checked_at = Column(DateTime(timezone=True), nullable=True)
 
 
 class VideoExport(Base):

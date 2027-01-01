@@ -48,7 +48,7 @@ def counts(db: Session) -> dict:
                                   .filter(BillingTransaction.payment_status == "pending")),
         # Compras de créditos IA por aprobar (Créditos IA → Solicitudes)
         "ai_credit_requests": _count(db, db.query(func.count(AiCreditPurchase.id))
-                                     .filter(AiCreditPurchase.status == "pending")),
+                                     .filter(AiCreditPurchase.status.in_(("pending", "review")))),
         # Memoriales de familias esperando el pago (Memoriales, crematorio de Vinzer)
         "memorial_leads": _count(db, db.query(func.count(mem_models.Memorial.id)).filter(
             mem_models.Memorial.id_tenant == memorial_tenant_id(db),

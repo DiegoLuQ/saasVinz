@@ -404,19 +404,26 @@ def list_purchases(status: Optional[str] = None, page: int = 1, page_size: int =
     page = max(1, page)
     page_size = min(max(1, page_size), 200)
     q = db.query(models.AiCreditPurchase)
-    if status:
-        q = q.filter(models.AiCreditPurchase.status == status)
+    P = models.AiCreditPurchase
+    if status == "pending":  # por revisar: solicitudes y pagos en línea que no calzaron
+        q = q.filter(P.status.in_(("pending", "review")))
+    elif status:
+        q = q.filter(P.status == status)
+    else:
+        q = q.filter(P.status != "created")  # enlaces abiertos que nadie pagó
     total = q.count()
-    pending = db.query(func.count(models.AiCreditPurchase.id)).filter(models.AiCreditPurchase.status == "pending").scalar()
+    pending = db.query(func.count(P.id)).filter(P.status.in_(("pending", "review"))).scalar()
     rows = (q.order_by(models.AiCreditPurchase.created_at.desc())
             .offset((page - 1) * page_size).limit(page_size).all())
     names = dict(db.query(models.Tenant.id, models.Tenant.name)
                  .filter(models.Tenant.id.in_({r.tenant_id for r in rows} or {0})).all())
+    B = models.AiCreditBalance
+    extras = dict(db.query(B.tenant_id, B.extra_remaining).filter(B.tenant_id.in_({r.tenant_id for r in rows} or {0})).all())
     user_ids = {r.created_by for r in rows if r.created_by}
     users = dict(db.query(models.User.id, models.User.email).filter(models.User.id.in_(user_ids)).all()) if user_ids else {}
     return {
         "total": total, "pending": pending, "page": page, "page_size": page_size,
-        "items": [{**ai_credits.purchase_info(r), "tenant_name": names.get(r.tenant_id),
+        "items": [{**ai_credits.admin_purchase_info(r, extras.get(r.tenant_id, 0)), "tenant_name": names.get(r.tenant_id),
                    "requested_by": users.get(r.created_by)} for r in rows],
     }
 

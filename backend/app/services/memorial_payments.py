@@ -388,11 +388,17 @@ async def run_tasks(tasks: list[tuple]) -> None:
 
 def process_payment_id(payment_id: str) -> list[tuple]:
     """Webhook: lee el pago en la API y lo aplica (sesión propia)."""
+    from app.services import credit_payments
+
     payment = mercadopago.get_payment(payment_id)
-    return _apply_in_session([payment]) if payment else []
+    if not payment:
+        return []
+    credits = str(payment.get("external_reference") or "").startswith(credit_payments.REF_PREFIX)
+    return _apply_in_session([payment], credit_payments.apply if credits else None)
 
 
-def _apply_in_session(payments: list[dict]) -> list[tuple]:
+def _apply_in_session(payments: list[dict], handler=None) -> list[tuple]:
+    """`handler`: quién aplica el pago (por defecto el de memoriales; credit_payments pasa el suyo)."""
     from app.database import SessionLocal
 
     tasks: list[tuple] = []
@@ -400,7 +406,7 @@ def _apply_in_session(payments: list[dict]) -> list[tuple]:
         db = SessionLocal()
         try:
             apply_bypass_rls(db)
-            tasks += apply(db, p)
+            tasks += (handler or apply)(db, p)
         except Exception:
             db.rollback()
             if not tasks:
@@ -453,10 +459,12 @@ async def recovery_loop() -> None:
     await asyncio.sleep(90)
     while True:
         if enabled():
-            try:
-                await run_tasks(await asyncio.to_thread(_check_open))
-            except Exception:  # noqa: BLE001
-                logger.exception("Error revisando pagos de memoriales")
+            from app.services import credit_payments
+            for check in (_check_open, credit_payments.check_open):
+                try:
+                    await run_tasks(await asyncio.to_thread(check))
+                except Exception:  # noqa: BLE001
+                    logger.exception("Error revisando pagos en línea (%s)", check.__module__)
         await asyncio.sleep(LOOP_SECONDS)
 
 

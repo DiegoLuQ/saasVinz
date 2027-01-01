@@ -90,10 +90,17 @@ interface PurchaseRow {
     quantity: number;
     total_usd: number;
     total_clp: number | null;
-    method: 'transfer' | 'other';
+    method: 'transfer' | 'other' | 'mercadopago';
+    mp_payment_id: string | null;
+    status_detail: string | null;
+    refunded_amount: number;
+    duplicates: string[];
+    refund_until: string | null;
+    /** Dentro del plazo y sin usar los créditos: corresponde devolver si lo piden. */
+    refundable: boolean;
     reference: string | null;
     note: string | null;
-    status: 'pending' | 'approved' | 'rejected' | 'cancelled';
+    status: 'pending' | 'created' | 'processing' | 'review' | 'approved' | 'rejected' | 'cancelled' | 'refunded';
     review_note: string | null;
     created_at: string;
 }
@@ -103,6 +110,10 @@ const PURCHASE_STATUS: Record<PurchaseRow['status'], { label: string; cls: strin
     approved: { label: 'Aprobada', cls: 'bg-emerald-500/15 text-emerald-300' },
     rejected: { label: 'Rechazada', cls: 'bg-red-500/15 text-red-300' },
     cancelled: { label: 'Cancelada', cls: 'bg-white/10 text-white/50' },
+    created: { label: 'Sin pagar', cls: 'bg-white/10 text-white/50' },
+    processing: { label: 'En proceso', cls: 'bg-amber-500/15 text-amber-300' },
+    review: { label: 'Revisar pago', cls: 'bg-red-500/15 text-red-300' },
+    refunded: { label: 'Devuelta', cls: 'bg-white/10 text-white/50' },
 };
 
 const REASONS: Record<string, string> = {
@@ -812,13 +823,16 @@ function PurchasesTab({ flash }: { flash: (t: string, type?: 'success' | 'error'
         <div className="space-y-4">
             <div className="flex flex-wrap items-center gap-2">
                 <select value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }} className={inputCls}>
-                    <option value="pending" className="bg-slate-900">Pendientes</option>
+                    <option value="pending" className="bg-slate-900">Por revisar</option>
                     <option value="approved" className="bg-slate-900">Aprobadas</option>
+                    <option value="processing" className="bg-slate-900">Pagos en proceso</option>
+                    <option value="refunded" className="bg-slate-900">Devueltas</option>
+                    <option value="created" className="bg-slate-900">Sin pagar</option>
                     <option value="rejected" className="bg-slate-900">Rechazadas</option>
                     <option value="cancelled" className="bg-slate-900">Canceladas</option>
                     <option value="" className="bg-slate-900">Todas</option>
                 </select>
-                <p className="text-[11px] text-white/40">Verifica el pago en el banco antes de aprobar. Al aprobar, los créditos se suman al saldo extra del crematorio y se le notifica.</p>
+                <p className="text-[11px] text-white/40">Los pagos en línea se aprueban solos. En las transferencias, verifica el pago en el banco antes de aprobar: los créditos se suman al saldo extra del crematorio y se le notifica. Las devoluciones se hacen en Mercado Pago y aquí se descuentan solas.</p>
             </div>
             <div className={`${cardCls} overflow-x-auto`}>
                 <table className="w-full">
@@ -847,16 +861,25 @@ function PurchasesTab({ flash }: { flash: (t: string, type?: 'success' | 'error'
                                 <td className={`${tdCls} font-black text-white`}>{r.quantity}</td>
                                 <td className={tdCls}>{money(r)}</td>
                                 <td className={`${tdCls} text-xs`}>
-                                    {r.method === 'transfer' ? 'Transferencia' : 'Otro medio'}
+                                    {r.method === 'mercadopago' ? 'Mercado Pago' : r.method === 'transfer' ? 'Transferencia' : 'Otro medio'}
+                                    {r.mp_payment_id && <p className="font-mono text-white/60">{r.mp_payment_id}</p>}
                                     {r.reference && <p className="font-mono text-white/60">{r.reference}</p>}
                                 </td>
                                 <td className={`${tdCls} text-xs text-white/60 max-w-[220px]`}>{r.note || '—'}</td>
                                 <td className={tdCls}>
                                     <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${PURCHASE_STATUS[r.status].cls}`}>{PURCHASE_STATUS[r.status].label}</span>
                                     {r.review_note && <p className="text-[11px] text-white/40 mt-1">{r.review_note}</p>}
+                                    {r.status === 'review' && r.status_detail && <p className="text-[11px] text-red-300 mt-1 max-w-[220px]">{r.status_detail}</p>}
+                                    {r.refunded_amount > 0 && <p className="text-[11px] text-white/40 mt-1">Devuelto: ${r.refunded_amount.toLocaleString('es-CL')}</p>}
+                                    {r.duplicates.length > 0 && <p className="text-[11px] text-red-300 mt-1">Pago repetido por devolver: {r.duplicates.join(', ')}</p>}
+                                    {r.method === 'mercadopago' && r.status === 'approved' && r.refund_until && (
+                                        <p className="text-[11px] text-white/40 mt-1">
+                                            {r.refundable ? `Se puede devolver hasta el ${new Date(r.refund_until).toLocaleDateString('es-CL')}` : 'Sin devolución: pasó el plazo o ya usó créditos'}
+                                        </p>
+                                    )}
                                 </td>
                                 <td className={`${tdCls} text-right whitespace-nowrap`}>
-                                    {r.status === 'pending' && (
+                                    {(r.status === 'pending' || r.status === 'review') && (
                                         <div className="inline-flex gap-1.5">
                                             <button onClick={() => review.mutate({ id: r.id, approve: true })} disabled={review.isPending}
                                                 className="inline-flex items-center gap-1 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 px-3 py-1.5 rounded-lg text-xs font-bold disabled:opacity-40">

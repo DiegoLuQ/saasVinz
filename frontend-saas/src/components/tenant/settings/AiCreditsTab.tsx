@@ -3,9 +3,10 @@ import { serverDate } from '@/lib/dates';
 
 import React, { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Coins, Landmark, MessageCircle, Copy, Check, Loader2, Send, X } from 'lucide-react';
+import { Coins, CreditCard, Landmark, MessageCircle, Copy, Check, Loader2, Send, X } from 'lucide-react';
 import { apiRequest } from '@/lib/tenant/api';
 import { useToast } from '@/app/(tenant)/tenant/context/ToastContext';
+import { CreditPaymentNotice } from './CreditPaymentNotice';
 
 interface BankInfo {
     holder_name: string;
@@ -21,9 +22,9 @@ interface Purchase {
     quantity: number;
     total_usd: number;
     total_clp: number | null;
-    method: 'transfer' | 'other';
+    method: 'transfer' | 'other' | 'mercadopago';
     reference: string | null;
-    status: 'pending' | 'approved' | 'rejected' | 'cancelled';
+    status: 'pending' | 'processing' | 'review' | 'approved' | 'rejected' | 'cancelled' | 'refunded';
     review_note: string | null;
     created_at: string;
 }
@@ -50,7 +51,11 @@ interface Store {
         usd_clp_rate: number | null;
     };
     packs: number[];
+    min_purchase: number;
     max_purchase: number;
+    refund_days: number;
+    /** Mercado Pago encendido: se paga en línea y los créditos se suman solos. */
+    online_payment: boolean;
     purchases: Purchase[];
 }
 
@@ -61,7 +66,12 @@ const STATUS: Record<Purchase['status'], { label: string; cls: string }> = {
     approved: { label: 'Aprobada', cls: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300' },
     rejected: { label: 'Rechazada', cls: 'bg-red-500/15 text-red-600 dark:text-red-300' },
     cancelled: { label: 'Cancelada', cls: 'bg-slate-500/15 text-slate-500' },
+    processing: { label: 'En proceso', cls: 'bg-amber-500/15 text-amber-600 dark:text-amber-300' },
+    review: { label: 'En revisión', cls: 'bg-amber-500/15 text-amber-600 dark:text-amber-300' },
+    refunded: { label: 'Devuelta', cls: 'bg-slate-500/15 text-slate-500' },
 };
+
+const METHOD_LABEL: Record<Purchase['method'], string> = { mercadopago: 'Pago en línea', transfer: 'Transferencia', other: 'Otro medio' };
 
 const BANK_LABELS: [keyof BankInfo, string][] = [
     ['holder_name', 'Titular'],
@@ -81,8 +91,8 @@ export function AiCreditsTab() {
     const qc = useQueryClient();
     const { data, isLoading, error } = useQuery<Store>({ queryKey: ['tenant', 'ai-credits', 'store'], queryFn: () => apiRequest(`${BASE}/store`) });
 
-    const [quantity, setQuantity] = useState('5');
-    const [method, setMethod] = useState<'transfer' | 'other' | null>(null);
+    const [quantity, setQuantity] = useState('10');
+    const [method, setMethod] = useState<Purchase['method'] | null>(null);
     const [reference, setReference] = useState('');
     const [note, setNote] = useState('');
     const [copied, setCopied] = useState<string | null>(null);
@@ -106,6 +116,21 @@ export function AiCreditsTab() {
         onError: (e: Error) => showToast(e.message || 'No se pudo enviar la solicitud', 'error'),
     });
 
+    const pay = useMutation({
+        mutationFn: (amount: number) => apiRequest(`${BASE}/checkout`, {
+            method: 'POST', body: { quantity: Number(quantity), amount },
+        }),
+        onSuccess: (r: { url: string | null; credited: number }) => {
+            if (r.url) {
+                window.location.href = r.url;
+                return;
+            }
+            showToast(`Encontramos tu pago anterior: se sumaron ${r.credited} créditos. No se abrió otro cobro.`, 'success');
+            refresh();
+        },
+        onError: (e: Error) => { showToast(e.message || 'No se pudo abrir el pago', 'error'); refresh(); },
+    });
+
     const cancel = useMutation({
         mutationFn: (id: number) => apiRequest(`${BASE}/purchases/${id}/cancel`, { method: 'POST' }),
         onSuccess: () => { showToast('Solicitud cancelada', 'success'); refresh(); },
@@ -125,12 +150,13 @@ export function AiCreditsTab() {
         return { main: c ? clp(c * n) : usd(u * n), sub: c ? usd(u * n) : null };
     };
     const methods = [
+        ...(data.online_payment && prices.unit_clp ? [{ key: 'mercadopago' as const, label: 'Pagar ahora', icon: CreditCard }] : []),
         ...(payment.bank ? [{ key: 'transfer' as const, label: 'Transferencia bancaria', icon: Landmark }] : []),
         ...(payment.other_instructions ? [{ key: 'other' as const, label: 'Otro medio de pago', icon: MessageCircle }] : []),
     ];
     const selectedMethod = method ?? methods[0]?.key ?? null;
     const qty = Number(quantity);
-    const validQty = Number.isInteger(qty) && qty >= 1 && qty <= data.max_purchase;
+    const validQty = Number.isInteger(qty) && qty >= data.min_purchase && qty <= data.max_purchase;
 
     const copy = async (key: string, value: string) => {
         try {
@@ -150,6 +176,8 @@ export function AiCreditsTab() {
                     1 crédito = 1 diseño para redes con IA ({credits.attempts_per_credit} intentos). Los créditos comprados no vencen.
                 </p>
             </div>
+
+            <CreditPaymentNotice />
 
             {/* Saldo */}
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -188,7 +216,7 @@ export function AiCreditsTab() {
                     <>
                         <div>
                             <label className="block text-xs font-bold text-muted-foreground mb-1.5">¿Cuántos créditos?</label>
-                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
                                 {data.packs.map(n => {
                                     const active = quantity === String(n);
                                     const p = priceOf(n);
@@ -207,10 +235,11 @@ export function AiCreditsTab() {
                                 <span className="text-xs text-muted-foreground">Otra cantidad:</span>
                                 <input value={quantity} inputMode="numeric" onChange={(e) => setQuantity(e.target.value.replace(/\D/g, ''))}
                                     className={`${inputCls} w-28`} aria-label="Cantidad de créditos" />
+                                <span className={`text-xs ${validQty ? 'text-muted-foreground' : 'text-red-500 font-bold'}`}>de {data.min_purchase} a {data.max_purchase}</span>
                             </div>
                             {validQty && (
                                 <p className="text-sm mt-2">
-                                    Total: <b>{priceOf(qty).main}</b>
+                                    Total: <b>{priceOf(qty).main}</b> <span className="text-muted-foreground">IVA incluido</span>
                                     {priceOf(qty).sub && <span className="text-muted-foreground"> · {priceOf(qty).sub}</span>}
                                     {discounted && <span className="text-emerald-600 dark:text-emerald-400"> · ahorras {prices.base_clp && prices.unit_clp
                                         ? clp((prices.base_clp - prices.unit_clp) * qty)
@@ -251,6 +280,19 @@ export function AiCreditsTab() {
                             <p className="whitespace-pre-wrap text-sm rounded-2xl border border-slate-200 dark:border-white/10 p-4">{payment.other_instructions}</p>
                         )}
 
+                        {selectedMethod === 'mercadopago' ? (
+                            <div className="flex items-center justify-between gap-4 flex-wrap">
+                                <p className="text-[11px] text-muted-foreground max-w-md">
+                                    Pagas con tarjeta en la página segura de Mercado Pago y los créditos se suman solos en segundos.
+                                    Puedes pedir la devolución total dentro de {data.refund_days} días si no has usado los créditos comprados.
+                                </p>
+                                <button onClick={() => pay.mutate(prices.unit_clp! * qty)} disabled={!validQty || pay.isPending || pay.isSuccess && !!pay.data?.url}
+                                    className="flex items-center gap-2 bg-primary hover:bg-primary/90 text-white px-5 py-2.5 rounded-xl text-sm font-bold disabled:opacity-40">
+                                    {pay.isPending ? <Loader2 size={15} className="animate-spin" /> : <CreditCard size={15} />}
+                                    {validQty ? `Pagar ${priceOf(qty).main}` : 'Pagar ahora'}
+                                </button>
+                            </div>
+                        ) : (<>
                         <div className="grid md:grid-cols-2 gap-4">
                             <div>
                                 <label className="block text-xs font-bold text-muted-foreground mb-1.5">N° de operación / comprobante (opcional)</label>
@@ -271,13 +313,14 @@ export function AiCreditsTab() {
                                 {buy.isPending ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />} Enviar solicitud
                             </button>
                         </div>
+                        </>)}
                     </>
                 )}
             </div>
 
             {/* Solicitudes */}
             <div className="glass-card p-6 rounded-3xl border-white/5 space-y-4">
-                <h4 className="font-bold">Mis solicitudes</h4>
+                <h4 className="font-bold">Mis compras</h4>
                 {data.purchases.length === 0 ? (
                     <p className="text-sm text-muted-foreground">Aún no has comprado créditos.</p>
                 ) : (
@@ -299,7 +342,7 @@ export function AiCreditsTab() {
                                         <td className="py-2.5 pr-4 whitespace-nowrap">{serverDate(p.created_at).toLocaleDateString('es-CL')}</td>
                                         <td className="py-2.5 pr-4 font-bold">{p.quantity}</td>
                                         <td className="py-2.5 pr-4">{p.total_clp ? clp(p.total_clp) : usd(p.total_usd)}</td>
-                                        <td className="py-2.5 pr-4">{p.method === 'transfer' ? 'Transferencia' : 'Otro medio'}{p.reference ? ` · ${p.reference}` : ''}</td>
+                                        <td className="py-2.5 pr-4">{METHOD_LABEL[p.method]}{p.reference ? ` · ${p.reference}` : ''}</td>
                                         <td className="py-2.5 pr-4">
                                             <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${STATUS[p.status].cls}`}>{STATUS[p.status].label}</span>
                                             {p.status === 'rejected' && p.review_note && <p className="text-[11px] text-muted-foreground mt-1">{p.review_note}</p>}

@@ -295,7 +295,7 @@ export const FAQS: Faq[] = [
     {
         category: 'IA y créditos',
         q: '¿Cuántos créditos tengo y cómo compro más?',
-        a: 'Tu plan incluye créditos cada mes, que no se acumulan; los comprados o regalados no vencen, y siempre se usan primero los del mes. El administrador del crematorio compra más en Configuración → Compra de créditos: packs de 1, 5 o 10 con el precio de tu plan en CLP y USD. Se suman al saldo cuando Vinzer confirma el pago.',
+        a: 'Tu plan incluye créditos cada mes, que no se acumulan; los comprados o regalados no vencen, y siempre se usan primero los del mes. El administrador del crematorio compra más en Configuración → Compra de créditos: packs de 10, 25, 50 o 100, u otra cantidad desde 5, con el precio de tu plan. Con «Pagar ahora» pagas con tarjeta en Mercado Pago y se suman solos en segundos; por transferencia, cuando Vinzer confirma el pago. Puedes pedir la devolución total dentro de 10 días si no has usado ninguno de los créditos comprados.',
         href: '/dashboard/configuracion?seccion=plan&tarjeta=creditos', linkText: 'Compra de créditos', feature: 'configuracion:creditos_ia',
     },
     {

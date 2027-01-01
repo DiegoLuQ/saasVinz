@@ -226,7 +226,7 @@ def _income(db: Session, start: date, end: date) -> dict[str, dict]:
             .filter(BillingTransaction.payment_status == "completed", models.Tenant.environment != "demo",
                     paid_at >= lo, paid_at < hi), "subscriptions")
     ok_at = func.coalesce(AiCreditPurchase.reviewed_at, AiCreditPurchase.created_at)
-    collect(db.query(ok_at, AiCreditPurchase.total_clp)
+    collect(db.query(ok_at, AiCreditPurchase.total_clp - AiCreditPurchase.refunded_amount)
             .join(models.Tenant, models.Tenant.id == AiCreditPurchase.tenant_id)
             .filter(AiCreditPurchase.status == "approved", models.Tenant.environment != "demo",
                     ok_at >= lo, ok_at < hi), "ai_credits")
