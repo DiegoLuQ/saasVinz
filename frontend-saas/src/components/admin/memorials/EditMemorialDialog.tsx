@@ -52,6 +52,8 @@ export interface AdminMemorial {
     created_at: string;
     /** Seguimiento de la última orden de la mascota; null si el memorial no tiene orden. */
     tracking_url?: string | null;
+    /** Solo sin publicar: pase temporal para la vista previa. */
+    preview_key?: string | null;
     order_number?: string | null;
 }
 
@@ -126,6 +128,7 @@ const previewUrl = (m: AdminMemorial, f: FormState) => {
         preview_particles: f.particulas,
         // Siempre presente: vacío = previsualizar sin color propio
         preview_bg: f.color_fondo || '',
+        ...(m.preview_key ? { preview_key: m.preview_key } : {}),
     });
     const slug = m.pet_name.toLowerCase().replace(/\s+/g, '-');
     return `${getMemorialBaseUrl()}/memorials/v/${m.tenant_slug}/${encodeURIComponent(slug)}/${m.id_recuerdo}?${params.toString()}`;

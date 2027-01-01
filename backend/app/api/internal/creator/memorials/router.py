@@ -179,6 +179,7 @@ def list_all_memorials(
     companies = (db.query(Tenant.id, Tenant.name).join(Memorial, Memorial.id_tenant == Tenant.id)
                  .distinct().order_by(Tenant.name).all())
     plan_keys = [k for (k,) in db.query(func.lower(Memorial.plan)).filter(Memorial.plan.isnot(None)).distinct()]
+    from app.services import memorial_signup
     from app.services.memorial_delete import dedication_counts
     counts = dedication_counts(db, [m.id for m in memorials])
     from app.services.family_notices import tracking_url
@@ -214,6 +215,7 @@ def list_all_memorials(
             dedications_count=counts.get(m.id, 0),
             tracking_url=links.get(m.id, (None, None))[0],
             order_number=links.get(m.id, (None, None))[1],
+            preview_key=memorial_signup.preview_key(m),
         )
         for m in memorials
     ]

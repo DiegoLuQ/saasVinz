@@ -453,6 +453,7 @@ def resolve_memorial_code(code: str, db: Session = Depends(get_db)):
 @router.get("/{recuerdo_uuid}", response_model=mem_schemas.MemorialPublicResponse)
 def get_public_memorial(
     recuerdo_uuid: UUID,
+    preview: Optional[str] = None,
     db: Session = Depends(get_db)
 ):
     memorial = _load_memorial_scoped(db, recuerdo_uuid, with_dedications=True)
@@ -472,6 +473,17 @@ def get_public_memorial(
 
     if memorial.es_privado:
         raise HTTPException(status_code=403, detail="Este memorial es privado.")
+
+    # Sin pagar no está publicado: no sale ningún dato, ni siquiera tapado por un aviso.
+    if memorial.status == mem_models.MemorialStatus.pending:
+        from app.services import memorial_signup
+        if not memorial_signup.valid_preview(preview, memorial):
+            raise HTTPException(status_code=403, detail={
+                "code": "pending_payment",
+                "message": "Este memorial se publicará en cuanto se confirme el pago.",
+                "pet_name": memorial.pet.name if memorial.pet else None,
+                "payable": bool(memorial.plan_price),
+            })
 
     # Normalize before returning
     memorial.lista_imagenes = [normalize_image_url(img) for img in (memorial.lista_imagenes or [])]
@@ -514,7 +526,7 @@ def get_memorial_og_image(
 
     memorial = _load_memorial_scoped(db, recuerdo_uuid)
     if (not memorial or memorial.es_privado
-            or memorial.status == mem_models.MemorialStatus.archived):
+            or memorial.status in (mem_models.MemorialStatus.archived, mem_models.MemorialStatus.pending)):
         raise HTTPException(status_code=404, detail="Sin imagen disponible")
 
     from app.services import memorial_keepsakes
@@ -949,6 +961,8 @@ def create_dedication(
     
     if not memorial:
         raise HTTPException(status_code=404, detail="Memorial no encontrado.")
+    if memorial.status == mem_models.MemorialStatus.pending:
+        raise HTTPException(status_code=403, detail="Este memorial todavía no está publicado.")
 
     from app.services import memorial_dedications
     return memorial_dedications.create(db, memorial, dedication_in.mensajero, dedication_in.mensaje)

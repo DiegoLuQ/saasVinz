@@ -1,16 +1,15 @@
 "use client";
 
 /**
- * Aviso del memorial vencido o pendiente de pago. Es suave y se puede cerrar: el memorial no
+ * Aviso del memorial vencido (uno sin pagar no se muestra: ver PendingMemorial). Es suave y se puede cerrar: el memorial no
  * desaparece; vencido, el backend ya entrega la vista reducida (pocas fotos y mensajes) y al
  * renovar vuelve todo. La renovación es por WhatsApp al precio congelado del memorial
  * (`plan_price`); sin precio congelado (Partner / antiguos) se ofrecen los planes de Vinzer.
  */
 import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Clock, Heart, MessageCircle, Sparkles, X } from 'lucide-react';
+import { Heart, MessageCircle, Sparkles, X } from 'lucide-react';
 import { whatsappLink } from '@/lib/memorialLanding';
-import { payPath } from '@/lib/memorialPayments';
 import { formatPrice, planPeriod, useMemorialPlans } from '@/lib/memorialPlans';
 
 interface ExpirationModalProps {
@@ -45,36 +44,29 @@ export const ExpirationModal: React.FC<ExpirationModalProps> = ({
 }) => {
     const plans = useMemorialPlans();
     const isEn = locale === 'en';
-    const pending = status === 'pending';
     const archived = status === 'archived';
     const name = petName || (isEn ? 'your pet' : 'tu mascota');
     const plan = plans.find((p) => p.key === (planName || '').trim().toLowerCase());
     const label = plan?.name || planName || '';
     const biennial = planBilling === 'biennial';
     // Renovar cuesta el precio de renovación congelado, no el de la primera compra
-    const price = !pending && biennial ? (renewalPrice ?? plan?.renewal_price) : planPrice;
+    const price = biennial ? (renewalPrice ?? plan?.renewal_price) : planPrice;
     const hasContract = !!price && price > 0;
     const dateTxt = validUntil
         ? new Date(validUntil).toLocaleDateString(isEn ? 'en-US' : 'es-CL', { day: 'numeric', month: 'long', year: 'numeric' })
         : null;
 
-    const action = pending ? (isEn ? 'activate' : 'activar') : (isEn ? 'renew' : 'renovar');
+    const action = isEn ? 'renew' : 'renovar';
     const waText = (pName: string) => isEn
         ? `Hi, I would like to ${action} the memorial of ${name} (plan ${pName}). Memorial ID: ${memorialId}`
         : `Hola, quiero ${action} el memorial de ${name} (plan ${pName}). ID del memorial: ${memorialId}`;
 
-    const title = pending
-        ? (isEn ? 'Almost ready' : 'Casi listo')
-        : archived
-            ? (isEn ? 'Memorial archived' : 'Memorial archivado')
-            : (isEn ? 'This memorial’s period has ended' : 'El periodo de este memorial venció');
-    const message = pending
-        ? (isEn
-            ? `The memorial for ${name} will be published as soon as the payment is confirmed.`
-            : `El memorial de ${name} se publicará en cuanto se confirme el pago.`)
-        : (isEn
-            ? `${name}’s memory is still here. Until it is renewed, only some photos and messages are shown — nothing has been deleted, and renewing brings everything back.`
-            : `El recuerdo de ${name} sigue aquí. Mientras se renueva, solo se muestran algunas fotos y mensajes: no se borró nada y al renovarlo vuelve todo.`);
+    const title = archived
+        ? (isEn ? 'Memorial archived' : 'Memorial archivado')
+        : (isEn ? 'This memorial’s period has ended' : 'El periodo de este memorial venció');
+    const message = isEn
+        ? `${name}’s memory is still here. Until it is renewed, only some photos and messages are shown — nothing has been deleted, and renewing brings everything back.`
+        : `El recuerdo de ${name} sigue aquí. Mientras se renueva, solo se muestran algunas fotos y mensajes: no se borró nada y al renovarlo vuelve todo.`;
 
     return (
         <AnimatePresence>
@@ -105,24 +97,24 @@ export const ExpirationModal: React.FC<ExpirationModalProps> = ({
                         )}
 
                         <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-full border border-white/10 bg-white/5">
-                            {pending ? <Clock className="text-amber-200" size={28} /> : <Sparkles className="text-amber-200" size={28} />}
+                            <Sparkles className="text-amber-200" size={28} />
                         </div>
                         <h2 id="expiration-title" className="mb-3 font-serif text-2xl sm:text-3xl">{title}</h2>
                         <p className="text-sm font-light leading-relaxed text-slate-300 sm:text-base">{message}</p>
-                        {!pending && dateTxt && (
+                        {dateTxt && (
                             <p className="mt-2 text-xs text-slate-500">{isEn ? `Ended on ${dateTxt}` : `Venció el ${dateTxt}`}</p>
                         )}
 
                         <div className="mt-6 space-y-3">
                             {hasContract && label ? (
-                                <a href={pending ? payPath(memorialId) : whatsappLink(waText(label))} target={pending ? undefined : '_blank'} rel="noopener noreferrer"
+                                <a href={whatsappLink(waText(label))} target="_blank" rel="noopener noreferrer"
                                     className="flex w-full flex-col items-center justify-center rounded-2xl bg-amber-400 px-4 py-3.5 font-bold text-amber-950 transition-colors hover:bg-amber-300">
                                     <span className="flex items-center gap-2 text-sm">
-                                        {!pending && <MessageCircle size={16} />} {pending ? (isEn ? 'Complete the payment' : 'Completar el pago') : (isEn ? 'Renew on WhatsApp' : 'Renovar por WhatsApp')}
+                                        <MessageCircle size={16} /> {isEn ? 'Renew on WhatsApp' : 'Renovar por WhatsApp'}
                                     </span>
                                     <span className="mt-0.5 text-xs font-semibold opacity-80">
-                                        {pending ? label : `${label} · $${formatPrice(price!, isEn)} ${planCurrency || 'USD'} ${planPeriod(planBilling || 'yearly', isEn)}`}
-                                        {!pending && !biennial && (isEn ? ' · same price' : ' · mismo precio')}
+                                        {`${label} · $${formatPrice(price!, isEn)} ${planCurrency || 'USD'} ${planPeriod(planBilling || 'yearly', isEn)}`}
+                                        {!biennial && (isEn ? ' · same price' : ' · mismo precio')}
                                     </span>
                                 </a>
                             ) : (
@@ -134,7 +126,7 @@ export const ExpirationModal: React.FC<ExpirationModalProps> = ({
                                     </a>
                                 ))
                             )}
-                            {onClose && !pending && (
+                            {onClose && (
                                 <button type="button" onClick={onClose}
                                     className="w-full rounded-2xl border border-white/10 px-4 py-3 text-sm font-semibold text-slate-200 transition-colors hover:bg-white/5">
                                     {isEn ? 'View the memorial' : 'Ver el memorial'}
