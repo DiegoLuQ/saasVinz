@@ -218,7 +218,7 @@ export default function AdminMemorialsPage() {
             )}
             {emailsOpen && <FamilyEmailsModal onClose={() => setEmailsOpen(false)} />}
             {contractsOpen && <MemorialContractsModal onClose={() => setContractsOpen(false)} />}
-            {paymentsOpen && <MemorialPaymentsModal onClose={() => setPaymentsOpen(false)} />}
+            {paymentsOpen && <MemorialPaymentsModal onClose={() => setPaymentsOpen(false)} onChanged={fetchMemorials} />}
             {invitesOpen && <MemorialInvitesModal onClose={() => setInvitesOpen(false)} />}
 
 

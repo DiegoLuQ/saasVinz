@@ -238,6 +238,12 @@ def _clp(amount: int) -> str:
     return memorial_plans.price_text(amount, "CLP")
 
 
+def _after_refund(row: Payment) -> str:
+    if row.status == "refunded" and row.kind == "new":
+        return "puedes suspenderlo en Memoriales → Pagos."
+    return "decide en Memoriales si cambias su plan o su vigencia."
+
+
 def _notify(db: Session, row: Payment, title: str, message: str, *, urgent: bool) -> tuple:
     """Campana del SuperAdmin; devuelve la tarea del correo."""
     from app.api.internal.common.models import Notification, NotificationPriority, RecipientType
@@ -326,7 +332,7 @@ def apply(db: Session, payment: dict) -> list[tuple]:
                 tasks.append(_notify(
                     db, row, f"Pago devuelto: memorial de {row.pet_name}",
                     f"Mercado Pago informa {_clp(refunded)} devueltos de {_clp(row.amount)}. El memorial no se tocó: "
-                    "decide en Memoriales si lo dejas activo o lo suspendes.", urgent=True))
+                    f"{_after_refund(row)}", urgent=True))
     elif status == "approved":
         row.mp_payment_id = pid
         row.paid_at = tz.get_now()
@@ -472,6 +478,39 @@ def public_status(db: Session, row: Payment) -> dict:
         "memorial_uuid": str(m.id_recuerdo) if m else None,
         "memorial_url": build_memorial_urls(m, m.tenant)["public_url"] if m and row.applied_at else None,
     }
+
+
+def refunded_purchase(row: Payment) -> bool:
+    """Se devolvió entera la primera compra: según los términos, el memorial deja de estar publicado."""
+    return row.status == "refunded" and row.kind == "new" and row.id_recuerdo is not None
+
+
+def set_suspended(db: Session, payment_id: uuid.UUID, suspended: bool) -> Payment:
+    """SuperAdmin: quita de internet el memorial de una compra devuelta, o lo vuelve a publicar. Incluye a
+    todas las mascotas del contrato. No borra nada ni devuelve el cupo fundador. Hace commit."""
+    M = mem_models.Memorial
+    row = db.get(Payment, payment_id)
+    if row is None:
+        raise HTTPException(404, "Pago no encontrado.")
+    if not refunded_purchase(row):
+        raise HTTPException(409, "Solo se suspende desde aquí el memorial de una primera compra devuelta por completo.")
+    db.query(M.id).filter(M.id == row.id_recuerdo).with_for_update().first()
+    memorial = db.get(M, row.id_recuerdo, populate_existing=True)
+    for m in memorial_contracts.group_of(db, memorial):
+        if suspended and _status(m) in ("active", "expired"):
+            m.status = mem_models.MemorialStatus.archived
+        elif not suspended and _status(m) == "archived":
+            m.status = mem_models.MemorialStatus.active  # si ya venció, vuelve a marcarse solo al abrirlo
+    db.commit()
+    garden.notify(memorial)
+    return row
+
+
+def admin_rows(db: Session, rows: list[Payment]) -> list[dict]:
+    M = mem_models.Memorial
+    ids = {r.id_recuerdo for r in rows if refunded_purchase(r)}
+    states = {i: getattr(s, "value", s) for i, s in db.query(M.id, M.status).filter(M.id.in_(ids))} if ids else {}
+    return [{**admin_row(r), "refunded_memorial": states.get(r.id_recuerdo) if refunded_purchase(r) else None} for r in rows]
 
 
 def admin_row(row: Payment) -> dict:

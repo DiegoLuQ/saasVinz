@@ -3,6 +3,7 @@ import secrets
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Query, UploadFile
+from uuid import UUID
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, contains_eager, joinedload
@@ -403,7 +404,23 @@ def online_payments(db: Session = Depends(get_db), current_creator: models.User 
     """Últimos pagos: en línea (sin los abandonados) y confirmados a mano."""
     from app.services import memorial_payments as mp
     rows = db.query(mp.Payment).filter(mp.Payment.status != "created").order_by(mp.Payment.created_at.desc()).limit(100)
-    return {"enabled": mp.enabled(), "items": [mp.admin_row(r) for r in rows]}
+    return {"enabled": mp.enabled(), "items": mp.admin_rows(db, rows.all())}
+
+
+class PaymentSuspend(BaseModel):
+    suspended: bool
+
+
+@router.put("/payments/{payment_id}/suspension")
+def suspend_refunded(payment_id: UUID, body: PaymentSuspend, db: Session = Depends(get_db),
+                     current_creator: models.User = Depends(auth.get_current_creator)):
+    """Compra devuelta: deja de publicar el memorial (y las demás mascotas del contrato) o lo vuelve a publicar."""
+    from app.core.tenant_context import apply_bypass_rls
+    from app.services import memorial_payments as mp
+    apply_bypass_rls(db)
+    row = mp.set_suspended(db, payment_id, body.suspended)
+    apply_bypass_rls(db)
+    return mp.admin_rows(db, [row])[0]
 
 
 class CampaignUpdate(BaseModel):
