@@ -372,6 +372,22 @@ def activate_memorial(memorial: mem_models.Memorial) -> None:
 
 # ----------------------------- correos y avisos -----------------------------
 
+PREVIEW_TTL = 2 * 3600
+
+
+def preview_key(memorial) -> str | None:
+    """Pase temporal para que el SuperAdmin vea en su panel un memorial que aún no está publicado."""
+    from app.utils import secrets_box
+    if memorial.status != mem_models.MemorialStatus.pending:
+        return None
+    return secrets_box.encrypt(f"memorial-preview:{memorial.id_recuerdo}")
+
+
+def valid_preview(key: str | None, memorial) -> bool:
+    from app.utils import secrets_box
+    return secrets_box.decrypt(key, ttl=PREVIEW_TTL) == f"memorial-preview:{memorial.id_recuerdo}"
+
+
 def _whatsapp_link(db: Session, text_msg: str) -> str | None:
     from urllib.parse import quote
 

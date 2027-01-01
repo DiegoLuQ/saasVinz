@@ -43,6 +43,8 @@ class AdminMemorialResponse(BaseModel):
     # Seguimiento de la última orden de la mascota (None: memorial sin orden)
     tracking_url: Optional[str] = None
     order_number: Optional[str] = None
+    # Solo sin publicar: pase temporal para la vista previa del editor
+    preview_key: Optional[str] = None
     
     class Config:
         from_attributes = True

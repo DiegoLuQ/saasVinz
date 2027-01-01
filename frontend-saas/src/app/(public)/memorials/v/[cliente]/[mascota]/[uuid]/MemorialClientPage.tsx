@@ -34,6 +34,7 @@ import DedicationModal from '@/components/memorial/DedicationModal';
 import Snowflakes from '@/components/memorial/Snowflakes';
 import TwinklingStars from '@/components/memorial/TwinklingStars';
 import { ExpirationModal } from '@/components/memorial/ExpirationModal';
+import PendingMemorial from '@/components/memorial/PendingMemorial';
 import MemorialTimeline from '@/components/memorial/MemorialTimeline';
 import MemorialVoiceVideo from '@/components/memorial/MemorialVoiceVideo';
 import MemorialMusicButton, { type MemorialMusicHandle } from '@/components/memorial/MemorialMusicButton';
@@ -113,7 +114,7 @@ export default function MemorialClientPage({ initialData, uuid: uuidProp }: { in
     // Gesto opcional que acompaña al mensaje (la vela va aparte, con su botón)
     const [dedGesture, setDedGesture] = useState<'flor' | 'estrella' | 'beso' | null>(null);
     const [isSubmitting, setIsSubmitting] = useState(false);
-    const [error, setError] = useState<{ message: string; status?: number } | null>(null);
+    const [error, setError] = useState<{ message: string; status?: number; pending?: { petName?: string | null; payable: boolean } } | null>(null);
     const [showSuccessModal, setShowSuccessModal] = useState(false);
     const [selectedDedication, setSelectedDedication] = useState<any>(null);
     const [isDedicationModalOpen, setIsDedicationModalOpen] = useState(false);
@@ -165,9 +166,13 @@ export default function MemorialClientPage({ initialData, uuid: uuidProp }: { in
 
     const fetchData = async () => {
         try {
-            const data = await publicApiRequest(`/api/internal/memorials/${uuid}`);
-            if (data?.error) { // publicApiRequest no lanza: privado, archivado, inexistente o sin conexión
-                setError({ message: data.error, status: data.status });
+            const previewKey = searchParams.get('preview_key'); // pase del SuperAdmin para uno sin publicar
+            const data = await publicApiRequest(`/api/internal/memorials/${uuid}${previewKey ? `?preview=${encodeURIComponent(previewKey)}` : ''}`);
+            if (data?.error) { // publicApiRequest no lanza: privado, archivado, sin pagar, inexistente o sin conexión
+                const d = data.error;
+                setError(d?.code === 'pending_payment'
+                    ? { message: d.message, status: data.status, pending: { petName: d.pet_name, payable: !!d.payable } }
+                    : { message: d, status: data.status });
                 setLoading(false);
                 return;
             }
@@ -189,13 +194,12 @@ export default function MemorialClientPage({ initialData, uuid: uuidProp }: { in
 
             // `expired` lo calcula el backend (incluye los 90 días de gracia)
             const isExpired = memorial.expired === true || status === 'expired';
-            const isPending = status === 'pending';
             const isArchived = status === 'archived';
 
             // La vista previa del admin (iframe con preview_*) no debe quedar tapada
             const isAdminPreview = searchParams.has('preview_layout');
 
-            if (!isAdminPreview && (isExpired || isPending || isArchived)) {
+            if (!isAdminPreview && (isExpired || isArchived)) {
                 setExpirationStatus(status);
                 setShowExpirationModal(true);
             }
@@ -588,6 +592,9 @@ export default function MemorialClientPage({ initialData, uuid: uuidProp }: { in
             </div>
         );
     }
+
+    // Sin pagar: el servidor no entrega el memorial, así que no hay nada que cerrar ni ver detrás
+    if (error?.pending) return <PendingMemorial uuid={uuid} locale={locale} {...error.pending} />;
 
     // Suspendido por Vinzer: no es «privado», la familia no puede abrirlo con su PIN
     if (error?.status === 403 && /archivado/i.test(error.message)) {

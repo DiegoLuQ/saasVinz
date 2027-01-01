@@ -89,6 +89,34 @@ def test_sin_clave_sigue_por_whatsapp(client, world, db, sent_emails):
     assert client.post(f"{HOOK}?data.id=1&type=payment").status_code == 503
 
 
+def test_sin_pagar_no_se_ve_nada(client, world, auth, db, fake):
+    out = _pending(client, "Oculta")
+    url = f"/api/internal/memorials/{out['id_recuerdo']}"
+    m = _memorial(db, out["id_recuerdo"])
+    r = client.get(url)
+    assert r.status_code == 403 and r.json()["detail"] == {
+        "code": "pending_payment", "message": "Este memorial se publicará en cuanto se confirme el pago.",
+        "pet_name": "Oculta", "payable": True}
+    assert m.main_image_url and m.main_image_url not in r.text
+    assert client.get(f"{url}/og-image.jpg").status_code == 404
+    assert client.post(f"{url}/dedicatorias", json={"mensajero": "Ana", "mensaje": "Hola"}).status_code == 403
+    assert client.post(f"{url}/rituals", json={"kind": "vela"}).status_code == 403
+    # La familia sigue entrando con su PIN para prepararlo
+    assert client.get(f"{url}/manage", headers={"access-key": m.access_key}).status_code == 200
+
+    # La vista previa del SuperAdmin lleva un pase propio de ese memorial
+    rows = client.get("/api/internal/creator/memorials", headers=auth("creator"), params={"search": "Oculta"}).json()["items"]
+    key = rows[0]["preview_key"]
+    assert client.get(url, params={"preview": key}).status_code == 200
+    assert client.get(url, params={"preview": "x"}).status_code == 403
+    otra = _pending(client, "Otraoculta")
+    assert client.get(f"/api/internal/memorials/{otra['id_recuerdo']}", params={"preview": key}).status_code == 403
+
+    c = _checkout(client, out["id_recuerdo"])
+    assert _hook(client, fake.pay(c["id"], 28990)).status_code == 200
+    assert client.get(url).json()["mascota"]["name"] == "Oculta"
+
+
 def test_pago_aprobado_activa_una_sola_vez(client, world, db, fake, sent_emails):
     out = _pending(client, "Pagado")
     assert out["online_payment"] is True and out["status"] == "pending"
