@@ -466,12 +466,6 @@ export default function GestionMemorialPage() {
                         </div>
                     )}
 
-                    {memorial.contract?.pets && (
-                        <PetsCard uuid={uuid} accessKey={getPin()} contract={memorial.contract} isDark={isDark} locale={locale}
-                            onLeave={async () => { saveNow(); await saveChain.current; }}
-                            onChange={(patch) => setMemorial((prev: any) => ({ ...prev, contract: { ...prev.contract, ...patch } }))} />
-                    )}
-
                     {/* Lo urgente primero: si hay mensajes esperando, van arriba */}
                     {pendingCount > 0 && messagesBlock}
 
@@ -563,6 +557,12 @@ export default function GestionMemorialPage() {
                         </span>
                         <ChevronRight size={18} className={mutedClass(isDark)} />
                     </button>
+
+                    {memorial.contract?.pets && (
+                        <PetsCard uuid={uuid} accessKey={getPin()} contract={memorial.contract} isDark={isDark} locale={locale}
+                            onLeave={async () => { saveNow(); await saveChain.current; }}
+                            onChange={(patch) => setMemorial((prev: any) => ({ ...prev, contract: { ...prev.contract, ...patch } }))} />
+                    )}
 
                     {isFromCrematorium && (
                         <p className={`flex items-center justify-center gap-2 text-xs pt-2 ${mutedClass(isDark)}`}>
