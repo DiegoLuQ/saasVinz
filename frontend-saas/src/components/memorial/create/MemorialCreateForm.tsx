@@ -96,7 +96,7 @@ const formatPhone = (d: string) => (/^9\d{0,8}$/.test(d) ? [d.slice(0, 1), d.sli
 const isFree = (p?: { billing?: string | null } | null) => p?.billing === "included";
 const CHILE = "Chile";
 const COUNTRIES = [CHILE, ...SOUTH_AMERICA_COUNTRIES.filter((c) => c !== CHILE), "México", "España", "Estados Unidos", "Otro país"];
-const STEPS = ["Tu mascota", "Fotos", "Diseño", "Plan y datos"];
+const STEPS = ["Tu angelito", "Diseño", "Plan y datos"];
 
 const input = "w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-800 outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20";
 const label = "block text-xs font-bold uppercase tracking-wide text-slate-500 mb-1.5";
@@ -209,15 +209,15 @@ export default function MemorialCreateForm({ options, initialPlan, onSubmit, sub
 
     const stepError = (s: number): string | null => {
         if (s === 0) {
-            if (!pet.name.trim()) return "Escribe el nombre de tu mascota.";
-            if (!NAME_RE.test(pet.name.trim().normalize("NFC"))) return "El nombre de tu mascota solo puede llevar letras, números y espacios.";
+            if (!pet.name.trim()) return "Escribe el nombre de tu angelito.";
+            if (!NAME_RE.test(pet.name.trim().normalize("NFC"))) return "El nombre de tu angelito solo puede llevar letras, números y espacios.";
+            if (!photos.length) return "Sube al menos una foto de tu angelito.";
             if (!species) return "Escribe qué especie era.";
             if (!NAME_RE.test(species.normalize("NFC"))) return "La especie solo puede llevar letras, números y espacios.";
             if ([pet.birth_date, pet.death_date].some((d) => d && (!isValidPartialDate(d) || isFuturePartialDate(d)))) return "Revisa las fechas: no pueden ser futuras ni anteriores a 1950.";
             if (pet.birth_date && pet.death_date && partialAfter(pet.birth_date, pet.death_date)) return "La fecha de nacimiento no puede ser posterior a la de partida.";
         }
-        if (s === 1 && !photos.length) return "Sube al menos una foto.";
-        if (s === 3) {
+        if (s === 2) {
             if (!plan) return "Elige un plan.";
             if (!family.name.trim()) return "Escribe tu nombre.";
             if (!NAME_RE.test(family.name.trim().normalize("NFC"))) return "Tu nombre solo puede llevar letras, números y espacios.";
@@ -264,7 +264,7 @@ export default function MemorialCreateForm({ options, initialPlan, onSubmit, sub
     return (
         <div className="text-slate-800">
             {/* Pasos */}
-            <ol className="mb-6 grid grid-cols-4 gap-2">
+            <ol className="mb-6 grid grid-cols-3 gap-2">
                 {STEPS.map((s, i) => (
                     <li key={s}>
                         <button
@@ -282,8 +282,46 @@ export default function MemorialCreateForm({ options, initialPlan, onSubmit, sub
             {step === 0 && (
                 <div className="space-y-4">
                     <div>
-                        <label className={label}>Nombre de tu mascota *</label>
+                        <label className={label}>Nombre de tu angelito *</label>
                         <input className={input} maxLength={MAX_NAME} value={pet.name} onChange={(e) => setPet({ ...pet, name: e.target.value })} placeholder="Ej: Toby" />
+                    </div>
+                    <div>
+                        <p className={label}>Fotos de tu angelito *</p>
+                        <p className="mb-3 text-sm text-slate-600">
+                            Sube hasta {maxPhotos} fotos. La primera será la principal. Podrás encuadrar cada una: todas quedan cuadradas.
+                        </p>
+                        <div className="grid grid-cols-3 gap-3">
+                            {photos.map((p, i) => (
+                                <div key={p.url} className={`relative aspect-square overflow-hidden rounded-2xl border-2 ${i === 0 ? "border-amber-500" : "border-slate-200"}`}>
+                                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                                    <img src={p.url} alt={`Foto ${i + 1}`} className="h-full w-full object-cover" />
+                                    {i === 0 ? (
+                                        <span className="absolute left-1.5 top-1.5 rounded-full bg-amber-500 px-2 py-0.5 text-[10px] font-bold text-white">Principal</span>
+                                    ) : (
+                                        <button type="button" onClick={() => makeMain(i)} className="absolute left-1.5 top-1.5 rounded-full bg-white/90 px-2 py-0.5 text-[10px] font-bold text-slate-700">
+                                            Hacer principal
+                                        </button>
+                                    )}
+                                    <button type="button" onClick={() => removePhoto(i)} aria-label="Quitar foto"
+                                        className="absolute right-1.5 top-1.5 rounded-full bg-white/90 p-1.5 text-rose-600">
+                                        <Trash2 size={13} />
+                                    </button>
+                                </div>
+                            ))}
+                            {photos.length < maxPhotos && (
+                                <label className="flex aspect-square cursor-pointer flex-col items-center justify-center gap-1 rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 text-slate-500 hover:border-amber-500 hover:text-amber-600">
+                                    <ImagePlus size={22} />
+                                    <span className="text-xs font-semibold">Agregar foto</span>
+                                    <input type="file" accept="image/*" multiple className="hidden"
+                                        onChange={(e) => { addPhotos(e.target.files); e.target.value = ""; }} />
+                                </label>
+                            )}
+                        </div>
+                        {photoNote && <p className="mt-3 text-sm font-medium text-amber-800">{photoNote}</p>}
+                        {queue[0] && (
+                            <PhotoCropModal key={`${photos.length}-${queue.length}`} file={queue[0]}
+                                onDone={photoCropped} onSkip={() => setQueue((q) => q.slice(1))} />
+                        )}
                     </div>
                     <div>
                         <label className={label}>Especie</label>
@@ -320,46 +358,6 @@ export default function MemorialCreateForm({ options, initialPlan, onSubmit, sub
             )}
 
             {step === 1 && (
-                <div>
-                    <p className="mb-3 text-sm text-slate-600">
-                        Sube hasta {maxPhotos} fotos. La primera será la principal. Podrás encuadrar cada una: todas quedan cuadradas.
-                    </p>
-                    <div className="grid grid-cols-3 gap-3">
-                        {photos.map((p, i) => (
-                            <div key={p.url} className={`relative aspect-square overflow-hidden rounded-2xl border-2 ${i === 0 ? "border-amber-500" : "border-slate-200"}`}>
-                                {/* eslint-disable-next-line @next/next/no-img-element */}
-                                <img src={p.url} alt={`Foto ${i + 1}`} className="h-full w-full object-cover" />
-                                {i === 0 ? (
-                                    <span className="absolute left-1.5 top-1.5 rounded-full bg-amber-500 px-2 py-0.5 text-[10px] font-bold text-white">Principal</span>
-                                ) : (
-                                    <button type="button" onClick={() => makeMain(i)} className="absolute left-1.5 top-1.5 rounded-full bg-white/90 px-2 py-0.5 text-[10px] font-bold text-slate-700">
-                                        Hacer principal
-                                    </button>
-                                )}
-                                <button type="button" onClick={() => removePhoto(i)} aria-label="Quitar foto"
-                                    className="absolute right-1.5 top-1.5 rounded-full bg-white/90 p-1.5 text-rose-600">
-                                    <Trash2 size={13} />
-                                </button>
-                            </div>
-                        ))}
-                        {photos.length < maxPhotos && (
-                            <label className="flex aspect-square cursor-pointer flex-col items-center justify-center gap-1 rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 text-slate-500 hover:border-amber-500 hover:text-amber-600">
-                                <ImagePlus size={22} />
-                                <span className="text-xs font-semibold">Agregar foto</span>
-                                <input type="file" accept="image/*" multiple className="hidden"
-                                    onChange={(e) => { addPhotos(e.target.files); e.target.value = ""; }} />
-                            </label>
-                        )}
-                    </div>
-                    {photoNote && <p className="mt-3 text-sm font-medium text-amber-800">{photoNote}</p>}
-                    {queue[0] && (
-                        <PhotoCropModal key={`${photos.length}-${queue.length}`} file={queue[0]}
-                            onDone={photoCropped} onSkip={() => setQueue((q) => q.slice(1))} />
-                    )}
-                </div>
-            )}
-
-            {step === 2 && (
                 <div className="space-y-6">
                     <div>
                         <p className={label}>Escenario</p>
@@ -432,7 +430,7 @@ export default function MemorialCreateForm({ options, initialPlan, onSubmit, sub
                 </div>
             )}
 
-            {step === 3 && (
+            {step === 2 && (
                 <div className="space-y-5">
                     <div>
                         <p className={label}>Plan {lockedPlan && <span className="normal-case font-medium text-slate-400">(definido en tu enlace)</span>}</p>
@@ -551,12 +549,12 @@ export default function MemorialCreateForm({ options, initialPlan, onSubmit, sub
                         </div>
                     </fieldset>
                     <FamilyNameField value={gardenFamily} onChange={setGardenFamily}
-                        hint={`Ejemplos: Familia Gómez & Pérez, Familia Chávez. Si tu mascota está en el Jardín Vinzer, este nombre se verá junto a ella y cualquier persona podrá leerlo${selectedPlan?.features?.family_garden ? " y buscarlo" : ""}. Puedes cambiarlo o quitarlo después con tu PIN.`} />
+                        hint={`Ejemplos: Familia Gómez & Pérez, Familia Chávez. Si tu angelito está en el Jardín Vinzer, este nombre se verá junto a ella y cualquier persona podrá leerlo${selectedPlan?.features?.family_garden ? " y buscarlo" : ""}. Puedes cambiarlo o quitarlo después con tu PIN.`} />
                     {options.garden && (
                         <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-emerald-300 bg-emerald-50 p-4 text-sm text-emerald-950">
                             <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-emerald-700" checked={inGarden} onChange={(e) => setInGarden(e.target.checked)} />
                             <span>
-                                <b>Un lugar para {pet.name.trim() || "tu mascota"} en el Jardín Vinzer</b>
+                                <b>Un lugar para {pet.name.trim() || "tu angelito"} en el Jardín Vinzer</b>
                                 <span className="mt-1 block text-xs leading-relaxed text-emerald-900">
                                     Un jardín en 3D donde cualquier persona puede caminar y visitar su lugar: verá su nombre, fotos, fechas,
                                     dedicatoria y los mensajes que apruebes. Puedes retirarlo o volver a ponerlo cuando quieras con tu PIN.
