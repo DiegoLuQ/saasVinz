@@ -196,6 +196,7 @@ export function BillingTab({ bootstrapTenant, bootstrapData, bootstrapUser }: Bi
                     cycle={selected.cycle}
                     online={pricing?.online_payment ?? false}
                     transferInfo={pricing?.transfer_info ?? []}
+                    accountEmail={bootstrapUser?.email || ''}
                     onClose={() => setSelected(null)}
                     onChanged={refresh}
                 />

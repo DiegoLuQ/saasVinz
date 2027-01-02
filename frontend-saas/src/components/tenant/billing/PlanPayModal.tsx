@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { CalendarClock, CreditCard, Landmark, Loader2, ShieldCheck, X } from 'lucide-react';
+import { CalendarClock, Check, Copy, CreditCard, Landmark, Loader2, ShieldCheck, X } from 'lucide-react';
 import { apiRequest } from '@/lib/tenant/api';
 import { useToast } from '@/app/(tenant)/tenant/context/ToastContext';
 
@@ -22,6 +22,8 @@ interface Props {
     cycle: Cycle;
     online: boolean;
     transferInfo: string[];
+    /** Correo con que entró a Vinzer: se propone para pagar y se puede cambiar. */
+    accountEmail: string;
     onClose: () => void;
     onChanged: () => void;
 }
@@ -29,11 +31,12 @@ interface Props {
 const clp = (n: number) => `$${Math.round(n).toLocaleString('es-CL')}`;
 
 /** Elegir o pagar un plan. Qué se puede hacer y cuánto cuesta lo decide el servidor (`/billing/quote`). */
-export function PlanPayModal({ plan, cycle: initial, online, transferInfo, onClose, onChanged }: Props) {
+export function PlanPayModal({ plan, cycle: initial, online, transferInfo, accountEmail, onClose, onChanged }: Props) {
     const { showToast } = useToast();
     const hasAnnual = !!plan.annual_price && plan.annual_price > 0;
     const [cycle, setCycle] = useState<Cycle>(initial === 'annual' && !hasAnnual ? 'monthly' : initial);
-    const [email, setEmail] = useState('');
+    const [email, setEmail] = useState(accountEmail);
+    const [copied, setCopied] = useState(false);
     const [busy, setBusy] = useState<'online' | 'transfer' | 'schedule' | null>(null);
     const { data: q, error, isFetching, refetch } = useQuery<Quote>({
         queryKey: ['tenant', 'plan-quote', plan.id, cycle],
@@ -41,6 +44,16 @@ export function PlanPayModal({ plan, cycle: initial, online, transferInfo, onClo
         staleTime: 0,
         gcTime: 0,
     });
+
+    const copyEmail = async () => {
+        try {
+            await navigator.clipboard.writeText(email.trim());
+            setCopied(true);
+            setTimeout(() => setCopied(false), 2500);
+        } catch {
+            showToast('No se pudo copiar. Selecciona el correo y cópialo a mano.', 'error');
+        }
+    };
 
     const run = async (kind: 'online' | 'transfer' | 'schedule', fn: () => Promise<void>) => {
         setBusy(kind);
@@ -130,12 +143,19 @@ export function PlanPayModal({ plan, cycle: initial, online, transferInfo, onClo
                         <div className="space-y-3">
                             {q.action === 'subscribe' && (
                                 <div>
-                                    <label htmlFor="payer-email" className="text-sm font-semibold">Correo de tu cuenta de Mercado Pago</label>
-                                    <input id="payer-email" type="email" autoComplete="email" placeholder="El correo con que entras a Mercado Pago" value={email} onChange={(e) => setEmail(e.target.value)} disabled={!!busy}
-                                        className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-primary dark:border-white/15 dark:bg-black/20" />
-                                    <p className="mt-1 text-xs text-slate-500 dark:text-white/60">Puede ser distinto del que usas en Vinzer. Al pagar, inicia sesión en Mercado Pago con este mismo correo: sin eso, el pago puede ser rechazado.</p>
+                                    <label htmlFor="payer-email" className="text-sm font-semibold">Correo para pagar en Mercado Pago</label>
+                                    <div className="mt-1 flex gap-2">
+                                    <input id="payer-email" type="email" autoComplete="email" placeholder="tu@correo.cl" value={email} onChange={(e) => setEmail(e.target.value)} disabled={!!busy}
+                                        className="min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-primary dark:border-white/15 dark:bg-black/20" />
+                                        <button type="button" onClick={copyEmail} disabled={!email.trim()} aria-live="polite"
+                                            className="flex shrink-0 items-center gap-1.5 rounded-xl border border-slate-300 px-3 text-sm font-bold hover:bg-slate-50 disabled:opacity-50 dark:border-white/15 dark:hover:bg-white/10">
+                                            {copied ? <Check size={16} /> : <Copy size={16} />} {copied ? 'Copiado' : 'Copiar'}
+                                        </button>
+                                    </div>
+                                    <p className="mt-2 text-sm text-slate-600 dark:text-white/70">Copia este correo y úsalo en Mercado Pago. Si tu cuenta de Mercado Pago tiene otro, escríbelo aquí.</p>
                                 </div>
                             )}
+                            <p className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm">Inicia sesión en tu cuenta de Mercado Pago antes de confirmar: así es menos probable que rechace el pago por seguridad.</p>
                             <button type="button" onClick={payOnline} disabled={!!busy || isFetching || (q.action === 'subscribe' && !/^\S+@\S+\.\S+$/.test(email.trim()))}
                                 className="w-full flex items-center justify-center gap-2 rounded-2xl bg-primary py-3.5 font-bold text-white disabled:opacity-60">
                                 {busy === 'online' ? <Loader2 size={18} className="animate-spin" /> : <CreditCard size={18} />}
