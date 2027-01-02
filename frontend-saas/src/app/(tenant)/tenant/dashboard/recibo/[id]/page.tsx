@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { apiRequest } from '@/lib/tenant/api';
+import { serverDate } from '@/lib/dates';
 import { useToast } from '@/app/(tenant)/tenant/context/ToastContext';
 import { Download, ChevronLeft, Loader2, FileText } from 'lucide-react';
 import { motion } from 'framer-motion';
@@ -14,27 +15,32 @@ export default function ReceiptPage() {
     const router = useRouter();
     const { showToast } = useToast();
     const [loading, setLoading] = useState(true);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const [receiptData, setReceiptData] = useState<any>(null);
     const { exportToPDF, exporting } = useExportReceipt();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const [config, setConfig] = useState<any>(null);
 
     useEffect(() => {
         const fetchReceipt = async () => {
             try {
                 setLoading(true);
-                let data;
+                // «tx-<id>» (historial) o la referencia del pago, p. ej. el número de Mercado Pago
+                setReceiptData(await apiRequest(`/api/internal/creator/receipts/by-reference/${encodeURIComponent(String(id))}`));
+            } catch (err) {
+                console.error("Error fetching receipt:", err);
+                showToast("No se pudo cargar el recibo. Es posible que aún no haya sido generado.", "error");
+                return;
+            } finally {
+                setLoading(false);
+            }
 
-                // If it looks like a reference (starts with POLAR_ or TRANSFER_), use the by-reference endpoint
-                if (typeof id === 'string' && (id.startsWith('POLAR_') || id.startsWith('TRANSFER_'))) {
-                    data = await apiRequest(`/api/internal/creator/receipts/by-reference/${id}`);
-                } else {
-                    data = await apiRequest(`/api/internal/creator/receipts/receipts/${id}`);
-                }
-
-                setReceiptData(data);
+            // El diseño es opcional: sin él se usa el predeterminado
+            try {
 
                 // Fetch template config
                 const templates = await apiRequest('/api/internal/creator/document-templates/templates?category=recibo_suscripcion&is_default=true');
+                // eslint-disable-next-line @typescript-eslint/no-explicit-any
                 const defaultTemplate = templates.find((t: any) => t.is_default);
                 if (defaultTemplate) {
                     setConfig({
@@ -42,11 +48,8 @@ export default function ReceiptPage() {
                         advantages_list: defaultTemplate.advantages_list
                     });
                 }
-            } catch (err: any) {
-                console.error("Error fetching receipt:", err);
-                showToast("No se pudo cargar el recibo. Es posible que aún no haya sido generado.", "error");
-            } finally {
-                setLoading(false);
+            } catch {
+                setConfig(null);
             }
         };
 
@@ -61,19 +64,19 @@ export default function ReceiptPage() {
 
     if (loading) {
         return (
-            <div className="min-h-screen bg-[#0a0f18] flex flex-col items-center justify-center gap-4">
+            <div className="min-h-screen bg-slate-50 text-slate-900 dark:bg-[#0a0f18] dark:text-white flex flex-col items-center justify-center gap-4">
                 <Loader2 className="text-primary animate-spin" size={40} />
-                <p className="text-white/40 font-medium animate-pulse">Cargando recibo oficial...</p>
+                <p className="text-slate-500 dark:text-white/60 font-medium animate-pulse">Cargando recibo oficial...</p>
             </div>
         );
     }
 
     if (!receiptData) {
         return (
-            <div className="min-h-screen bg-[#0a0f18] flex flex-col items-center justify-center p-6 text-center">
+            <div className="min-h-screen bg-slate-50 text-slate-900 dark:bg-[#0a0f18] dark:text-white flex flex-col items-center justify-center p-6 text-center">
                 <div className="w-20 h-20 bg-red-500/10 rounded-full flex items-center justify-center text-red-500 mb-6 font-black text-2xl">!</div>
                 <h1 className="text-2xl font-bold mb-2">Recibo no encontrado</h1>
-                <p className="text-white/40 max-w-md mb-8">
+                <p className="text-slate-500 dark:text-white/60 max-w-md mb-8">
                     El documento solicitado no existe o aún está siendo procesado por el sistema de facturación.
                 </p>
                 <button
@@ -97,6 +100,7 @@ export default function ReceiptPage() {
         amount: receiptData.amount,
         startDate: receiptData.period_start_date,
         endDate: receiptData.period_end_date,
+        issuedAt: serverDate(receiptData.issued_at),
         advantages: config?.advantages_list,
         config: config,
         issuer: {
@@ -109,13 +113,13 @@ export default function ReceiptPage() {
     };
 
     return (
-        <div className="min-h-screen bg-[#060a11] text-white">
+        <div className="min-h-screen bg-slate-100 text-slate-900 dark:bg-[#060a11] dark:text-white">
             {/* Minimal Header */}
-            <div className="sticky top-0 z-50 bg-[#0a0f18]/80 backdrop-blur-md border-b border-white/5 px-6 py-4 flex items-center justify-between">
+            <div className="sticky top-0 z-50 bg-white/90 dark:bg-[#0a0f18]/80 backdrop-blur-md border-b border-slate-200 dark:border-white/5 px-6 py-4 flex items-center justify-between">
                 <div className="flex items-center gap-4">
                     <button
                         onClick={() => router.push('/dashboard/configuracion')}
-                        className="p-2 hover:bg-white/5 rounded-xl transition-colors text-white/40 hover:text-white"
+                        className="p-2 hover:bg-slate-100 dark:hover:bg-white/5 rounded-xl transition-colors text-slate-500 dark:text-white/60"
                     >
                         <ChevronLeft size={24} />
                     </button>
@@ -123,7 +127,7 @@ export default function ReceiptPage() {
                         <h1 className="text-sm font-bold flex items-center gap-2">
                             <FileText size={16} className="text-primary" /> Recibo {receiptData.receipt_number}
                         </h1>
-                        <p className="text-[10px] text-white/40 uppercase tracking-widest font-black">Documento Tributario SaaS</p>
+                        <p className="text-[10px] text-slate-500 dark:text-white/60 uppercase tracking-widest font-black">Comprobante de pago</p>
                     </div>
                 </div>
 

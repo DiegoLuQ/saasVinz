@@ -413,3 +413,19 @@ def test_superadmin_pasa_al_plan_gratuito(client, auth, db, world, tenant, plans
     t = _get(db, tenant)
     assert t.subscription_plan_id == world["free_plan_id"] and t.billing_end_date is None and t.contracted_price is None
     assert subs.items[mp_id]["status"] == "cancelled" and not is_subscription_locked(t) and business_metrics.tenant_mrr(t) == 0
+
+
+def test_recibo_de_un_pago_en_linea(client, auth, db, world, tenant, plans, subs, monkeypatch):
+    from app.api.internal.creator.subscriptions import service
+    from app.api.internal.creator.subscriptions.models import BillingTransaction
+    asked = []
+    monkeypatch.setattr(service.ReceiptService, "create_receipt_from_transaction", lambda _db, tx_id: asked.append(tx_id))
+    mp_id, _ = _subscribe(client, auth, subs, plans[0])
+    _hook(client, subs.charge(mp_id)[0])
+    tx = db.query(BillingTransaction).filter_by(tenant_id=tenant.id).order_by(BillingTransaction.id.desc()).first()
+    asked.clear()
+    base = "/api/internal/creator/receipts/by-reference/"
+    for ref in (f"tx-{tx.id}", tx.payment_reference):  # encuentra el pago y pide su recibo
+        client.get(base + ref, headers=auth("free"))
+    assert asked == [tx.id, tx.id]
+    assert client.get(base + f"tx-{tx.id}", headers=auth("a")).status_code == 404 and len(asked) == 2

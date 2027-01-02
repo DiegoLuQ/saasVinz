@@ -97,9 +97,9 @@ export function BillingHistory({ transactions }: BillingHistoryProps) {
                                 <TableCell className="font-bold text-white">{formatPrice(tx.amount, tx.currency)}</TableCell>
                                 <TableCell>{getStatusBadge(tx.payment_status)}</TableCell>
                                 <TableCell className="text-right">
-                                    {(tx as any).payment_reference ? (
+                                    {tx.payment_status === 'completed' ? (
                                         <Button variant="ghost" size="sm" asChild className="text-primary hover:text-primary hover:bg-primary/10">
-                                            <a href={`/dashboard/recibo/${(tx as any).payment_reference}`} target="_blank" rel="noopener noreferrer">
+                                            <a href={`/dashboard/recibo/tx-${tx.id}`} target="_blank" rel="noopener noreferrer">
                                                 <Download className="h-4 w-4 mr-1" /> Ver
                                             </a>
                                         </Button>

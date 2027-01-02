@@ -22,7 +22,6 @@ interface Props {
     cycle: Cycle;
     online: boolean;
     transferInfo: string[];
-    defaultEmail: string;
     onClose: () => void;
     onChanged: () => void;
 }
@@ -30,11 +29,11 @@ interface Props {
 const clp = (n: number) => `$${Math.round(n).toLocaleString('es-CL')}`;
 
 /** Elegir o pagar un plan. Qué se puede hacer y cuánto cuesta lo decide el servidor (`/billing/quote`). */
-export function PlanPayModal({ plan, cycle: initial, online, transferInfo, defaultEmail, onClose, onChanged }: Props) {
+export function PlanPayModal({ plan, cycle: initial, online, transferInfo, onClose, onChanged }: Props) {
     const { showToast } = useToast();
     const hasAnnual = !!plan.annual_price && plan.annual_price > 0;
     const [cycle, setCycle] = useState<Cycle>(initial === 'annual' && !hasAnnual ? 'monthly' : initial);
-    const [email, setEmail] = useState(defaultEmail);
+    const [email, setEmail] = useState('');
     const [busy, setBusy] = useState<'online' | 'transfer' | 'schedule' | null>(null);
     const { data: q, error, isFetching, refetch } = useQuery<Quote>({
         queryKey: ['tenant', 'plan-quote', plan.id, cycle],
@@ -132,9 +131,9 @@ export function PlanPayModal({ plan, cycle: initial, online, transferInfo, defau
                             {q.action === 'subscribe' && (
                                 <div>
                                     <label htmlFor="payer-email" className="text-sm font-semibold">Correo de tu cuenta de Mercado Pago</label>
-                                    <input id="payer-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} disabled={!!busy}
+                                    <input id="payer-email" type="email" autoComplete="email" placeholder="El correo con que entras a Mercado Pago" value={email} onChange={(e) => setEmail(e.target.value)} disabled={!!busy}
                                         className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-primary dark:border-white/15 dark:bg-black/20" />
-                                    <p className="mt-1 text-xs text-slate-500 dark:text-white/60">Entra a Mercado Pago con este mismo correo; con otro, el pago puede fallar.</p>
+                                    <p className="mt-1 text-xs text-slate-500 dark:text-white/60">Puede ser distinto del que usas en Vinzer. Al pagar, inicia sesión en Mercado Pago con este mismo correo: sin eso, el pago puede ser rechazado.</p>
                                 </div>
                             )}
                             <button type="button" onClick={payOnline} disabled={!!busy || isFetching || (q.action === 'subscribe' && !/^\S+@\S+\.\S+$/.test(email.trim()))}
