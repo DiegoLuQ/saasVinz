@@ -120,7 +120,7 @@ export function VinzerTracking({ theme = 'dark' }: VinzerTrackingProps) {
                                     theme={theme}
                                     layout="inline"
                                     label="Prueba el portal con este código de ejemplo:"
-                                    fixedCode="SMROE2STJ4"
+                                    fixedCode="D3AF8EWO3N"
                                     buttonLabel="Consultar estado"
                                 />
                             </div>
