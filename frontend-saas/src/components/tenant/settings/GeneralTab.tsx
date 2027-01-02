@@ -448,7 +448,7 @@ export function GeneralTab({ bootstrapTenant, billingInfo, onNavigateToBilling, 
                         <p className="text-[11px] text-muted-foreground sm:pr-4">
                             {generalInfo.polar_cancel_at_period_end
                                 ? 'Anula la cancelación y mantén tu plan sin interrupciones.'
-                                : 'Oculta tu marca en memoriales y cancela la renovación de tu plan.'}
+                                : 'Tu plan no se renueva. Lo conservas hasta el fin del período pagado.'}
                         </p>
                     </div>
                     {generalInfo.polar_cancel_at_period_end ? (

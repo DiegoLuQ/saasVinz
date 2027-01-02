@@ -162,10 +162,12 @@ def get_receipt_by_reference(
     """
     from app.api.internal.creator.subscriptions.models import BillingTransaction
     
-    # First find the transaction by reference
-    transaction = db.query(BillingTransaction).filter(
-        BillingTransaction.payment_reference == reference
-    ).first()
+    # «tx-<id>» = el pago mismo (historial del crematorio); si no, su referencia
+    found = db.query(BillingTransaction)
+    if reference.startswith("tx-") and reference[3:].isdigit() and len(reference) <= 12:
+        transaction = found.filter(BillingTransaction.id == int(reference[3:])).first()
+    else:
+        transaction = found.filter(BillingTransaction.payment_reference == reference).first()
     
     if not transaction or (not _is_creator(current_user) and transaction.tenant_id != getattr(current_user, "tenant_id", None)):
         raise HTTPException(status_code=404, detail="Transaction reference not found")

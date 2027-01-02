@@ -434,7 +434,7 @@ export default function SettingsPage() {
                                         <p className="text-xs text-muted-foreground mt-1">
                                             {cancelAtPeriodEnd
                                                 ? 'Tu renovación está desactivada pero mantendrás acceso hasta el fin del periodo actual.'
-                                                : 'Oculta tu marca en memoriales y cancela la renovación de tu plan al terminar el periodo.'}
+                                                : 'Tu plan no se renueva. Lo conservas hasta el fin del período pagado.'}
                                         </p>
                                     </div>
                                     {cancelAtPeriodEnd ? (

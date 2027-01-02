@@ -12,6 +12,8 @@ interface ReceiptTemplateProps {
     amount: number;
     startDate: Date | string;
     endDate: Date | string;
+    /** Cuándo se emitió; sin ella (vista previa) se usa hoy. */
+    issuedAt?: Date | string;
     advantages?: string[];
     config?: any;
     issuer?: {
@@ -33,6 +35,7 @@ export default function ReceiptTemplate({
     amount,
     startDate,
     endDate,
+    issuedAt,
     advantages = [
         'Acceso completo a la plataforma',
         'Soporte técnico 24/7',
@@ -43,7 +46,7 @@ export default function ReceiptTemplate({
 }: ReceiptTemplateProps) {
     const start = new Date(startDate);
     const end = new Date(endDate);
-    const issueDate = new Date();
+    const issueDate = issuedAt ? new Date(issuedAt) : new Date();
     const sc = config || {};
 
     // Use passed receiptNumber or derived as fallback
@@ -175,7 +178,7 @@ export default function ReceiptTemplate({
                                 )}
                             </td>
                             <td className="py-6 text-right align-top">
-                                <p className="text-xl font-black text-black" style={{ color: '#000000' }}>${amount?.toLocaleString()}</p>
+                                <p className="text-xl font-black text-black" style={{ color: '#000000' }}>${amount?.toLocaleString('es-CL')}</p>
                             </td>
                         </tr>
                     </tbody>
@@ -187,7 +190,7 @@ export default function ReceiptTemplate({
                 <div className="w-48 space-y-1">
                     <div className="flex justify-between items-center text-xs text-black-40 font-medium pt-1 border-t-2 border-black" style={{ borderTopColor: '#000000' }}>
                         <span className="text-sm font-black uppercase tracking-widest text-black" style={{ color: '#000000' }}>Total</span>
-                        <span className="text-2xl font-black text-primary-blue" style={{ color: '#3b82f6' }}>${amount?.toLocaleString()}</span>
+                        <span className="text-2xl font-black text-primary-blue" style={{ color: '#3b82f6' }}>${amount?.toLocaleString('es-CL')}</span>
                     </div>
                 </div>
             </div>
