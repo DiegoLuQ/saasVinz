@@ -90,6 +90,18 @@ def grant(db: Session, tenant: models.Tenant, *, label: str, years: int | None, 
     db.commit()
 
 
+def to_free_plan(db: Session, tenant: models.Tenant) -> None:
+    """Pasó al plan gratuito: no vence, no tiene precio pactado ni cobro automático. No hace commit."""
+    from app.services import plan_payments
+
+    plan_payments.cancel_mandates(db, tenant.id)
+    tenant.billing_end_date = tenant.contracted_price = None
+    tenant.billing_exempt = tenant.scheduled_plan = tenant.billing_notice = None
+    tenant.billing_cycle = "monthly"
+    db.query(models.TenantSubscription).filter(models.TenantSubscription.tenant_id == tenant.id,
+                                               models.TenantSubscription.status == "active").update({"status": "canceled"})
+
+
 def revoke(db: Session, tenant: models.Tenant) -> None:
     """Vuelve a pagar: conserva el plan y vence en la fecha que tenía antes; si ya pasó, hoy (con sus días de gracia)."""
     data = tenant.billing_exempt

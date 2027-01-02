@@ -1011,6 +1011,8 @@ async def update_tenant(
             if tenant_data.billing_cycle is not None:
                 active_sub.billing_cycle = tenant_data.billing_cycle
 
+        if tenant_data.subscription_plan_id is not None and not new_plan.price:
+            billing_exempt.to_free_plan(db, tenant)
         db.commit()
         db.refresh(tenant)
         
@@ -1020,6 +1022,9 @@ async def update_tenant(
             db.commit()
             
         print(f"DEBUG: Tenant {tenant_id} actualizado exitosamente en DB")
+    except HTTPException:
+        db.rollback()
+        raise
     except Exception as e:
         db.rollback()
         print(f"DEBUG: Error al hacer commit para tenant {tenant_id}: {str(e)}")

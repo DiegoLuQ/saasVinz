@@ -402,3 +402,14 @@ def test_fecha_a_mano_y_precio_congelado(client, auth, db, tenant, plans):
     assert day in _quote(client, auth, plans[0], "annual")["message"]
     r = client.post(f"{BASE}/change-plan-request", json={"plan_id": plans[0], "billing_cycle": "annual"}, headers=auth("free"))
     assert db.get(models.BillingTransaction, r.json()["transaction_id"]).amount == 50000
+
+
+def test_superadmin_pasa_al_plan_gratuito(client, auth, db, world, tenant, plans, subs):
+    mp_id, _ = _subscribe(client, auth, subs, plans[0])
+    _hook(client, subs.charge(mp_id)[0])
+    r = client.put(f"/api/internal/creator/tenants/{tenant.slug}", headers=auth("creator"), json={
+        "subscription_plan_id": world["free_plan_id"], "billing_cycle": "annual", "billing_end_date": "2027-02-02"})
+    assert r.status_code == 200, r.text
+    t = _get(db, tenant)
+    assert t.subscription_plan_id == world["free_plan_id"] and t.billing_end_date is None and t.contracted_price is None
+    assert subs.items[mp_id]["status"] == "cancelled" and not is_subscription_locked(t) and business_metrics.tenant_mrr(t) == 0

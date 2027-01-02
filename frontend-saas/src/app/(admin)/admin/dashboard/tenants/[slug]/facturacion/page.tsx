@@ -96,7 +96,7 @@ export default function TenantFacturacionPage() {
     const [discount, setDiscount] = useState(0);
 
     // Step 3
-    const [registerPayment, setRegisterPayment] = useState(true);
+    const [wantsPayment, setRegisterPayment] = useState(true);
     const [paymentMethod, setPaymentMethod] = useState('transfer');
     const [amount, setAmount] = useState(0);
     const [reference, setReference] = useState('');
@@ -150,6 +150,10 @@ export default function TenantFacturacionPage() {
     }, [tenantSlug, showToast]);
 
     const selectedPlan = useMemo(() => plans.find(p => p.id === selectedPlanId), [plans, selectedPlanId]);
+
+    // El plan gratuito no se paga ni vence
+    const isFree = !!selectedPlan && selectedPlan.price <= 0;
+    const registerPayment = wantsPayment && !isFree;
 
     const calculatedAmount = useMemo(() => {
         if (!selectedPlan) return 0;
@@ -217,8 +221,8 @@ export default function TenantFacturacionPage() {
                 showToast('Configuración de facturación actualizada', 'success');
             }
             router.push(`/dashboard/tenants/${tenantSlug}`);
-        } catch {
-            showToast('Error al guardar. Intenta de nuevo.', 'error');
+        } catch (e) {
+            showToast((e as Error).message || 'Error al guardar. Intenta de nuevo.', 'error');
         } finally {
             setSaving(false);
         }
@@ -551,6 +555,7 @@ export default function TenantFacturacionPage() {
                                     <div className="text-xs text-white/40 mt-0.5">Activa si el crematorio ya realizó el pago (transferencia, efectivo, etc.)</div>
                                 </div>
                                 <button
+                                    disabled={isFree}
                                     onClick={() => setRegisterPayment(v => !v)}
                                     className={`relative w-12 h-6 rounded-full transition-colors ${registerPayment ? 'bg-blue-500' : 'bg-white/10'}`}
                                 >
@@ -561,7 +566,7 @@ export default function TenantFacturacionPage() {
                             {!registerPayment && (
                                 <div className="p-4 bg-amber-500/5 border border-amber-500/20 rounded-2xl flex items-start gap-3">
                                     <AlertCircle size={16} className="text-amber-400 mt-0.5 shrink-0" />
-                                    <p className="text-xs text-amber-300/80">Solo se actualizará la configuración del plan y ciclo. No se creará ningún recibo ni transacción.</p>
+                                    <p className="text-xs text-amber-300/80">{isFree ? 'El plan gratuito no se paga ni vence: pulsa continuar y guarda.' : 'Solo se actualizará la configuración del plan y ciclo. No se creará ningún recibo ni transacción.'}</p>
                                 </div>
                             )}
 
