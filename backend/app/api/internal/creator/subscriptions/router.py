@@ -535,8 +535,18 @@ async def update_billing_transaction(
                 # renovaciones (también fija el MRR de billing_info con ese monto).
                 if transaction.target_plan_id:
                     from app.services.plan_pricing import lock_contracted_price
+                    from app.services import plan_payments
+                    from app.services.plan_modules import sync_plan_modules
                     cycle = transaction.target_billing_cycle or tenant.billing_cycle or "monthly"
-                    lock_contracted_price(tenant, transaction.amount, getattr(cycle, "value", cycle))
+                    tenant.billing_cycle = getattr(cycle, "value", cycle)
+                    lock_contracted_price(tenant, transaction.amount, tenant.billing_cycle)
+                    tenant.scheduled_plan = tenant.billing_notice = None
+                    tenant.polar_cancel_at_period_end = False
+                    db.flush()
+                    db.refresh(tenant, ["subscription_plan"])
+                    sync_plan_modules(db, tenant)
+                    # Pagó por otro medio: que la tarjeta no le cobre además
+                    plan_payments.cancel_mandates(db, tenant.id)
 
     db.commit()
     db.refresh(transaction)

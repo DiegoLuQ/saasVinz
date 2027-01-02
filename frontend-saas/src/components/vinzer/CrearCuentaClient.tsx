@@ -44,7 +44,9 @@ function Field({ id, label, icon: Icon, hint, isLight, children }: { id: string;
 }
 
 /** Registro autoservicio del plan FREE (vinzer.cl/crear-cuenta). */
-export default function CrearCuentaClient() {
+export interface ChosenPlan { code: string; name: string; annual: boolean; price: number }
+
+export default function CrearCuentaClient({ chosen }: { chosen?: ChosenPlan }) {
     const { executeRecaptcha } = useGoogleReCaptcha();
     const { isLight, toggleTheme } = useVinzerTheme();
     const inputCls = `${fieldBase} ${fieldTheme(isLight)}`;
@@ -121,6 +123,7 @@ export default function CrearCuentaClient() {
                     business_name: form.business.trim(), slug: form.slug.trim().toLowerCase(), admin_name: form.name.trim(),
                     email: form.email, phone: `${phoneCode}${form.phone}`, password: form.password,
                     accept_terms: accept, recaptcha_token: token,
+                    plan: chosen?.code, billing_cycle: chosen ? (chosen.annual ? 'annual' : 'monthly') : undefined,
                 }),
             });
             const d = await r.json().catch(() => ({}));
@@ -180,14 +183,15 @@ export default function CrearCuentaClient() {
                     <span className={`inline-flex items-center gap-2 px-3 py-1 rounded-full border text-[11px] font-bold uppercase tracking-wider ${
                         isLight ? 'bg-emerald-50 border-emerald-200 text-emerald-700' : 'bg-emerald-500/10 border-emerald-500/25 text-emerald-300'
                     }`}>
-                        Plan FREE · sin tarjeta
+                        {chosen ? `Plan ${chosen.name} · $${Math.round(chosen.price).toLocaleString('es-CL')} ${chosen.annual ? 'al año' : 'al mes'}` : 'Plan FREE · sin tarjeta'}
                     </span>
                     <h1 className="text-3xl sm:text-4xl lg:text-5xl font-black tracking-tight leading-tight">
                         Crea la cuenta de tu crematorio <span className={accent}>en Vinzer</span>
                     </h1>
                     <p className={`text-sm sm:text-base leading-relaxed max-w-md ${isLight ? 'text-slate-600' : 'text-slate-300'}`}>
-                        Tu cuenta parte en el plan gratuito, con sus herramientas y límites. Cuando necesites más capacidad o
-                        funciones, solicitas el cambio de plan desde tu panel.
+                        {chosen
+                            ? `Crea tu cuenta y confirma tu correo. Al entrar a tu panel podrás pagar el plan ${chosen.name}; mientras no pagues, usas el plan gratuito.`
+                            : 'Tu cuenta parte en el plan gratuito, con sus herramientas y límites. Cuando necesites más capacidad o funciones, cambias de plan desde tu panel.'}
                     </p>
                     <ul className="space-y-3">
                         {PERKS.map(({ icon: Icon, text }) => (
@@ -290,7 +294,7 @@ export default function CrearCuentaClient() {
                                 className={`w-full flex items-center justify-center gap-2 font-black py-3.5 rounded-xl transition-colors disabled:opacity-60 ${
                                     isLight ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-md shadow-emerald-600/20' : 'bg-emerald-500 hover:bg-emerald-400 text-[#020210]'
                                 }`}>
-                                {loading ? <><Loader2 size={18} className="animate-spin" /> Creando…</> : <>Crear cuenta gratis <ArrowRight size={18} /></>}
+                                {loading ? <><Loader2 size={18} className="animate-spin" /> Creando…</> : <>{chosen ? 'Crear cuenta y continuar' : 'Crear cuenta gratis'} <ArrowRight size={18} /></>}
                             </button>
                             <p className={`text-[11px] text-center ${muted}`}>Te enviaremos un correo para confirmar tu dirección. Protegido por reCAPTCHA.</p>
                         </form>

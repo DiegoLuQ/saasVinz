@@ -41,19 +41,19 @@ def _before_flush(session, flush_context, instances):
                 continue
             # Valores anteriores tal como están en la base (aún sin el UPDATE).
             old = session.connection().execute(
-                text("SELECT subscription_plan_id, status, contracted_price, billing_cycle FROM sys_tenants WHERE id = :id"),
+                text("SELECT subscription_plan_id, status, contracted_price, billing_cycle, billing_exempt FROM sys_tenants WHERE id = :id"),
                 {"id": obj.id},
             ).first()
             if old is None:
                 continue
-            old_pid, old_status, old_price, old_cycle = old
+            old_pid, old_status, old_price, old_cycle, old_exempt = old
             new_pid, new_status = obj.subscription_plan_id, _value(obj.status)
             if old_pid == new_pid and _value(old_status) == new_status:
                 continue
             old_plan = session.get(models.SubscriptionPlan, old_pid) if old_pid else None
             new_plan = session.get(models.SubscriptionPlan, new_pid) if new_pid else None
-            before = mrr_for(old_status, old_plan, old_price, old_cycle)
-            after = mrr_for(new_status, new_plan, obj.contracted_price, obj.billing_cycle)
+            before = mrr_for(old_status, old_plan, old_price, old_cycle, old_exempt)
+            after = mrr_for(new_status, new_plan, obj.contracted_price, obj.billing_cycle, obj.billing_exempt)
             if old_pid != new_pid:
                 rows.append({"tenant_id": obj.id, "kind": "plan_change",
                              "from_value": old_plan.name if old_plan else None,

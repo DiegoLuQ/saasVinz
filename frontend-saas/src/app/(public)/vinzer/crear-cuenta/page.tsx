@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { siteUrl } from '@/lib/vinzer/site';
+import { fetchPublicPlans, planCode } from '@/lib/api/plans';
 import CrearCuentaClient from '@/components/vinzer/CrearCuentaClient';
 
 export const metadata: Metadata = {
@@ -8,6 +9,10 @@ export const metadata: Metadata = {
     alternates: { canonical: siteUrl('/crear-cuenta') },
 };
 
-export default function CrearCuentaPage() {
-    return <CrearCuentaClient />;
+export default async function CrearCuentaPage({ searchParams }: { searchParams: Promise<{ plan?: string; ciclo?: string }> }) {
+    const { plan: wanted, ciclo } = await searchParams;
+    const plan = wanted ? (await fetchPublicPlans())?.find((p) => planCode(p) === wanted.toUpperCase() && p.price > 0) : undefined;
+    if (!plan) return <CrearCuentaClient />;
+    const annual = ciclo === 'annual' && !!plan.annual_price;
+    return <CrearCuentaClient chosen={{ code: planCode(plan), name: plan.name, annual, price: annual ? plan.annual_price! : plan.price }} />;
 }

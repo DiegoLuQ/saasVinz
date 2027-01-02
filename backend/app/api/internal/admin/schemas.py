@@ -695,6 +695,7 @@ class BootstrapTenantData(BaseModel):
     demo_plan_name: Optional[str] = None
     demo_expires_at: Optional[datetime] = None
     contracted_plan_name: Optional[str] = None
+    billing_exempt: Optional[dict] = None  # plan gratis: {label, until}
     default_certificate_template_id: Optional[int] = None
     model_config = {"from_attributes": True}
 

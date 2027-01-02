@@ -5,7 +5,7 @@ import { useTenant } from "@/app/(tenant)/tenant/context/TenantContext";
 import { motion, AnimatePresence } from "framer-motion";
 import { AlertTriangle, Clock, CreditCard, Lock, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { getSubscriptionInfo, SubscriptionState } from "@/lib/tenant/subscription";
+import { GRACE_PERIOD_DAYS, getSubscriptionInfo, SubscriptionState } from "@/lib/tenant/subscription";
 import { useIsOwner } from "@/hooks/useSessionBootstrap";
 
 export function SubscriptionAlertBanner() {
@@ -112,7 +112,7 @@ export function SubscriptionAlertBanner() {
                                         <span className="font-bold text-red-400">
                                             {new Date(tenantData?.next_billing_date!).toLocaleDateString('es-CL', { timeZone: 'UTC' })}
                                         </span>
-                                        . Tienes un periodo de gracia de 3 días (quedan <span className="font-bold text-red-400">{Math.max(0, 3 - Math.abs(daysRemaining))} {Math.max(0, 3 - Math.abs(daysRemaining)) === 1 ? "día" : "días"}</span>) para regularizar tu pago y evitar la suspensión automática del sistema.
+                                        . Tienes un periodo de gracia de {GRACE_PERIOD_DAYS} días (quedan <span className="font-bold text-red-400">{Math.max(0, GRACE_PERIOD_DAYS - Math.abs(daysRemaining))} {Math.max(0, GRACE_PERIOD_DAYS - Math.abs(daysRemaining)) === 1 ? "día" : "días"}</span>) para regularizar tu pago y evitar la suspensión automática del sistema.
                                     </>
                                 ) : (
                                     <>

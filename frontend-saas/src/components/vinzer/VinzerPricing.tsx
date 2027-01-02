@@ -280,7 +280,7 @@ function PlanCard({ plan, prev, highlights, isAnnual, isLight, pct, compareLabel
 
     const isRecommended = copy.highlight === 'recommended';
     const isTop = copy.highlight === 'top';
-    const cta = planCta(plan.name, plan.price, plan.code);
+    const cta = planCta(plan.name, plan.price, plan.code, isAnnual && !!plan.annual_price);
 
     // El anual solo se muestra si la BD tiene annual_price. Hoy Track no lo tiene:
     // esa tarjeta se queda en mensual en vez de inventar un precio.

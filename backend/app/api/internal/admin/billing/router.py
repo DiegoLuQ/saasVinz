@@ -1,19 +1,24 @@
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, UploadFile, File
 from sqlalchemy.orm import Session
 from sqlalchemy import desc
 from app.database import get_db
 from app import models
 from app import schemas
 from app.api.deps import get_current_user, get_tenant
-from typing import List, Optional
+from typing import List, Literal, Optional
 from datetime import datetime, date as date_type
 from app.utils import tz
-from pydantic import BaseModel
+from pydantic import BaseModel, EmailStr
 import os
 import uuid
 from app.api.internal.common.media_service import MediaService
 from app.api.internal.creator.subscriptions.models import SubscriptionStatus, BillingCycle, SubscriptionStatus as SubStatus, BillingTransaction
-from app.services.plan_pricing import cycle_price, get_annual_discount, lock_contracted_price
+from app.auth import get_current_creator
+from app.core.rate_limiter import limiter
+from app.core.tenant_context import apply_bypass_rls
+from app.services import memorial_payments, plan_payments
+from app.services.plan_modules import activate, naive_utc
+from app.services.plan_pricing import cycle_price, get_annual_discount
 
 router = APIRouter()
 
@@ -46,7 +51,96 @@ def get_billing_pricing(
         "annual_discount": get_annual_discount(db),
         "contracted_price": tenant.contracted_price,
         "billing_cycle": tenant.billing_cycle or "monthly",
+        **plan_payments.state(db, tenant),
+        "transfer_info": _transfer_info(db),
     }
+
+
+def _transfer_info(db: Session) -> List[str]:
+    from app.services.ai_credits import payment_settings
+    pay = payment_settings(db)
+    bank = pay["bank"]
+    lines = [bank[k] for k in ("holder_name", "rut", "bank", "account_type", "account_number", "email") if bank.get(k)] if bank["account_number"] else []
+    return [*lines, *([pay["other_instructions"]] if pay["other_instructions"] else [])]
+
+
+def _owner(user: models.User) -> None:
+    if user.role not in (models.UserRole.admin, models.UserRole.creator):
+        raise HTTPException(status_code=403, detail="Solo el administrador del crematorio puede cambiar o pagar el plan.")
+
+
+class PlanChoice(BaseModel):
+    plan_id: int
+    billing_cycle: Literal["monthly", "annual"]
+
+
+class PlanCheckout(PlanChoice):
+    amount: int  # el monto que vio en pantalla: si cambió, se avisa en vez de cobrar otro
+    payer_email: Optional[EmailStr] = None  # correo de su cuenta de Mercado Pago (cobro automático)
+
+
+@router.get("/quote")
+def plan_quote(plan_id: int, billing_cycle: Literal["monthly", "annual"], db: Session = Depends(get_db),
+               tenant: models.Tenant = Depends(get_tenant), current_user: models.User = Depends(get_current_user)):
+    """Qué pasa si elige este plan: pagar ahora, activar el cobro automático, programarlo o nada."""
+    _owner(current_user)
+    return plan_payments.quote(db, tenant, plan_payments._plan(db, plan_id), billing_cycle)
+
+
+@router.post("/checkout")
+@limiter.limit("10/minute")
+def plan_checkout(payload: PlanCheckout, request: Request, background_tasks: BackgroundTasks, db: Session = Depends(get_db),
+                  tenant: models.Tenant = Depends(get_tenant), current_user: models.User = Depends(get_current_user)):
+    """Abre Mercado Pago. `url` null = un pago anterior ya estaba aprobado: no se abre otro."""
+    _owner(current_user)
+    out, tasks = plan_payments.start(db, tenant, plan_id=payload.plan_id, cycle=payload.billing_cycle, expected=payload.amount,
+                                     payer_email=payload.payer_email, user=current_user)
+    background_tasks.add_task(memorial_payments.run_tasks, tasks)
+    return out
+
+
+@router.get("/online/{kind}/{ref}")
+@limiter.limit("60/minute")
+def online_status(kind: Literal["payment", "subscription"], ref: uuid.UUID, request: Request, background_tasks: BackgroundTasks,
+                  db: Session = Depends(get_db), tenant: models.Tenant = Depends(get_tenant)):
+    """Estado al volver de Mercado Pago (la pantalla pregunta cada pocos segundos)."""
+    M = models.PlanPayment if kind == "payment" else models.PlanSubscription
+    row = db.query(M).filter(M.id == ref, M.tenant_id == tenant.id).first()
+    if row is None:
+        raise HTTPException(status_code=404, detail="No encontramos este pago.")
+    if plan_payments.needs_check(row):
+        try:
+            background_tasks.add_task(memorial_payments.run_tasks, plan_payments.refresh(row))
+        except Exception as e:  # noqa: BLE001 - la pantalla vuelve a preguntar y el aviso sigue
+            print(f"[WARNING] No se pudo consultar el cobro de plan {ref}: {e}")
+        db.refresh(row)
+    return plan_payments.status_of(row)
+
+
+@router.post("/schedule")
+def schedule_plan(payload: PlanChoice, db: Session = Depends(get_db), tenant: models.Tenant = Depends(get_tenant),
+                  current_user: models.User = Depends(get_current_user)):
+    """Bajar de plan: parte al terminar lo ya pagado."""
+    _owner(current_user)
+    plan_payments.schedule(db, tenant, payload.plan_id, payload.billing_cycle)
+    return plan_payments.state(db, tenant)
+
+
+@router.delete("/schedule")
+def unschedule_plan(db: Session = Depends(get_db), tenant: models.Tenant = Depends(get_tenant),
+                    current_user: models.User = Depends(get_current_user)):
+    _owner(current_user)
+    plan_payments.unschedule(db, tenant)
+    return plan_payments.state(db, tenant)
+
+
+@router.delete("/subscription")
+def cancel_automatic_payment(db: Session = Depends(get_db), tenant: models.Tenant = Depends(get_tenant),
+                             current_user: models.User = Depends(get_current_user)):
+    """Cancela el cobro automático; el plan sigue hasta su vencimiento."""
+    _owner(current_user)
+    plan_payments.cancel(db, tenant)
+    return plan_payments.state(db, tenant)
 
 @router.get("/history", response_model=List[schemas.BillingTransactionResponse])
 def get_billing_history(
@@ -90,7 +184,10 @@ def request_plan_change(
     # 3. Create Pending Transaction
     new_tx = BillingTransaction(
         tenant_id=tenant.id,
-        amount=cycle_price(plan, request.billing_cycle),  # precio de lista vigente; se congela al aprobar
+        # Su plan y ciclo: conserva el precio congelado. Si cambia, el de lista vigente (se congela al aprobar).
+        amount=(tenant.contracted_price if tenant.contracted_price and plan.id == tenant.subscription_plan_id
+                and getattr(request.billing_cycle, "value", request.billing_cycle) == (tenant.billing_cycle or "monthly")
+                else cycle_price(plan, request.billing_cycle)),
         payment_status="pending",
         payment_method="transfer",
         target_plan_id=request.plan_id,
@@ -104,16 +201,20 @@ def request_plan_change(
     db.refresh(new_tx)
     
     # 4. Notify Creators (Admins)
+    tx_id = new_tx.id
     try:
+        apply_bypass_rls(db)  # el aviso es del SuperAdmin (sin tenant): la política del crematorio no deja crearlo
         from app.api.internal.common.models import Notification
         new_notif = Notification(
             title=f"Solicitud de Cambio de Plan: {tenant.name}",
             message=f"El tenant {tenant.name} ha solicitado cambiar al plan {plan.name} ({request.billing_cycle}).",
             type="plan_change_request",
             tenant_id=None, # System notification
+            recipient_type="admin",
+            action_url="/dashboard/transacciones",
             is_read=False,
             data={
-                "transaction_id": new_tx.id,
+                "transaction_id": tx_id,
                 "tenant_id": tenant.id,
                 "target_plan_id": request.plan_id
             }
@@ -121,9 +222,10 @@ def request_plan_change(
         db.add(new_notif)
         db.commit()
     except Exception as e:
+        db.rollback()
         print(f"[ERROR] Error creating plan change notification: {e}")
 
-    return {"message": "Solicitud creada exitosamente", "transaction_id": new_tx.id}
+    return {"message": "Solicitud creada exitosamente", "transaction_id": tx_id}
 
 @router.post("/report-payment")
 async def report_payment(
@@ -220,16 +322,20 @@ async def report_payment(
     transaction.payment_method = "transfer"
     
     db.commit()
+    tx_id = transaction.id
     
     # 4. Notify Creators (Admins)
     try:
+        apply_bypass_rls(db)
         from app.api.internal.common.models import Notification
         new_notif = Notification(
             title=f"Nuevo Pago Reportado: {tenant.name}",
             message=f"El tenant {tenant.name} ha reportado un pago por ${amount}.",
             type="payment_report",
+            recipient_type="admin",
+            action_url="/dashboard/transacciones",
             data={
-                "transaction_id": transaction.id,
+                "transaction_id": tx_id,
                 "tenant_id": tenant.id,
                 "amount": amount,
                 "receipt_url": transaction.payment_reference
@@ -238,9 +344,10 @@ async def report_payment(
         db.add(new_notif)
         db.commit()
     except Exception as e:
+        db.rollback()
         print(f"[ERROR] Error creating admin notification: {e}")
 
-    return {"message": "Pago reportatedo exitosamente", "transaction_id": transaction.id}
+    return {"message": "Pago reportado exitosamente", "transaction_id": tx_id}
 
 @router.get("/transactions/{transaction_id}")
 def get_transaction(
@@ -260,8 +367,8 @@ def get_transaction(
         raise HTTPException(status_code=404, detail="Transaction not found")
     
     # Check permissions
-    if current_user.role not in [models.UserRole.admin, models.UserRole.creator]:
-        # If tenant user, verify they own this transaction
+    if current_user.role != models.UserRole.creator:
+        # El dueño de un crematorio solo ve las suyas
         if not current_user.tenant_id or current_user.tenant_id != transaction.tenant_id:
             raise HTTPException(status_code=403, detail="Access denied")
     
@@ -280,7 +387,7 @@ def approve_payment(
     transaction_id: int,
     approval_data: schemas.ApprovePaymentRequest,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user)
+    current_user: models.User = Depends(get_current_creator)
 ):
     """
     Approve a pending payment transaction.
@@ -289,9 +396,6 @@ def approve_payment(
     - Sets subscription dates based on admin input.
     - Marks associated notifications as read.
     """
-    if current_user.role not in [models.UserRole.admin, models.UserRole.creator]:
-        raise HTTPException(status_code=403, detail="Only admins can approve payments")
-
     # 1. Get Transaction
     transaction = db.query(models.BillingTransaction).filter(
         models.BillingTransaction.id == transaction_id,
@@ -330,15 +434,19 @@ def approve_payment(
     
     # 4. Handle Plan Change or Renewal
     if transaction.target_plan_id:
-        tenant.subscription_plan_id = transaction.target_plan_id
-        tenant.billing_cycle = transaction.target_billing_cycle
         # Lo pactado en esta contratación queda congelado para sus renovaciones.
-        cycle = getattr(transaction.target_billing_cycle, "value", transaction.target_billing_cycle)
-        lock_contracted_price(tenant, transaction.amount, cycle)
+        cycle = getattr(transaction.target_billing_cycle, "value", transaction.target_billing_cycle) or "monthly"
+        plan = db.get(models.SubscriptionPlan, transaction.target_plan_id)
+        if cycle == "annual" or plan.id != tenant.subscription_plan_id:
+            plan_payments.cancel_mandates(db, tenant.id)  # paga por transferencia: que la tarjeta no cobre además
+        activate(db, tenant, plan, cycle, approval_data.end_date, transaction.amount)
+        tenant.scheduled_plan = None
 
     # 5. Sync Billing Dates to Tenant
     tenant.status = "active"
-    tenant.billing_end_date = approval_data.end_date
+    tenant.billing_end_date = naive_utc(approval_data.end_date)
+    tenant.billing_notice = None
+    tenant.polar_cancel_at_period_end = False
     tenant.last_payment_date = tz.get_now()
     tenant.last_payment_method = transaction.payment_method
     
@@ -393,15 +501,12 @@ def approve_payment(
 def delete_transaction(
     transaction_id: int,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user)
+    current_user: models.User = Depends(get_current_creator)
 ):
     """
     Delete a transaction (Hard Delete).
     Use with caution. Intended for cleaning up test data or mistakes.
     """
-    if current_user.role not in [models.UserRole.admin, models.UserRole.creator]:
-        raise HTTPException(status_code=403, detail="Only admins can delete transactions")
-
     transaction = db.query(models.BillingTransaction).filter(models.BillingTransaction.id == transaction_id).first()
     
     if not transaction:
@@ -422,14 +527,11 @@ class BatchDeleteRequest(BaseModel):
 def delete_transactions_batch(
     request: BatchDeleteRequest,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user)
+    current_user: models.User = Depends(get_current_creator)
 ):
     """
     Delete multiple transactions at once.
     """
-    if current_user.role not in [models.UserRole.admin, models.UserRole.creator]:
-        raise HTTPException(status_code=403, detail="Only admins can delete transactions")
-
     if not request.transaction_ids:
         return {"message": "No transactions provided"}
 
