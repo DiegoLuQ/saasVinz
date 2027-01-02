@@ -5,8 +5,8 @@
   el precio o el dólar no altera los meses anteriores.
 - El resumen es por caja: cada pago cuenta completo en el mes en que se hizo. Aparte se informa el
   costo mensual promedio (anual ÷ 12, etc.) de los gastos activos.
-- Ingresos del mes = cobros de suscripciones confirmados + compras de créditos IA aprobadas, sin
-  crematorios demo. Los memoriales vendidos a familias se cobran a mano y no quedan registrados.
+- Ingresos del mes = lo recibido según «Todas las compras» (services/purchases.py): planes, créditos y
+  memoriales, descontadas las devoluciones.
 """
 from __future__ import annotations
 
@@ -14,19 +14,18 @@ import calendar
 import io
 import os
 import uuid
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
-from typing import Iterable, Optional
+from typing import Optional
 
 from fastapi import HTTPException
 from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload
 
 from app import models
-from app.api.internal.common.ai_credits.models import AiCreditPurchase
 from app.api.internal.creator.expenses.models import Expense, ExpensePayment
-from app.api.internal.creator.subscriptions.models import BillingTransaction
 from app.core.config import settings
+from app.services import purchases
 from app.services.ai_credits import DEFAULT_USD_CLP_RATE
 from app.utils import tz
 from app.utils.r2 import delete_file_from_r2, get_r2_client
@@ -209,28 +208,10 @@ def _month(d: date) -> str:
     return d.strftime("%Y-%m")
 
 
-def _income(db: Session, start: date, end: date) -> dict[str, dict]:
-    """{mes: {subscriptions, ai_credits}} en CLP; `end` es exclusivo, meses en hora de Chile."""
-    lo = datetime(start.year, start.month, start.day, tzinfo=tz.CHILE_TZ)
-    hi = datetime(end.year, end.month, end.day, tzinfo=tz.CHILE_TZ)
-    out: dict[str, dict] = {}
-
-    def collect(rows: Iterable, key: str):
-        for when, amount in rows:
-            m = out.setdefault(_month(tz.to_santiago(when).date()), {"subscriptions": 0, "ai_credits": 0})
-            m[key] += round(amount or 0)
-
-    paid_at = func.coalesce(BillingTransaction.payment_date, BillingTransaction.created_at)
-    collect(db.query(paid_at, BillingTransaction.amount)
-            .join(models.Tenant, models.Tenant.id == BillingTransaction.tenant_id)
-            .filter(BillingTransaction.payment_status == "completed", models.Tenant.environment != "demo",
-                    paid_at >= lo, paid_at < hi), "subscriptions")
-    ok_at = func.coalesce(AiCreditPurchase.reviewed_at, AiCreditPurchase.created_at)
-    collect(db.query(ok_at, AiCreditPurchase.total_clp - AiCreditPurchase.refunded_amount)
-            .join(models.Tenant, models.Tenant.id == AiCreditPurchase.tenant_id)
-            .filter(AiCreditPurchase.status == "approved", models.Tenant.environment != "demo",
-                    ok_at >= lo, ok_at < hi), "ai_credits")
-    return out
+def _income(db: Session, start: date, end: date, rate: float) -> dict[str, dict]:
+    """{mes: {subscriptions, ai_credits, memorials}} en CLP; `end` es exclusivo."""
+    return {m: {"subscriptions": v["plan"], "ai_credits": v["credits"], "memorials": v["memorial"]}
+            for m, v in purchases.income_by_month(db, start, end, rate).items()}
 
 
 def summary(db: Session, month: date) -> dict:
@@ -244,7 +225,7 @@ def summary(db: Session, month: date) -> dict:
     for paid_on, amount in db.query(ExpensePayment.paid_on, func.sum(ExpensePayment.amount_clp)).filter(
             ExpensePayment.paid_on >= series_start, ExpensePayment.paid_on < end).group_by(ExpensePayment.paid_on):
         paid_by_month[_month(paid_on)] = paid_by_month.get(_month(paid_on), 0) + int(amount or 0)
-    income = _income(db, series_start, end)
+    income = _income(db, series_start, end, rate)
     payments = (db.query(ExpensePayment).options(joinedload(ExpensePayment.expense))
                 .filter(ExpensePayment.paid_on >= start, ExpensePayment.paid_on < end)
                 .order_by(ExpensePayment.paid_on.desc(), ExpensePayment.id.desc()).all())
@@ -270,7 +251,7 @@ def summary(db: Session, month: date) -> dict:
 
     this = _month(start)
     paid = paid_by_month.get(this, 0)
-    month_income = income.get(this, {"subscriptions": 0, "ai_credits": 0})
+    month_income = income.get(this, {"subscriptions": 0, "ai_credits": 0, "memorials": 0})
     income_total = sum(month_income.values())
     series = []
     for i in range(MONTHS_SERIES):

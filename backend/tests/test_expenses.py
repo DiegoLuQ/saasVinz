@@ -1,11 +1,14 @@
 """Centro de costos de Vinzer: gastos, pagos congelados en CLP, vencimientos, boleta privada y resumen."""
+import uuid
 from datetime import date, datetime, timedelta
 
 import pytest
 
 from app import models
+from app.api.internal.common.ai_credits.models import AiCreditPurchase
 from app.api.internal.creator.expenses.models import Expense, ExpensePayment
 from app.api.internal.creator.subscriptions.models import BillingTransaction
+from app.api.internal.memorials.models import MemorialPayment
 from app.services import expenses as svc
 from app.utils import tz
 
@@ -154,6 +157,14 @@ def test_resumen_del_mes(client, auth, db, world, monkeypatch):
     demo.environment = "demo"
     tx.append(BillingTransaction(tenant_id=demo.id, amount=70000, payment_status="completed",
                                  payment_date=datetime(2031, 3, 10, tzinfo=tz.CHILE_TZ)))
+    # Dinero real de Vinzer aunque su crematorio esté marcado demo; las devoluciones se descuentan
+    at = datetime(2031, 3, 12, tzinfo=tz.CHILE_TZ)
+    tx += [AiCreditPurchase(tenant_id=demo.id, quantity=5, status="approved", total_clp=3000, refunded_amount=500,
+                            unit_price_usd=1, total_usd=5, method="mercadopago", reviewed_at=at),
+           MemorialPayment(id=uuid.uuid4(), kind="new", plan_key="recuerdo", status="approved", method="mercadopago", live_mode=True, amount=28990,
+                           currency="CLP", pet_name="Luna", plan_name="Recuerdo", paid_at=at),
+           MemorialPayment(id=uuid.uuid4(), kind="new", plan_key="recuerdo", status="approved", method="mercadopago", live_mode=False, amount=999,
+                           currency="CLP", pet_name="Prueba", plan_name="Recuerdo", paid_at=at)]
     db.add_all(tx)
     db.commit()
     try:
@@ -165,9 +176,10 @@ def test_resumen_del_mes(client, auth, db, world, monkeypatch):
             (ia["id"], "2031-02-15", "overdue", True), (ia["id"], "2031-03-15", "soon", False)]
         assert s["pending"] == 20 * rate and s["overdue"] == 10 * rate
         assert baja["id"] not in [p["expense_id"] for p in s["pending_items"]]
-        assert s["income"]["subscriptions"] == 50000    # sin pendientes ni demo; el 31 a las 23:30 es marzo
-        assert s["result"] == 38000
-        assert len(s["series"]) == 12 and s["series"][-1] == {"month": "2031-03", "paid": 12000, "income": 50000}
+        # sin pendientes, demo ni pagos de prueba; el 31 a las 23:30 es marzo
+        assert s["income"] == {"subscriptions": 50000, "ai_credits": 2500, "memorials": 28990, "total": 81490}
+        assert s["result"] == 69490
+        assert len(s["series"]) == 12 and s["series"][-1] == {"month": "2031-03", "paid": 12000, "income": 81490}
 
         future = client.get(f"{URL}/summary?month=2031-04", headers=h).json()
         assert [p["due_on"] for p in future["pending_items"]] == ["2031-04-15"] and future["previous_paid"] == 12000
