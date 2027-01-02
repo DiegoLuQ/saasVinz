@@ -61,6 +61,21 @@ _ACCENTS = "translate(lower({0}), 'áéíóúüñ', 'aeiouun')"
 _NET = "CASE WHEN status = 'paid' AND NOT test THEN amount - refunded ELSE 0 END"
 
 
+def income_by_month(db: Session, start: date, end: date, usd_clp_rate: float) -> dict[str, dict]:
+    """{AAAA-MM: {memorial, credits, plan}} recibido en CLP por mes de Chile; `end` exclusivo. Lo usa el Centro
+    de costos, para que sus ingresos sean siempre los de esta tabla."""
+    out: dict[str, dict] = {}
+    for r in db.execute(text(f"""WITH x AS ({_ALL})
+            SELECT to_char(at AT TIME ZONE 'America/Santiago', 'YYYY-MM') AS month, category,
+                   sum({_NET} * CASE WHEN currency = 'CLP' THEN 1 ELSE CAST(:rate AS numeric) END) AS clp
+              FROM x WHERE (at AT TIME ZONE 'America/Santiago')::date >= :start
+                       AND (at AT TIME ZONE 'America/Santiago')::date < :end
+             GROUP BY 1, 2"""), {"start": start, "end": end, "rate": usd_clp_rate,
+                                 "memorial_tenant": memorial_signup.memorial_tenant_id(db)}):
+        out.setdefault(r.month, dict.fromkeys(CATEGORIES, 0))[r.category] = round(r.clp or 0)
+    return out
+
+
 def listing(db: Session, *, category: str | None = None, status: str | None = None, q: str | None = None,
             date_from: date | None = None, date_to: date | None = None, page: int = 1, page_size: int = 25) -> dict:
     """{items, total, page, pages, totals}. `totals` = recibido por categoría con los demás filtros (no con el

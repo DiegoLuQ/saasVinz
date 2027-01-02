@@ -26,7 +26,7 @@ export interface SeriesMonth { month: string; paid: number; income: number }
 export interface Summary {
     month: string; is_current: boolean; is_future: boolean; usd_clp_rate: number;
     paid: number; previous_paid: number; pending: number; overdue: number; monthly_average: number;
-    income: { subscriptions: number; ai_credits: number; total: number }; result: number;
+    income: { subscriptions: number; ai_credits: number; memorials: number; total: number }; result: number;
     by_category: { category: string; paid: number; pending: number }[];
     pending_items: PendingItem[]; payments: Payment[]; series: SeriesMonth[];
 }
