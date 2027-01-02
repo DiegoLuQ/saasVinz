@@ -440,6 +440,9 @@ export default function TenantsPage() {
                                                 <span className={`w-1.5 h-1.5 rounded-full ${planDotColors[tenant.plan] || 'bg-white/20'}`} />
                                                 <span className="text-[10px] font-black tracking-wider uppercase">{planNames[tenant.plan] || tenant.plan}</span>
                                             </div>
+                                            {tenant.free_plan && (
+                                                <div className="text-[10px] text-emerald-300 font-bold mt-1">{tenant.free_plan}</div>
+                                            )}
                                             {tenant.demo_plan_name && (
                                                 <div className="text-[9px] text-violet-300 font-bold uppercase tracking-wider mt-1">Demo {tenant.demo_plan_name}</div>
                                             )}

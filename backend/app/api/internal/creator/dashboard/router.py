@@ -1,4 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form
+from app.services import billing_exempt
+from app.services.billing_exempt import is_exempt
+from app.services.plan_modules import sync_plan_modules
 from app.services.plan_features import PLAN_EXEMPT_MODULES
 from sqlalchemy.orm import Session
 import shutil
@@ -124,6 +127,7 @@ class TenantResponse(BaseModel):
     # Acceso de demostración (plan superior temporal)
     demo_plan_id: int | None = None
     demo_plan_name: str | None = None
+    free_plan: str | None = None  # «Fundador · gratis para siempre» (solo en la lista)
     demo_expires_at: datetime | None = None
     catalog_video: Dict[str, Any] | None = None
 
@@ -562,6 +566,7 @@ async def list_tenants(
             demo_plan_id=t.demo_plan_id if t.demo_active else None,
             demo_plan_name=(t.demo_plan.name if t.demo_active and t.demo_plan else None),
             demo_expires_at=t.demo_expires_at if t.demo_active else None,
+            free_plan=billing_exempt.short(t),
         )
         for t in tenants
     ]
@@ -729,7 +734,7 @@ async def get_tenant_dashboard_bootstrap(
     )
 
     # Precise Expiration Fallbacks
-    if not tenant_response.billing_end_date:
+    if not tenant_response.billing_end_date and not is_exempt(tenant):
         if tenant.billing_end_date:
             tenant_response.billing_end_date = tenant.billing_end_date
         else:
@@ -856,7 +861,7 @@ async def get_tenant_detail(
     )
 
     # Precise Expiration Fallbacks
-    if not response.billing_end_date:
+    if not response.billing_end_date and not is_exempt(tenant):
         if tenant.billing_end_date:
             response.billing_end_date = tenant.billing_end_date
         else:
@@ -1011,67 +1016,7 @@ async def update_tenant(
         
         # Si el plan cambió, sincronizamos la configuración de módulos base del tenant
         if plan_changed:
-            # 1. Definir módulos permitidos por el nuevo plan
-            allowed_modules = []
-            if tenant.subscription_plan:
-                allowed_modules = tenant.subscription_plan.allowed_modules or []
-            
-            # Módulos base que siempre están permitidos
-            base_modules = PLAN_EXEMPT_MODULES
-            all_allowed = set(allowed_modules) | base_modules
-            
-            # 2. Sincronizar TenantModuleConfig (Configuración por Rol del Tenant)
-            # Usamos los blueprints para saber qué roles deben tener qué módulos
-            blueprint_configs = db.query(models.RoleModuleBlueprint).all()
-            bp_map = {}
-            for bp in blueprint_configs:
-                role_val = bp.role
-                if role_val not in bp_map:
-                    bp_map[role_val] = set()
-                bp_map[role_val].add(bp.module_key)
-            
-            if "admin" not in bp_map:
-                bp_map["admin"] = set()
-
-            configs = db.query(models.TenantModuleConfig).filter(models.TenantModuleConfig.tenant_id == tenant_id).all()
-            
-            # Sincronizar para cada rol que tenga un blueprint
-            for role_str, role_modules in bp_map.items():
-                if role_str == "admin":
-                    modules_to_activate = all_allowed
-                else:
-                    modules_to_activate = all_allowed.intersection(role_modules)
-                
-                for mod_key in modules_to_activate:
-                    exists = next((c for c in configs if c.role == role_str and c.module_key == mod_key), None)
-                    if not exists:
-                        db.add(models.TenantModuleConfig(
-                            tenant_id=tenant_id,
-                            role=role_str,
-                            module_key=mod_key,
-                            is_active=True
-                        ))
-                    else:
-                        exists.is_active = True
-
-            # Desactivar módulos que ya no están en el plan
-            # Recargamos para incluir los nuevos si hubo
-            all_configs = db.query(models.TenantModuleConfig).filter(models.TenantModuleConfig.tenant_id == tenant_id).all()
-            for c in all_configs:
-                if c.module_key not in all_allowed:
-                    c.is_active = False
-            
-            # 3. Limpiar UserModulePermission (Overrides Granulares por Usuario)
-            # Si un módulo ya no es parte del plan, eliminamos el override
-            # para que no "reviva" un módulo PRO en un plan FREE
-            user_overrides = db.query(models.UserModulePermission).join(models.User).filter(
-                models.User.tenant_id == tenant_id
-            ).all()
-            
-            for up in user_overrides:
-                if up.module_key not in all_allowed:
-                    db.delete(up)
-            
+            sync_plan_modules(db, tenant)
             db.commit()
             
         print(f"DEBUG: Tenant {tenant_id} actualizado exitosamente en DB")
@@ -1121,7 +1066,7 @@ async def update_tenant(
     )
 
     # Precise Expiration Fallbacks
-    if not response.billing_end_date:
+    if not response.billing_end_date and not is_exempt(tenant):
         if tenant.billing_end_date:
             response.billing_end_date = tenant.billing_end_date
         else:
@@ -1252,6 +1197,44 @@ def tenant_setup(
     if not tenant:
         raise HTTPException(status_code=404, detail="Tenant no encontrado")
     return setup_guide.progress_for(db, [tenant])[tenant.id]
+
+
+class BillingExemptGrant(BaseModel):
+    label: Literal["fundador", "socio", "cortesia"]
+    years: int | None = None  # None = para siempre
+    plan_id: int | None = None  # None = su plan actual
+    amount: int = Field(0, ge=0, le=100_000_000)  # lo que pagó por esto, si pagó algo
+    note: str | None = Field(None, max_length=300)
+
+
+@router.get("/tenants/{identifier}/billing-exempt")
+def get_billing_exempt(identifier: str, current_creator: User = Depends(get_current_creator), db: Session = Depends(get_db)):
+    """Plan gratis de un crematorio (services/billing_exempt.py)."""
+    tenant = _resolve_tenant(db, identifier)
+    if not tenant:
+        raise HTTPException(status_code=404, detail="Tenant no encontrado")
+    return billing_exempt.info(tenant)
+
+
+@router.put("/tenants/{identifier}/billing-exempt")
+def grant_billing_exempt(identifier: str, payload: BillingExemptGrant, current_creator: User = Depends(get_current_creator),
+                         db: Session = Depends(get_db)):
+    """Deja el plan gratis por años o para siempre. Cancela su cobro automático si lo tenía."""
+    tenant = _resolve_tenant(db, identifier)
+    if not tenant:
+        raise HTTPException(status_code=404, detail="Tenant no encontrado")
+    billing_exempt.grant(db, tenant, label=payload.label, years=payload.years, plan_id=payload.plan_id, amount=payload.amount,
+                         note=payload.note, by=current_creator)
+    return billing_exempt.info(tenant)
+
+
+@router.delete("/tenants/{identifier}/billing-exempt")
+def revoke_billing_exempt(identifier: str, current_creator: User = Depends(get_current_creator), db: Session = Depends(get_db)):
+    tenant = _resolve_tenant(db, identifier)
+    if not tenant:
+        raise HTTPException(status_code=404, detail="Tenant no encontrado")
+    billing_exempt.revoke(db, tenant)
+    return billing_exempt.info(tenant)
 
 
 @router.get("/tenants/{identifier}/environment")

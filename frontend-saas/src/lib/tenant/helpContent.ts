@@ -367,6 +367,12 @@ export const FAQS: Faq[] = [
     },
     {
         category: 'Catálogo y plan',
+        q: '¿Cómo pago o cambio mi plan?',
+        a: 'En Configuración → Plan y pagos elige un plan y la forma de pago. Mensual: autorizas tu tarjeta una vez en Mercado Pago y se cobra solo cada mes; lo cancelas cuando quieras. Anual: un solo pago por 12 meses, sin cobros automáticos. Si subes de plan pagas solo la diferencia por los días que te quedan y cambia al tiro; si bajas, el cambio parte cuando termina lo que ya pagaste. También puedes pagar por transferencia. Si tu plan vence tienes 7 días para pagar antes de que se pausen sus funciones; tus datos no se borran.',
+        href: '/dashboard/configuracion?seccion=plan', linkText: 'Plan y pagos',
+    },
+    {
+        category: 'Catálogo y plan',
         q: '¿Por qué veo «no incluida en tu plan»?',
         a: 'Esa función no forma parte de tu plan actual. En Configuración → Facturación ves tu plan, lo que incluye cada uno y cómo cambiarte.',
         href: '/dashboard/configuracion?seccion=plan', linkText: 'Facturación',

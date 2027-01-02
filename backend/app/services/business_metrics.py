@@ -30,16 +30,18 @@ def _value(v):
     return getattr(v, "value", v)
 
 
-def mrr_for(status, plan, contracted_price, cycle) -> float:
-    """Equivalente mensual de lo que paga un crematorio (0 si no está activo o es gratis)."""
-    if _value(status) != "active" or plan is None or not plan.price:
+def mrr_for(status, plan, contracted_price, cycle, exempt=None) -> float:
+    """Equivalente mensual de lo que paga un crematorio (0 si no está activo o es gratis). `exempt` = su billing_exempt."""
+    from app.services.billing_exempt import is_active
+    if is_active(exempt) or _value(status) != "active" or plan is None or not plan.price:
         return 0.0
     amount = contracted_price or cycle_price(plan, cycle)
     return round(float(amount) / CYCLE_MONTHS.get(cycle or "monthly", 1), 2)
 
 
 def tenant_mrr(tenant) -> float:
-    return mrr_for(tenant.status, tenant.subscription_plan, tenant.contracted_price, tenant.billing_cycle)
+    return mrr_for(tenant.status, tenant.subscription_plan, tenant.contracted_price, tenant.billing_cycle,
+                   tenant.billing_exempt)
 
 
 def _aware(dt):

@@ -11,7 +11,11 @@ type State = { kind: 'loading' } | { kind: 'done' } | { kind: 'active'; msg: str
 
 /** Enlace del correo de registro: crea la cuenta FREE, deja la sesión iniciada y entra al panel. */
 function Confirm() {
-    const token = useSearchParams().get('t') || '';
+    const params = useSearchParams();
+    const token = params.get('t') || '';
+    // Eligió un plan de pago en vinzer.cl: entra directo a pagarlo
+    const plan = params.get('plan');
+    const next = plan ? `/dashboard/configuracion?seccion=plan&plan=${encodeURIComponent(plan)}&ciclo=${params.get('ciclo') === 'annual' ? 'annual' : 'monthly'}` : '/dashboard';
     const router = useRouter();
     const [state, setState] = useState<State>(() => (token ? { kind: 'loading' } : { kind: 'error', msg: 'El enlace no es válido.' }));
     const once = useRef(false);
@@ -32,12 +36,12 @@ function Confirm() {
                 // La sesión queda en cookies httpOnly emitidas por el backend (igual que el login).
                 localStorage.setItem('saasc_user', JSON.stringify(d.user));
                 setState({ kind: 'done' });
-                setTimeout(() => router.replace('/dashboard'), 1200);
+                setTimeout(() => router.replace(next), 1200);
             } catch {
                 setState({ kind: 'error', msg: 'No pudimos conectar. Revisa tu conexión y vuelve a abrir el enlace.' });
             }
         })();
-    }, [token, router]);
+    }, [token, router, next]);
 
     if (state.kind === 'loading') {
         return <div className="py-6 flex flex-col items-center gap-3 text-sm text-muted-foreground"><Loader2 className="animate-spin text-primary" size={32} /> Activando tu cuenta…</div>;

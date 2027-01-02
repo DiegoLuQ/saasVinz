@@ -9,8 +9,8 @@ from app.utils import tz
 
 
 # Días de gracia tras el vencimiento antes de aplicar el bloqueo de módulos.
-# Debe coincidir con la lógica histórica de auth.py.
-GRACE_PERIOD_DAYS = 3
+# Espejo en frontend lib/tenant/subscription.ts.
+GRACE_PERIOD_DAYS = 7
 
 # Módulos que SIGUEN accesibles cuando la suscripción está en lockdown
 # (post-gracia). El tenant puede entrar a Configuración -> Facturación para
@@ -24,8 +24,8 @@ def is_subscription_locked(tenant) -> bool:
     tanto, todos sus módulos (excepto los de ALLOWED_MODULES_WHEN_LOCKED) deben
     bloquearse hasta que regularice el pago.
 
-    Reglas (coinciden con la validación de auth.py):
-    - Planes FREE nunca se bloquean.
+    Reglas:
+    - Planes FREE y crematorios con plan gratis vigente (billing_exempt) nunca se bloquean.
     - Sin billing_end_date no hay bloqueo.
     - Se bloquea cuando ahora > billing_end_date + GRACE_PERIOD_DAYS.
     """
@@ -35,6 +35,9 @@ def is_subscription_locked(tenant) -> bool:
     # Estados administrativos manejan su propio bloqueo aparte.
     plan = getattr(tenant, "plan", None)
     if plan == "FREE":
+        return False
+    from app.services.billing_exempt import is_exempt
+    if is_exempt(tenant):
         return False
 
     billing_end_date = getattr(tenant, "billing_end_date", None)

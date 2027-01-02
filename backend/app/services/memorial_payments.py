@@ -388,13 +388,15 @@ async def run_tasks(tasks: list[tuple]) -> None:
 
 def process_payment_id(payment_id: str) -> list[tuple]:
     """Webhook: lee el pago en la API y lo aplica (sesión propia)."""
-    from app.services import credit_payments
+    from app.services import credit_payments, plan_payments
 
     payment = mercadopago.get_payment(payment_id)
     if not payment:
         return []
-    credits = str(payment.get("external_reference") or "").startswith(credit_payments.REF_PREFIX)
-    return _apply_in_session([payment], credit_payments.apply if credits else None)
+    ref = str(payment.get("external_reference") or "")
+    handler = (credit_payments.apply if ref.startswith(credit_payments.REF_PREFIX)
+               else plan_payments.apply if plan_payments.handles(ref) else None)
+    return _apply_in_session([payment], handler)
 
 
 def _apply_in_session(payments: list[dict], handler=None) -> list[tuple]:
@@ -455,16 +457,17 @@ def _check_open() -> list[tuple]:
 
 
 async def recovery_loop() -> None:
-    """Cada 15 min: pagos cuyo aviso no llegó y cuya familia no volvió a la página."""
+    """Cada 15 min: pagos cuyo aviso no llegó y quien pagó no volvió a la página. Los avisos de vencimiento
+    de los planes salen también sin pago en línea."""
+    from app.services import credit_payments, plan_payments
     await asyncio.sleep(90)
     while True:
-        if enabled():
-            from app.services import credit_payments
-            for check in (_check_open, credit_payments.check_open):
-                try:
-                    await run_tasks(await asyncio.to_thread(check))
-                except Exception:  # noqa: BLE001
-                    logger.exception("Error revisando pagos en línea (%s)", check.__module__)
+        online = (_check_open, credit_payments.check_open, plan_payments.check_open) if enabled() else ()
+        for check in (*online, plan_payments.housekeeping):
+            try:
+                await run_tasks(await asyncio.to_thread(check))
+            except Exception:  # noqa: BLE001
+                logger.exception("Error revisando pagos en línea (%s)", check.__module__)
         await asyncio.sleep(LOOP_SECONDS)
 
 

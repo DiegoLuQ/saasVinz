@@ -18,7 +18,7 @@ from app.api.internal.creator.expenses.models import Expense, ExpensePayment
 from app.api.internal.common.ai_credits.models import AiCreditBalance, AiDesignSession, AiCreditLedger, AiCreditPurchase, VideoExport
 from app.api.internal.common.auto_documents.models import DocumentRun, DocumentJob
 from app.api.internal.creator.subscriptions.models import (
-    TenantSubscription, BillingTransaction, Coupon, Receipt, ReceiptStatus
+    TenantSubscription, BillingTransaction, PlanSubscription, PlanPayment, Coupon, Receipt, ReceiptStatus
 )
 
 # 2. CRM

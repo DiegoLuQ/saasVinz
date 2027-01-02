@@ -101,3 +101,43 @@ def valid_signature(x_signature: str | None, x_request_id: str | None, data_id: 
         ("id", (data_id or "").strip()), ("request-id", (x_request_id or "").strip()), ("ts", ts)) if v)
     expected = hmac.new(secret.encode(), manifest.encode(), hashlib.sha256).hexdigest()
     return hmac.compare_digest(expected.encode(), received.encode())
+
+
+# ----------------------------- cobro automático (suscripciones) -----------------------------
+
+def _clean_id(value: str) -> str | None:
+    return str(value) if re.fullmatch(r"[A-Za-z0-9]{1,60}", str(value or "")) else None
+
+
+def _get(path: str) -> dict | None:
+    try:
+        return _request("GET", path)
+    except MercadoPagoError as e:
+        if e.status == 404:
+            return None
+        raise
+
+
+def create_preapproval(body: dict, idempotency_key: str) -> dict:
+    """Queda `pending`: el crematorio pone su tarjeta en `init_point`, en la página de Mercado Pago."""
+    return _request("POST", "/preapproval", json=body, idempotency_key=idempotency_key)
+
+
+def get_preapproval(preapproval_id: str) -> dict | None:
+    clean = _clean_id(preapproval_id)
+    return _get(f"/preapproval/{clean}") if clean else None
+
+
+def update_preapproval(preapproval_id: str, body: dict) -> dict:
+    return _request("PUT", f"/preapproval/{_clean_id(preapproval_id)}", json=body)
+
+
+def get_authorized_payment(charge_id: str) -> dict | None:
+    """Un cargo programado de una suscripción: trae `preapproval_id` y el pago (`payment.id`)."""
+    clean = _clean_id(charge_id)
+    return _get(f"/authorized_payments/{clean}") if clean else None
+
+
+def authorized_payments(preapproval_id: str) -> list[dict]:
+    data = _request("GET", "/authorized_payments/search", params={"preapproval_id": _clean_id(preapproval_id)})
+    return [p for p in (data.get("results") or []) if isinstance(p, dict)]

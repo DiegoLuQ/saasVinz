@@ -14,6 +14,7 @@ registrado).
 import json
 import logging
 import re
+from typing import Literal
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, EmailStr, Field, field_validator
@@ -35,7 +36,7 @@ CONFIRM_TTL_HOURS = 48
 MIN_PASSWORD_LENGTH = 8
 # Versión vigente de los Términos y la Política de Privacidad (fecha de la última
 # modificación). Debe coincidir con LEGAL_VERSION en frontend lib/vinzer/legal.ts.
-TERMS_VERSION = "2027-01-05"
+TERMS_VERSION = "2027-01-06"
 # Créditos IA (bolsillo extra, no vencen) que recibe cada crematorio al registrarse solo.
 WELCOME_AI_CREDITS = 1
 
@@ -66,6 +67,9 @@ class SignupRequest(BaseModel):
     password: str = Field(..., max_length=128)
     accept_terms: bool
     recaptcha_token: str = ""
+    # Plan de pago elegido en la web: la cuenta parte FREE y al confirmar se abre su pago
+    plan: str | None = Field(None, max_length=20)
+    billing_cycle: Literal["monthly", "annual"] = "monthly"
 
     @field_validator("business_name", "admin_name")
     @classmethod
@@ -164,6 +168,10 @@ async def signup(request: Request, data: SignupRequest, background_tasks: Backgr
     }
     token = secrets_box.encrypt(json.dumps(payload))
     url = f"{_app_url()}/confirmar-cuenta?t={token}"
+    P = models.SubscriptionPlan
+    chosen = data.plan and db.query(P.code).filter(P.code == data.plan.upper(), P.is_active.is_(True), P.price > 0).scalar()
+    if chosen:
+        url += f"&plan={chosen}&ciclo={data.billing_cycle}"
     background_tasks.add_task(_send_confirm_email, email, payload["name"], payload["business"], url)
     return sent_msg
 

@@ -12,10 +12,11 @@ from fastapi import APIRouter, BackgroundTasks, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 
-from app.services import evoapi, evoapi_webhooks, memorial_payments, mercadopago
+from app.services import evoapi, evoapi_webhooks, memorial_payments, mercadopago, plan_payments
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
+MP_SUBSCRIPTION_TOPICS = ("subscription_preapproval", "subscription_authorized_payment")  # cobro automático de planes
 
 
 def _process(envelope: dict) -> tuple[bool, str]:
@@ -63,19 +64,23 @@ async def evoapi_webhook(request: Request):
 
 @router.post("/mercadopago")
 async def mercadopago_webhook(request: Request, background_tasks: BackgroundTasks):
-    """Aviso de Mercado Pago (memoriales). Solo se usa el id del pago: los datos se leen de su API.
+    """Aviso de Mercado Pago (memoriales, créditos y planes). Solo se usa el id del pago o de la suscripción: los datos se leen de su API.
     200 procesado o ajeno · 401 firma inválida · 503 sin secreto · 500 para que reintente (cada 15 min)."""
     if not mercadopago.webhook_secret_configured() or not mercadopago.enabled():
         return JSONResponse({"error": "not_configured"}, status_code=503)
     q = request.query_params
-    if (q.get("type") or q.get("topic")) != "payment":
+    topic = q.get("type") or q.get("topic")
+    if topic not in ("payment", *MP_SUBSCRIPTION_TOPICS):
         return {"result": "ignored"}
-    data_id = q.get("data.id")
+    data_id = (q.get("data.id") or "").lower()  # Mercado Pago firma el id en minúsculas
     if not mercadopago.valid_signature(request.headers.get("x-signature"), request.headers.get("x-request-id"), data_id):
         logger.warning("Webhook de Mercado Pago con firma inválida")
         return JSONResponse({"error": "invalid_signature"}, status_code=401)
     try:
-        tasks = await run_in_threadpool(memorial_payments.process_payment_id, data_id or "")
+        if topic == "payment":
+            tasks = await run_in_threadpool(memorial_payments.process_payment_id, data_id)
+        else:
+            tasks = await run_in_threadpool(plan_payments.process_notice, topic, data_id)
     except Exception:  # noqa: BLE001
         logger.exception("Error procesando el aviso de Mercado Pago")
         return JSONResponse({"error": "internal_error"}, status_code=500)

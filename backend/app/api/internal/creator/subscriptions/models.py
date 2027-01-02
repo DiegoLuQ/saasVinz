@@ -1,8 +1,10 @@
 from sqlalchemy import Column, Integer, String, Float, Boolean, DateTime, Text, ForeignKey, Enum as SQLEnum
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import relationship
 from datetime import datetime
 from app.utils import tz
 import enum
+import uuid
 from app.database import Base
 
 
@@ -157,6 +159,59 @@ class BillingTransaction(Base):
     subscription = relationship("TenantSubscription", back_populates="transactions")
     target_plan = relationship("SubscriptionPlan", foreign_keys=[target_plan_id])
     creator = relationship("User")
+
+
+class PlanSubscription(Base):
+    """Cobro automático mensual en Mercado Pago (services/plan_payments.py). La tarjeta la guarda Mercado Pago."""
+    __tablename__ = "sys_plan_subscriptions"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id = Column(Integer, ForeignKey("sys_tenants.id", ondelete="CASCADE"), nullable=False, index=True)
+    plan_id = Column(Integer, ForeignKey("sys_subscription_plans.id"), nullable=False)  # el que paga el próximo cargo
+    amount = Column(Integer, nullable=False)     # lo que se debe cobrar cada mes
+    mp_amount = Column(Integer, nullable=False)  # lo que Mercado Pago tiene hoy; si difiere, se corrige solo
+    status = Column(String(20), nullable=False, default="pending")  # pending | authorized | paused | cancelled
+    mp_id = Column(String(60), unique=True, nullable=True)
+    checkout_url = Column(String(500), nullable=True)
+    start_at = Column(DateTime(timezone=True), nullable=True)
+    charges = Column(Integer, nullable=False, default=0)
+    failed_notice = Column(String(20), nullable=True)  # vencimiento del que ya se avisó «no pudimos cobrar»
+    created_by = Column(Integer, ForeignKey("sys_users.id", ondelete="SET NULL"), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=tz.get_now, nullable=False)
+    checked_at = Column(DateTime(timezone=True), nullable=True)
+    cancelled_at = Column(DateTime(timezone=True), nullable=True)
+
+    plan = relationship("SubscriptionPlan")
+
+
+class PlanPayment(Base):
+    """Cobro en línea de un plan. Al aprobarse crea su BillingTransaction (historial, recibo y compras)."""
+    __tablename__ = "sys_plan_payments"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id = Column(Integer, ForeignKey("sys_tenants.id", ondelete="CASCADE"), nullable=False, index=True)
+    kind = Column(String(20), nullable=False)  # contract | renewal | upgrade | auto
+    plan_id = Column(Integer, ForeignKey("sys_subscription_plans.id"), nullable=False)
+    cycle = Column(String(12), nullable=False)
+    amount = Column(Integer, nullable=False)
+    contract_amount = Column(Integer, nullable=False)  # precio del período completo que queda congelado
+    basis = Column(String(40), nullable=True)  # plan, ciclo y vencimiento con que se calculó el monto
+    status = Column(String(20), nullable=False, default="created")  # created | processing | approved | review | refunded
+    status_detail = Column(String(300), nullable=True)
+    mp_payment_id = Column(String(40), unique=True, nullable=True)
+    checkout_url = Column(String(500), nullable=True)
+    subscription_id = Column(UUID(as_uuid=True), ForeignKey("sys_plan_subscriptions.id", ondelete="SET NULL"), nullable=True)
+    transaction_id = Column(Integer, ForeignKey("sys_billing_transactions.id", ondelete="SET NULL"), nullable=True)
+    period_end = Column(DateTime(timezone=True), nullable=True)
+    refunded_amount = Column(Integer, nullable=False, default=0)
+    live_mode = Column(Boolean, nullable=True)
+    duplicates = Column(JSONB, nullable=True)
+    created_by = Column(Integer, ForeignKey("sys_users.id", ondelete="SET NULL"), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=tz.get_now, nullable=False)
+    paid_at = Column(DateTime(timezone=True), nullable=True)
+    checked_at = Column(DateTime(timezone=True), nullable=True)
+
+    plan = relationship("SubscriptionPlan")
 
 
 class Coupon(Base):

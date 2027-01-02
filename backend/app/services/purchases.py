@@ -48,13 +48,21 @@ UNION ALL
 SELECT 'plan', b.id::text, COALESCE(b.payment_date, b.created_at),
        t.name, NULL, t.slug,
        COALESCE(b.target_billing_cycle::text, 'plan'), sp.name, NULL, NULL,
-       b.amount::numeric, 'CLP', 0,
+       b.amount::numeric, 'CLP', COALESCE(pp.refunded_amount, 0)::numeric,
        CASE b.payment_status::text WHEN 'completed' THEN 'paid' WHEN 'pending' THEN 'pending'
                                    WHEN 'refunded' THEN 'refunded' ELSE 'failed' END,
-       b.payment_method::text, b.payment_reference::text, FALSE
+       b.payment_method::text, b.payment_reference::text, pp.live_mode IS FALSE
   FROM sys_billing_transactions b JOIN sys_tenants t ON t.id = b.tenant_id
   LEFT JOIN sys_subscription_plans sp ON sp.id = b.target_plan_id
- WHERE t.environment <> 'demo'
+  LEFT JOIN sys_plan_payments pp ON pp.transaction_id = b.id
+ WHERE t.environment <> 'demo' OR b.payment_method::text = 'mercadopago'
+UNION ALL
+SELECT 'plan', p.id::text, COALESCE(p.paid_at, p.created_at),
+       t.name, NULL, t.slug, p.cycle, sp.name, NULL, NULL,
+       p.amount::numeric, 'CLP', p.refunded_amount::numeric, p.status::text, 'mercadopago', p.mp_payment_id::text, p.live_mode IS FALSE
+  FROM sys_plan_payments p JOIN sys_tenants t ON t.id = p.tenant_id
+  LEFT JOIN sys_subscription_plans sp ON sp.id = p.plan_id
+ WHERE p.transaction_id IS NULL AND p.status IN ('review', 'refunded')
 """
 _ACCENTS = "translate(lower({0}), 'áéíóúüñ', 'aeiouun')"
 # Lo recibido de verdad: pagado menos lo devuelto

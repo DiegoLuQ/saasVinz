@@ -1,4 +1,5 @@
 from sqlalchemy import Column, Integer, String, ForeignKey, DateTime, Boolean, Float, Enum, JSON, Text, Numeric, Date, UniqueConstraint
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import relationship
 from app.database import Base
 from datetime import datetime
@@ -147,6 +148,11 @@ class Tenant(Base):
     contracted_price = Column(Float, nullable=True)
     # Temporada de precios con la que contrató (services/price_seasons.py); su precio es para siempre
     contracted_season = Column(String(60), nullable=True)
+    # Plan gratis: {label, until (ISO | null = para siempre), note, by, at, prev_end}. Solo el SuperAdmin (services/billing_exempt.py)
+    billing_exempt = Column(JSONB(none_as_null=True), nullable=True)
+    # Plan menor ya elegido que parte al terminar lo pagado: {plan_id, cycle, at, amount, paid} (services/plan_payments.py)
+    scheduled_plan = Column(JSONB(none_as_null=True), nullable=True)
+    billing_notice = Column(String(40), nullable=True)  # último aviso de vencimiento enviado
 
     # --- Registro autoservicio (vinzer.cl/crear-cuenta) y primeros pasos ---
     signup_source = Column(String(20), nullable=True)  # 'self' | NULL = creado por el admin

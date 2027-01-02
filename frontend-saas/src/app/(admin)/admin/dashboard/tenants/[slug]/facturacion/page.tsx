@@ -8,6 +8,7 @@ import {
     Building2, Zap, FileText, Lock, RotateCcw, Info
 } from 'lucide-react';
 import { apiRequest } from '@/lib/admin/api';
+import TenantFreePlanCard from '@/components/admin/tenant-detail/TenantFreePlanCard';
 import { useToast } from '@/app/(tenant)/tenant/context/ToastContext';
 
 const BILLING_CYCLES = [
@@ -298,6 +299,8 @@ export default function TenantFacturacionPage() {
                     </div>
                 )}
             </div>
+
+            <TenantFreePlanCard slug={tenantSlug} name={tenant?.name} plans={plans} onChanged={refetchTenant} />
 
             {/* Step Tracker */}
             <div className="flex items-center gap-0">

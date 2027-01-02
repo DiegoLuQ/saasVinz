@@ -16,7 +16,7 @@ router = APIRouter()
 logger = logging.getLogger(__name__)
 
 @router.post("/me/deactivate")
-async def deactivate_my_tenant(
+def deactivate_my_tenant(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user)
 ):
@@ -29,12 +29,14 @@ async def deactivate_my_tenant(
     if not tenant:
         raise HTTPException(status_code=404, detail="Empresa no encontrada")
 
-    # Marca local: no hay pasarela de pago automática (Polar se retiró el 2026-12-09)
     # IMPORTANTE: No cambiamos tenant.status a 'suspended' aún.
     # El status general se mantiene 'active' para permitir acceso al panel.
-    tenant.polar_cancel_at_period_end = True
-    
-    db.commit()
+    # Cancela también el cobro automático en Mercado Pago, si lo tiene (502 si no responde: no queda a medias).
+    role = getattr(current_user.role, "value", current_user.role)
+    if role not in ("admin", "creator"):
+        raise HTTPException(status_code=403, detail="Solo el administrador del crematorio puede cancelar la renovación.")
+    from app.services import plan_payments
+    plan_payments.cancel(db, tenant)
     
     return {
         "status": "active", 

@@ -634,6 +634,7 @@ def get_bootstrap(
         "official_form": official_form_preset(user.tenant),
     }
 
+    from app.services import billing_exempt
     # Use consolidated fields from Tenant model
     tenant_resp.next_billing_date = user.tenant.billing_end_date
     tenant_resp.billing_cycle = user.tenant.billing_cycle
@@ -658,7 +659,11 @@ def get_bootstrap(
         )
         
     # Fallback: Check most recent active subscription if Tenant dates are missing
-    if not tenant_resp.next_billing_date:
+    exempt_now = billing_exempt.is_exempt(user.tenant)
+    tenant_resp.billing_exempt = billing_exempt.public(user.tenant)
+    if exempt_now and not user.tenant.billing_exempt.get("until"):
+        tenant_resp.next_billing_date = None  # gratis para siempre: nada vence
+    elif not tenant_resp.next_billing_date:
         latest_sub = db.query(models.TenantSubscription).filter(
             models.TenantSubscription.tenant_id == user.tenant.id,
             models.TenantSubscription.status == "active"

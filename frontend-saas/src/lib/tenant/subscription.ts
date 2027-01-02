@@ -3,7 +3,7 @@
 //   - lockdown cuando ahora > billing_end + GRACE_PERIOD_DAYS.
 // Los módulos que siguen accesibles en lockdown se definen en MODULES_ALLOWED_WHEN_LOCKED.
 
-export const GRACE_PERIOD_DAYS = 3;
+export const GRACE_PERIOD_DAYS = 7;
 
 // Coincide con ALLOWED_MODULES_WHEN_LOCKED del backend (sin 'perfil', que no es
 // un item del sidebar). Se permite navegar Dashboard y Configuración.

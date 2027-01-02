@@ -42,6 +42,7 @@ interface CurrentPlanCardProps {
     status: string; // active, expired, past_due
     price: number;
     nextBillingDate: string; // ISO string
+    paymentMethod: string;
     billingCycle: 'monthly' | 'annual';
     limits: {
         pets: { usage: number; max: number };
@@ -58,6 +59,7 @@ export function CurrentPlanCard({
     status,
     price,
     nextBillingDate,
+    paymentMethod,
     billingCycle,
     limits,
     onUpgradeClick
@@ -119,7 +121,7 @@ export function CurrentPlanCard({
                             <CreditCard className="h-5 w-5 text-primary" />
                             <div>
                                 <p className="text-sm font-medium">Método de Pago</p>
-                                <p className="text-sm text-muted-foreground">Gestionar en Pasarela</p>
+                                <p className="text-sm text-muted-foreground">{paymentMethod}</p>
                             </div>
                         </div>
 
